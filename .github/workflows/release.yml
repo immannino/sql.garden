@@ -226,13 +226,13 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Download macOS artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sql.garden-macos
           path: dist/macos
 
       - name: Download Windows artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: sql.garden-windows
           path: dist/windows
