@@ -171,7 +171,7 @@ jobs:
       # ── Artifact ────────────────────────────────────────────────────────────
 
       - name: Upload macOS artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sql.garden-macos
           path: build/bin/sql.garden-macos-universal.zip
@@ -209,7 +209,7 @@ jobs:
         run: wails build -platform windows/amd64 -o sql.garden.exe
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: sql.garden-windows
           path: build/bin/sql.garden.exe
