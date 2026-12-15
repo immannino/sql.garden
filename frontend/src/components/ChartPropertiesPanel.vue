@@ -644,15 +644,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="cond-syntax">
             <div class="cond-syntax-title">Match syntax</div>
             <table class="cond-syntax-table">
-              <tr><td class="syn-ex">active</td><td>exact match</td></tr>
-              <tr><td class="syn-ex">&gt; 100</td><td>greater than</td></tr>
-              <tr><td class="syn-ex">&gt;= 100</td><td>greater than or equal</td></tr>
-              <tr><td class="syn-ex">&lt; 0</td><td>less than</td></tr>
-              <tr><td class="syn-ex">!= pending</td><td>not equal</td></tr>
-              <tr><td class="syn-ex">contains err</td><td>string contains</td></tr>
-              <tr><td class="syn-ex">starts warn</td><td>string starts with</td></tr>
-              <tr><td class="syn-ex">ends _ok</td><td>string ends with</td></tr>
-              <tr><td class="syn-ex">*</td><td>catch-all (put last)</td></tr>
+              <tbody>
+                <tr><td class="syn-ex">active</td><td>exact match</td></tr>
+                <tr><td class="syn-ex">&gt; 100</td><td>greater than</td></tr>
+                <tr><td class="syn-ex">&gt;= 100</td><td>greater than or equal</td></tr>
+                <tr><td class="syn-ex">&lt; 0</td><td>less than</td></tr>
+                <tr><td class="syn-ex">!= pending</td><td>not equal</td></tr>
+                <tr><td class="syn-ex">contains err</td><td>string contains</td></tr>
+                <tr><td class="syn-ex">starts warn</td><td>string starts with</td></tr>
+                <tr><td class="syn-ex">ends _ok</td><td>string ends with</td></tr>
+                <tr><td class="syn-ex">*</td><td>catch-all (put last)</td></tr>
+              </tbody>
             </table>
             <div class="cond-syntax-note">Rules match top-to-bottom · numeric ops auto-detect numbers</div>
           </div>
