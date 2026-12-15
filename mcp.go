@@ -63,7 +63,7 @@ func (a *App) startMCPServer() {
 
 	mux.HandleFunc("/health", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(200) })
 
-	ms.srv = &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", MCPPort), Handler: mux}
+	ms.srv = &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", MCPPort), Handler: guardLocal(MCPPort, mux)}
 
 	ln, err := net.Listen("tcp", ms.srv.Addr)
 	if err != nil {
@@ -80,7 +80,6 @@ func (a *App) startMCPServer() {
 // the JSON response body. No session management required.
 
 func (ms *mcpServer) handleStreamableHTTP(w http.ResponseWriter, r *http.Request) {
-	corsHeaders(w)
 
 	switch r.Method {
 	case http.MethodOptions:
@@ -122,7 +121,6 @@ func (ms *mcpServer) handleStreamableHTTP(w http.ResponseWriter, r *http.Request
 // ── Legacy SSE transport (GET /sse + POST /message) ──────────────────────────
 
 func (ms *mcpServer) handleSSE(w http.ResponseWriter, r *http.Request) {
-	corsHeaders(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -149,7 +147,6 @@ func (ms *mcpServer) handleSSE(w http.ResponseWriter, r *http.Request) {
 }
 
 func (ms *mcpServer) handleMessage(w http.ResponseWriter, r *http.Request) {
-	corsHeaders(w)
 	if r.Method == http.MethodOptions {
 		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
@@ -243,7 +240,6 @@ func (ms *mcpServer) callTool(name string, args map[string]any) string {
 // ── Canvas-action stream (frontend subscription) ──────────────────────────────
 
 func (ms *mcpServer) handleCanvasStream(w http.ResponseWriter, r *http.Request) {
-	corsHeaders(w)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
@@ -619,10 +615,6 @@ var mcpToolDefs = []map[string]any{
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-func corsHeaders(w http.ResponseWriter) {
-	w.Header().Set("Access-Control-Allow-Origin", "*")
-}
 
 func randID() string {
 	b := make([]byte, 8)
