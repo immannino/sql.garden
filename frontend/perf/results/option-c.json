@@ -1,0 +1,42 @@
+{
+  "label": "option-c",
+  "date": "2026-12-15T06:39:14.235Z",
+  "sizes": {
+    "100": {
+      "mountMs": 18.2,
+      "cardsMounted": 20,
+      "domElements": 454,
+      "dragMsPerStep": 0.093,
+      "dragCardRendersPerStep": 0,
+      "dragAutosaveWatcherRunsPerStep": 0,
+      "panMsPerStep": 0.102,
+      "panCardRendersPerStep": 0.11666666666666667,
+      "zoomMsPerStep": 0.096,
+      "zoomCardRendersPerStep": 0
+    },
+    "500": {
+      "mountMs": 10.4,
+      "cardsMounted": 20,
+      "domElements": 474,
+      "dragMsPerStep": 0.167,
+      "dragCardRendersPerStep": 0,
+      "dragAutosaveWatcherRunsPerStep": 0,
+      "panMsPerStep": 0.204,
+      "panCardRendersPerStep": 0.11666666666666667,
+      "zoomMsPerStep": 0.06,
+      "zoomCardRendersPerStep": 0
+    },
+    "1000": {
+      "mountMs": 10.6,
+      "cardsMounted": 20,
+      "domElements": 499,
+      "dragMsPerStep": 0.139,
+      "dragCardRendersPerStep": 0,
+      "dragAutosaveWatcherRunsPerStep": 0,
+      "panMsPerStep": 0.224,
+      "panCardRendersPerStep": 0.11666666666666667,
+      "zoomMsPerStep": 0.067,
+      "zoomCardRendersPerStep": 0
+    }
+  }
+}

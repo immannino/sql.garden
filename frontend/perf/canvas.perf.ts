@@ -73,6 +73,12 @@ for (const N of [100, 500, 1000]) {
     let watcherRuns = 0
     const stop = watch(() => store.canvases, () => { watcherRuns++ }, { deep: true })
 
+    // Give the viewport a real size from its first measurement, as in the app.
+    const proto = HTMLElement.prototype as any
+    const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
+    const ch = Object.getOwnPropertyDescriptor(proto, 'clientHeight')
+    Object.defineProperty(proto, 'clientWidth', { configurable: true, get() { return this.classList?.contains('canvas-viewport') ? 1440 : 0 } })
+    Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return this.classList?.contains('canvas-viewport') ? 900 : 0 } })
     const el = document.createElement('div'); document.body.appendChild(el)
     cardRenders = 0
     const t0 = performance.now()
@@ -82,6 +88,7 @@ for (const N of [100, 500, 1000]) {
     const vp = w.find('.canvas-viewport').element as HTMLElement
     Object.defineProperty(vp, 'clientWidth', { value: 1440, configurable: true })
     Object.defineProperty(vp, 'clientHeight', { value: 900, configurable: true })
+    window.dispatchEvent(new Event('resize')) // lets viewport culling see the size
     ;(w.vm as any).setViewport(0, 0, 1)
     await nextTick()
 
@@ -120,6 +127,8 @@ for (const N of [100, 500, 1000]) {
     }
     console.log(`N=${N}`, (results.sizes as any)[N])
     stop(); w.unmount(); el.remove()
+    if (cw) Object.defineProperty(proto, 'clientWidth', cw); else delete proto.clientWidth
+    if (ch) Object.defineProperty(proto, 'clientHeight', ch); else delete proto.clientHeight
   })
 }
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, shallowRef, computed, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import TableCard from './TableCard.vue'
 import QueryCard from './QueryCard.vue'
@@ -10,11 +10,18 @@ import DataCard from './DataCard.vue'
 import IngestCard from './IngestCard.vue'
 import ExerciseCard from './ExerciseCard.vue'
 import TestCard from './TestCard.vue'
+import CanvasLineage from './canvas/CanvasLineage.vue'
+import CanvasHud from './canvas/CanvasHud.vue'
+import NodePlaceholder from './canvas/NodePlaceholder.vue'
+import type { CanvasView, DragOffset } from './canvas/types'
 import { useSchemaStore } from '../stores/schema'
-import type { CanvasNode, SectionNode, DataNode, ChartNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
+import type { CanvasNode, SectionNode, DataNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
 import { useSelection } from '../composables/useSelection'
 import { useTableOps } from '../composables/useTableOps'
 import { usePrefs } from '../composables/usePrefs'
+import { useCanvasPins } from '../composables/useCanvasPins'
+import { usePendingFullscreen } from '../composables/usePendingFullscreen'
+import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
 
@@ -23,6 +30,13 @@ const { selectedIds, selectNode, clearSelection } = useSelection()
 const { openCanvasMenu } = useContextMenu()
 const { dropTable } = useTableOps()
 const { showGrid } = usePrefs()
+const { pinned } = useCanvasPins()
+const { pendingFullscreenId } = usePendingFullscreen()
+
+/** Below this zoom, unpinned cards render as lightweight placeholders. */
+const LOD_ZOOM = 0.35
+/** Off-screen margin (fraction of the viewport per side) kept mounted. */
+const CULL_MARGIN = 0.5
 
 const pan = ref({ x: 100, y: 60 })
 const zoom = ref(1)
@@ -30,12 +44,31 @@ const isPanning = ref(false)
 const panStart = ref({ x: 0, y: 0 })
 const spaceDown = ref(false)
 
+const viewportRef = ref<HTMLElement | null>(null)
+const layerRef = ref<HTMLElement | null>(null)
+
+// ── Node lookup ───────────────────────────────────────────────────────────────
+// Depends only on array membership, so position changes don't invalidate it.
+const nodeMap = computed(() => {
+  const m = new Map<string, CanvasNode>()
+  for (const n of schemaStore.nodes) m.set(n.id, n)
+  return m
+})
+
 // ── Drag (multi-node) ─────────────────────────────────────────────────────────
+// While dragging, the store is untouched: the dragged cards' slots get a CSS
+// translate() and `dragOffset` feeds the lineage layer. Positions are written
+// to the store once, on mouse-up (one reactive update, one autosave trigger).
 interface DragState {
   startMouse: { x: number; y: number }
   startPositions: Map<string, { x: number; y: number }>
+  ids: Set<string>
+  slots: HTMLElement[]
+  dx: number
+  dy: number
 }
-const drag = ref<DragState | null>(null)
+let drag: DragState | null = null
+const dragOffset = shallowRef<DragOffset | null>(null)
 
 // ── Resize ────────────────────────────────────────────────────────────────────
 interface ResizeState {
@@ -55,7 +88,7 @@ interface MarqueeState {
 }
 const marquee = ref<MarqueeState | null>(null)
 
-const marqueeRect = computed(() => {
+const marqueeRect = computed<Rect | null>(() => {
   if (!marquee.value) return null
   const { startX, startY, currentX, currentY } = marquee.value
   return {
@@ -66,56 +99,33 @@ const marqueeRect = computed(() => {
   }
 })
 
-// ── Node bounds helpers ───────────────────────────────────────────────────────
-const HEADER_H = 34
+// Shared with child components; see CanvasView for why it's a plain object.
+const view: CanvasView = { pan, zoom, marquee: marqueeRect, dragOffset }
 
-function getNodeCanvasBounds(node: CanvasNode): { x: number; y: number; w: number; h: number } {
-  if (node.kind === 'section') return { x: node.x, y: node.y, w: node.w, h: node.h }
-  if (node.viewMode === 'collapsed') {
-    const w = node.kind === 'table' ? (node.w ?? 240)
-            : node.kind === 'query' ? (node.w ?? 280)
-            : node.kind === 'chart' ? (node.w ?? 340)
-            : (node.w ?? 300)
-    return { x: node.x, y: node.y, w, h: HEADER_H }
-  }
-  if (node.kind === 'chart' && node.viewMode === 'chart-only') {
-    return { x: node.x, y: node.y, w: node.w ?? 340, h: HEADER_H + (node.h ?? 180) + 24 }
-  }
-  switch (node.kind) {
-    case 'table':    return { x: node.x, y: node.y, w: node.w ?? 240, h: node.h ?? Math.max(60, 34 + node.columns.length * 28 + 8) }
-    case 'data':     return { x: node.x, y: node.y, w: node.w ?? 220, h: node.h ?? Math.max(60, 34 + node.columns.length * 28 + 34) }
-    case 'query':    return { x: node.x, y: node.y, w: node.w ?? 360, h: (node.h ?? 84) + 130 }
-    case 'chart':    return { x: node.x, y: node.y, w: node.w ?? 340, h: (node.h ?? 180) + 200 }
-    case 'markdown': return { x: node.x, y: node.y, w: node.w ?? 300, h: (node.h ?? 200) + 34 }
-    case 'ingest':     return { x: node.x, y: node.y, w: node.w ?? 340, h: node.h ?? 200 }
-    case 'exercise': return { x: node.x, y: node.y, w: node.w ?? 720, h: node.h ?? 480 }
-    case 'test':     return { x: node.x, y: node.y, w: node.w ?? 400, h: node.h ?? 320 }
-  }
-}
-
-function nodeViewportBounds(node: CanvasNode) {
+function nodeViewportBounds(node: CanvasNode): Rect {
   const b = getNodeCanvasBounds(node)
   return { x: b.x * zoom.value + pan.value.x, y: b.y * zoom.value + pan.value.y, w: b.w * zoom.value, h: b.h * zoom.value }
 }
 
-function rectsIntersect(ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): boolean {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by
+function sameSet(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): boolean {
+  if (a === b) return true
+  if (!a || !b || a.size !== b.size) return false
+  for (const v of a) if (!b.has(v)) return false
+  return true
 }
 
 function updateMarqueeSelection() {
   const r = marqueeRect.value
   if (!r || (r.w < 2 && r.h < 2)) return
-  const base = marquee.value!.additive ? new Set(selectedIds.value) : new Set<string>()
+  const next = marquee.value!.additive ? new Set(selectedIds.value) : new Set<string>()
   for (const node of schemaStore.nodes) {
-    const vb = nodeViewportBounds(node)
-    if (rectsIntersect(r.x, r.y, r.w, r.h, vb.x, vb.y, vb.w, vb.h)) base.add(node.id)
+    if (rectsIntersect(r, nodeViewportBounds(node))) next.add(node.id)
   }
-  selectedIds.value = base
+  // Only publish when membership changes: every assignment re-renders cards.
+  if (!sameSet(selectedIds.value, next)) selectedIds.value = next
 }
 
 // ── Viewport ──────────────────────────────────────────────────────────────────
-const viewportRef = ref<HTMLElement | null>(null)
-
 const BASE_GRID = 24
 const gridCellSize = computed(() => `${BASE_GRID * zoom.value}px`)
 const bgOffset = computed(() => `${pan.value.x}px ${pan.value.y}px`)
@@ -125,12 +135,11 @@ const gridBgImage = computed(() =>
     : 'none'
 )
 
-const transformStyle = computed(() => ({
-  transform: `translate(${pan.value.x}px, ${pan.value.y}px) scale(${zoom.value})`,
-  transformOrigin: '0 0',
-}))
-
-const zoomPct = computed(() => Math.round(zoom.value * 100))
+// Applied imperatively so pan/zoom never re-render the canvas template.
+watchEffect(() => {
+  const el = layerRef.value
+  if (el) el.style.transform = `translate(${pan.value.x}px, ${pan.value.y}px) scale(${zoom.value})`
+})
 
 function applyZoomAt(factor: number, cx: number, cy: number) {
   const newZoom = Math.min(4, Math.max(0.08, zoom.value * factor))
@@ -158,10 +167,96 @@ function zoomOut() {
   applyZoomAt(0.8, rect ? rect.width / 2 : 600, rect ? rect.height / 2 : 400)
 }
 
+// ── Viewport culling & level of detail ───────────────────────────────────────
+/** null until first measured in onMounted (before the first paint). */
+const viewportSize = ref<{ w: number; h: number } | null>(null)
+function measureViewport() {
+  const el = viewportRef.value
+  if (!el) return
+  const w = el.clientWidth, h = el.clientHeight
+  const cur = viewportSize.value
+  if (!cur || w !== cur.w || h !== cur.h) viewportSize.value = { w, h }
+}
+
+/**
+ * Ids within the viewport (+ margin).
+ *   'unmeasured' → first frame, mount no cards (avoids mounting every card on
+ *                  load only to cull them a tick later)
+ *   null         → size is 0 / unknown (hidden, test env): render everything
+ */
+const visibleIds = shallowRef<ReadonlySet<string> | null | 'unmeasured'>('unmeasured')
+let visibilityFrozen = false
+
+// Geometry only — pan/zoom don't invalidate it, so panning just does rect tests.
+const nodeBounds = computed(() => schemaStore.nodes.map(n => ({ id: n.id, b: getNodeCanvasBounds(n) })))
+
+function computeVisible(): Set<string> | null | 'unmeasured' {
+  const size = viewportSize.value
+  if (!size) return 'unmeasured'
+  if (!size.w || !size.h) return null
+  const z = zoom.value, p = pan.value
+  const area = inflate({ x: -p.x / z, y: -p.y / z, w: size.w / z, h: size.h / z }, CULL_MARGIN)
+  const s = new Set<string>()
+  for (const { id, b } of nodeBounds.value) if (rectsIntersect(area, b)) s.add(id)
+  return s
+}
+
+function sameVisible(a: ReadonlySet<string> | null | 'unmeasured', b: ReadonlySet<string> | null | 'unmeasured'): boolean {
+  if (a === 'unmeasured' || b === 'unmeasured') return a === b
+  return sameSet(a, b)
+}
+
+// Re-runs on pan/zoom/resize/node geometry, but only publishes (and so only
+// re-renders the canvas) when the mounted set actually changes.
+watchEffect(() => {
+  const next = computeVisible()
+  if (visibilityFrozen) return
+  if (!sameVisible(visibleIds.value, next)) visibleIds.value = next
+})
+
+function refreshVisibility() {
+  const next = computeVisible()
+  if (!sameVisible(visibleIds.value, next)) visibleIds.value = next
+}
+
+/** Node that currently holds keyboard focus (being edited) — never unmount it. */
+const focusedId = ref<string | null>(null)
+function syncFocus() {
+  const el = document.activeElement as HTMLElement | null
+  const slot = el?.closest?.('[data-node-id]') as HTMLElement | null
+  const id = slot?.dataset.nodeId ?? null
+  if (id !== focusedId.value) focusedId.value = id
+}
+function onFocusOut() { setTimeout(syncFocus, 0) }
+
+function isPinned(node: CanvasNode): boolean {
+  return pinned.has(node.id)
+    || node.id === focusedId.value
+    || node.id === pendingFullscreenId.value
+    || hasActiveTimer(node)
+}
+
+const lowDetail = computed(() => zoom.value < LOD_ZOOM)
+
+function isMounted(node: CanvasNode): boolean {
+  const vis = visibleIds.value
+  if (vis === null) return true
+  if (vis !== 'unmeasured' && vis.has(node.id)) return true
+  return isPinned(node)
+}
+
+const renderedSections = computed(() => schemaStore.nodes.filter(n => n.kind === 'section' && isMounted(n)) as SectionNode[])
+const renderedNodes = computed(() => schemaStore.nodes.filter(n => n.kind !== 'section' && isMounted(n)))
+
+function usePlaceholder(node: CanvasNode): boolean {
+  return lowDetail.value && !isPinned(node)
+}
+
+// ── Pointer handlers ─────────────────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
   if (e.button !== 0 && e.button !== 1) return
   const target = e.target as HTMLElement
-  if (target.closest('.table-card') || target.closest('.query-card') || target.closest('.chart-card') || target.closest('.markdown-card') || target.closest('.section-card') || target.closest('.data-card') || target.closest('.ingest-card') || target.closest('.exercise-card') || target.closest('.test-card')) return
+  if (target.closest('.node-slot')) return
   e.preventDefault()
 
   // Middle-click or Space+left-click → pan
@@ -199,15 +294,16 @@ function onCardDragStart(payload: { id: string; mouseX: number; mouseY: number; 
     selectNode(id, false)
   }
 
+  const map = nodeMap.value
   const startPositions = new Map<string, { x: number; y: number }>()
   for (const selId of selectedIds.value) {
-    const node = schemaStore.nodes.find((n) => n.id === selId)
+    const node = map.get(selId)
     if (node) startPositions.set(selId, { x: node.x, y: node.y })
   }
 
   // If a section is being dragged, pull along all nodes whose center lies within it
   for (const selId of selectedIds.value) {
-    const sNode = schemaStore.nodes.find((n) => n.id === selId)
+    const sNode = map.get(selId)
     if (!sNode || sNode.kind !== 'section') continue
     const s = sNode as SectionNode
     for (const other of schemaStore.nodes) {
@@ -222,20 +318,29 @@ function onCardDragStart(payload: { id: string; mouseX: number; mouseY: number; 
   }
 
   schemaStore.snapshot()
-  drag.value = { startMouse: { x: mouseX, y: mouseY }, startPositions }
+  const ids = new Set(startPositions.keys())
+  const slots: HTMLElement[] = []
+  for (const el of Array.from(layerRef.value?.children ?? []) as HTMLElement[]) {
+    const nid = el.dataset?.nodeId
+    if (nid && ids.has(nid)) slots.push(el)
+  }
+  // Keep the mounted set stable for the duration of the drag so the slots we
+  // move are exactly the ones on screen.
+  visibilityFrozen = true
+  drag = { startMouse: { x: mouseX, y: mouseY }, startPositions, ids, slots, dx: 0, dy: 0 }
 }
 
 function onMouseMove(e: MouseEvent) {
   if (isPanning.value) {
     pan.value = { x: e.clientX - panStart.value.x, y: e.clientY - panStart.value.y }
-  } else if (drag.value) {
-    const dx = (e.clientX - drag.value.startMouse.x) / zoom.value
-    const dy = (e.clientY - drag.value.startMouse.y) / zoom.value
-    const positions = new Map<string, { x: number; y: number }>()
-    for (const [selId, start] of drag.value.startPositions) {
-      positions.set(selId, { x: start.x + dx, y: start.y + dy })
-    }
-    schemaStore.updatePositions(positions)
+  } else if (drag) {
+    const dx = (e.clientX - drag.startMouse.x) / zoom.value
+    const dy = (e.clientY - drag.startMouse.y) / zoom.value
+    drag.dx = dx
+    drag.dy = dy
+    const t = `translate(${dx}px, ${dy}px)`
+    for (const el of drag.slots) el.style.transform = t
+    dragOffset.value = { ids: drag.ids, dx, dy }
   } else if (resize.value) {
     const { id, startMouse, startSize, direction } = resize.value
     const dx = (e.clientX - startMouse.x) / zoom.value
@@ -253,9 +358,26 @@ function onMouseMove(e: MouseEvent) {
   }
 }
 
+function endDrag() {
+  const d = drag
+  if (!d) return
+  drag = null
+  if (d.dx !== 0 || d.dy !== 0) {
+    const positions = new Map<string, { x: number; y: number }>()
+    for (const [selId, start] of d.startPositions) positions.set(selId, { x: start.x + d.dx, y: start.y + d.dy })
+    schemaStore.updatePositions(positions)
+  }
+  dragOffset.value = null
+  visibilityFrozen = false
+  refreshVisibility()
+  // Clear the transforms only once Vue has patched the new left/top, so the
+  // cards don't flash back to their old position for a frame.
+  nextTick(() => { for (const el of d.slots) el.style.transform = '' })
+}
+
 function onMouseUp() {
   isPanning.value = false
-  drag.value = null
+  endDrag()
   resize.value = null
   marquee.value = null
 }
@@ -268,8 +390,9 @@ function onKeyDown(e: KeyboardEvent) {
 
   if ((e.key === 'Delete' || e.key === 'Backspace') && !inInput && selectedIds.value.size > 0) {
     e.preventDefault()
+    const map = nodeMap.value
     for (const id of selectedIds.value) {
-      const node = schemaStore.nodes.find((n) => n.id === id)
+      const node = map.get(id)
       if (node?.kind === 'table') dropTable(id, node.name)
       else schemaStore.removeNode(id)
     }
@@ -295,12 +418,15 @@ function fitView() {
   const padding = 80
   const vw = viewportRef.value.clientWidth
   const vh = viewportRef.value.clientHeight
-  const xs = schemaStore.nodes.map((n) => n.x)
-  const ys = schemaStore.nodes.map((n) => n.y)
-  const minX = Math.min(...xs)
-  const minY = Math.min(...ys)
-  const maxX = Math.max(...xs) + 340
-  const maxY = Math.max(...ys) + 260
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
+  for (const n of schemaStore.nodes) {
+    if (n.x < minX) minX = n.x
+    if (n.y < minY) minY = n.y
+    if (n.x > maxX) maxX = n.x
+    if (n.y > maxY) maxY = n.y
+  }
+  maxX += 340
+  maxY += 260
   const contentW = maxX - minX
   const contentH = maxY - minY
   const z = Math.min(4, Math.max(0.08, Math.min((vw - padding * 2) / contentW, (vh - padding * 2) / contentH)))
@@ -322,7 +448,7 @@ function getCenter(): { x: number; y: number } {
 }
 
 function focusNode(id: string) {
-  const node = schemaStore.nodes.find((n) => n.id === id)
+  const node = nodeMap.value.get(id)
   if (!node || !viewportRef.value) return
   const b = getNodeCanvasBounds(node)
   const vw = viewportRef.value.clientWidth
@@ -358,40 +484,21 @@ function setViewport(x: number, y: number, z: number) {
 
 defineExpose({ fitView, resetZoom, zoomIn, zoomOut, getCenter, getViewportRect, getNodeCanvasBounds, focusNode, zoom, pan, getViewport, setViewport })
 
-// ── Lineage arrows ────────────────────────────────────────────────────────────
-const NODE_DEFAULT_W: Record<string, number> = { query: 360, table: 240, chart: 340, data: 220, markdown: 300, section: 400 }
-
-const nodeMap = computed(() => {
-  const m = new Map<string, CanvasNode>()
-  for (const n of schemaStore.nodes) m.set(n.id, n)
-  return m
-})
-
-const lineageLinks = computed(() => {
-  const links: { id: string; d: string }[] = []
-  for (const node of schemaStore.nodes) {
-    const srcId = (node as ChartNode | DataNode).sourceId
-    if (!srcId) continue
-    const src = nodeMap.value.get(srcId)
-    if (!src) continue
-
-    const srcW = (src as any).w ?? NODE_DEFAULT_W[src.kind] ?? 300
-    const x1 = src.x + srcW
-    const y1 = src.y + 20
-    const x2 = node.x
-    const y2 = node.y + 20
-
-    const dx = Math.max(Math.abs(x2 - x1) * 0.4, 80)
-    links.push({ id: `${srcId}->${node.id}`, d: `M${x1},${y1} C${x1 + dx},${y1} ${x2 - dx},${y2} ${x2},${y2}` })
-  }
-  return links
-})
+let resizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
   window.addEventListener('mousemove', onMouseMove)
   window.addEventListener('mouseup', onMouseUp)
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('resize', measureViewport)
+  document.addEventListener('focusin', syncFocus)
+  document.addEventListener('focusout', onFocusOut)
+  if (typeof ResizeObserver !== 'undefined' && viewportRef.value) {
+    resizeObserver = new ResizeObserver(measureViewport)
+    resizeObserver.observe(viewportRef.value)
+  }
+  measureViewport()
 })
 
 onUnmounted(() => {
@@ -399,6 +506,10 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onMouseUp)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)
+  window.removeEventListener('resize', measureViewport)
+  document.removeEventListener('focusin', syncFocus)
+  document.removeEventListener('focusout', onFocusOut)
+  resizeObserver?.disconnect()
 })
 </script>
 
@@ -413,37 +524,30 @@ onUnmounted(() => {
   >
     <div class="canvas-grid" />
 
-    <div class="canvas-layer" :style="transformStyle">
+    <div ref="layerRef" class="canvas-layer">
       <!-- Lineage arrows — rendered below all node cards -->
-      <svg v-if="lineageLinks.length" class="lineage-svg" aria-hidden="true">
-        <defs>
-          <marker id="lineage-arrow" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
-            <path d="M0,0 L0,6 L8,3 z" fill="var(--accent)" fill-opacity="0.45" />
-          </marker>
-        </defs>
-        <path
-          v-for="link in lineageLinks"
-          :key="link.id"
-          :d="link.d"
-          class="lineage-path"
-          marker-end="url(#lineage-arrow)"
-        />
-      </svg>
+      <CanvasLineage :view="view" />
       <!-- Sections render first (behind all other nodes) -->
-      <SectionCard
-        v-for="node in schemaStore.nodes.filter(n => n.kind === 'section')"
-        :key="node.id"
-        :node="(node as SectionNode)"
-        :selected="selectedIds.has(node.id)"
-        @drag-start="onCardDragStart"
-        @resize-start="onCardResizeStart"
-        @mosaic-contents="emit('mosaicContents', $event)"
-        @fit-contents="emit('fitContents', $event)"
-      />
+      <div v-for="node in renderedSections" :key="node.id" class="node-slot" :data-node-id="node.id">
+        <SectionCard
+          :node="node"
+          :selected="selectedIds.has(node.id)"
+          @drag-start="onCardDragStart"
+          @resize-start="onCardResizeStart"
+          @mosaic-contents="emit('mosaicContents', $event)"
+          @fit-contents="emit('fitContents', $event)"
+        />
+      </div>
       <!-- Other nodes -->
-      <template v-for="node in schemaStore.nodes.filter(n => n.kind !== 'section')" :key="node.id">
+      <div v-for="node in renderedNodes" :key="node.id" class="node-slot" :data-node-id="node.id">
+        <NodePlaceholder
+          v-if="usePlaceholder(node)"
+          :node="node"
+          :selected="selectedIds.has(node.id)"
+          @drag-start="onCardDragStart"
+        />
         <TableCard
-          v-if="node.kind === 'table'"
+          v-else-if="node.kind === 'table'"
           :table="node"
           :selected="selectedIds.has(node.id)"
           @drag-start="onCardDragStart"
@@ -498,22 +602,10 @@ onUnmounted(() => {
           @drag-start="onCardDragStart"
           @resize-start="onCardResizeStart"
         />
-      </template>
+      </div>
     </div>
 
-    <!-- Marquee selection rect (viewport-space) -->
-    <div
-      v-if="marqueeRect && (marqueeRect.w > 2 || marqueeRect.h > 2)"
-      class="marquee-rect"
-      :style="{
-        left: marqueeRect.x + 'px',
-        top: marqueeRect.y + 'px',
-        width: marqueeRect.w + 'px',
-        height: marqueeRect.h + 'px',
-      }"
-    />
-
-    <div class="zoom-badge">{{ zoomPct }}%</div>
+    <CanvasHud :view="view" />
   </div>
 </template>
 
@@ -548,47 +640,24 @@ onUnmounted(() => {
   width: 0;
   height: 0;
   overflow: visible;
+  transform-origin: 0 0;
 }
 
-.lineage-svg {
+/* Zero-size, unpositioned-offset wrapper owned by the canvas: cards keep their
+   own absolute left/top (relative to this box at 0,0). During a drag the slot
+   gets a translate() so the card moves without touching the store. No
+   z-index, so at rest it creates no stacking context and DOM order still
+   decides front-to-back. */
+.node-slot {
   position: absolute;
   top: 0;
   left: 0;
   width: 0;
   height: 0;
   overflow: visible;
-  pointer-events: none;
 }
 
-.lineage-path {
-  fill: none;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-  stroke-opacity: 0.4;
-}
 
-.zoom-badge {
-  position: absolute;
-  bottom: 16px;
-  right: 16px;
-  font-size: 11px;
-  font-family: var(--font-mono);
-  color: var(--text-muted);
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  padding: 3px 8px;
-  border-radius: 4px;
-  pointer-events: none;
-  user-select: none;
-}
 
-.marquee-rect {
-  position: absolute;
-  border: 1.5px dashed #6ea6ff;
-  background: rgba(110, 166, 255, 0.08);
-  border-radius: 2px;
-  pointer-events: none;
-  user-select: none;
-  z-index: 9999;
-}
+
 </style>

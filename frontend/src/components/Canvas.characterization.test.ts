@@ -59,8 +59,11 @@ const stubs = Object.fromEntries(CARDS.map(([n, c, p]) => [n, makeStub(n, c, p)]
 let wrapper: VueWrapper<any>
 let store: ReturnType<typeof useSchemaStore>
 
-function mountCanvas() {
+// The first frame mounts no cards until onMounted has measured the viewport,
+// so wait one tick for the real render.
+async function mountCanvas() {
   wrapper = mount(Canvas, { global: { stubs }, attachTo: document.body })
+  await nextTick()
   return wrapper
 }
 function api() { return wrapper.vm as any }
@@ -89,11 +92,11 @@ afterEach(() => { wrapper?.unmount() })
 
 // ── Bounds ────────────────────────────────────────────────────────────────────
 describe('getNodeCanvasBounds', () => {
-  beforeEach(() => mountCanvas())
+  beforeEach(async () => { await mountCanvas() })
   const b = (n: Partial<CanvasNode> & { kind: CanvasNode['kind'] }) =>
     api().getNodeCanvasBounds({ id: 'x', name: 'x', x: 10, y: 20, color: '#000', ...n })
 
-  it('uses per-kind default sizes', () => {
+  it('uses per-kind default sizes', async () => {
     expect(b({ kind: 'query' } as any)).toEqual({ x: 10, y: 20, w: 360, h: 214 })
     expect(b({ kind: 'chart' } as any)).toEqual({ x: 10, y: 20, w: 340, h: 380 })
     expect(b({ kind: 'markdown' } as any)).toEqual({ x: 10, y: 20, w: 300, h: 234 })
@@ -101,37 +104,37 @@ describe('getNodeCanvasBounds', () => {
     expect(b({ kind: 'exercise' } as any)).toEqual({ x: 10, y: 20, w: 720, h: 480 })
     expect(b({ kind: 'test' } as any)).toEqual({ x: 10, y: 20, w: 400, h: 320 })
   })
-  it('derives table/data height from column count', () => {
+  it('derives table/data height from column count', async () => {
     const cols = [{}, {}, {}]
     expect(b({ kind: 'table', columns: cols } as any)).toEqual({ x: 10, y: 20, w: 240, h: 34 + 3 * 28 + 8 })
     expect(b({ kind: 'data', columns: cols } as any)).toEqual({ x: 10, y: 20, w: 220, h: 34 + 3 * 28 + 34 })
     expect(b({ kind: 'table', columns: [] } as any).h).toBe(60)
   })
-  it('collapsed nodes are header-height', () => {
+  it('collapsed nodes are header-height', async () => {
     expect(b({ kind: 'query', viewMode: 'collapsed' } as any)).toEqual({ x: 10, y: 20, w: 280, h: 34 })
     expect(b({ kind: 'table', viewMode: 'collapsed', columns: [] } as any)).toEqual({ x: 10, y: 20, w: 240, h: 34 })
   })
-  it('chart-only charts', () => {
+  it('chart-only charts', async () => {
     expect(b({ kind: 'chart', viewMode: 'chart-only', h: 100 } as any)).toEqual({ x: 10, y: 20, w: 340, h: 34 + 100 + 24 })
   })
-  it('sections use explicit w/h', () => {
+  it('sections use explicit w/h', async () => {
     expect(b({ kind: 'section', w: 400, h: 300 } as any)).toEqual({ x: 10, y: 20, w: 400, h: 300 })
   })
 })
 
 // ── Rendering ─────────────────────────────────────────────────────────────────
 describe('rendering', () => {
-  it('renders one card per node, sections before other nodes', () => {
+  it('renders one card per node, sections before other nodes', async () => {
     seed()
     store.addSection({ id: 's1', name: 'S', x: 0, y: 0, w: 100, h: 100 })
-    mountCanvas()
+    await mountCanvas()
     const ids = wrapper.findAll('[data-id]').map(w => w.attributes('data-id'))
     expect(ids[0]).toBe('s1')
     expect(new Set(ids)).toEqual(new Set(['s1', 'q1', 'q2', 'c1', 'm1']))
   })
 
   it('applies pan/zoom as a single CSS transform on the layer', async () => {
-    mountCanvas()
+    await mountCanvas()
     api().setViewport(30, 40, 2)
     await nextTick()
     const style = wrapper.find('.canvas-layer').attributes('style')
@@ -139,24 +142,36 @@ describe('rendering', () => {
     expect(wrapper.find('.zoom-badge').text()).toBe('200%')
   })
 
-  it('draws a bezier lineage path from source right edge to target left edge', () => {
+  it('draws a bezier lineage path from source right edge to target left edge', async () => {
     seed()
-    mountCanvas()
+    await mountCanvas()
     const paths = wrapper.findAll('path.lineage-path')
     expect(paths).toHaveLength(1)
     // q1: x=0, default query width 360 → x1=360, y1=20; c1: x2=600, y2=320; dx=max(240*0.4,80)=96
     expect(paths[0].attributes('d')).toBe('M360,20 C456,20 504,320 600,320')
   })
 
-  it('omits the lineage svg when there are no links', () => {
+  it('omits the lineage svg when there are no links', async () => {
     store.addQueryNode({ id: 'q1', name: 'q1', x: 0, y: 0, sql: '' })
-    mountCanvas()
+    await mountCanvas()
     expect(wrapper.find('svg.lineage-svg').exists()).toBe(false)
+  })
+
+  it('lineage follows a node while it is being dragged (before commit)', async () => {
+    seed(); await mountCanvas()
+    await cardDown('q1', 0, 0)
+    winMouse('mousemove', 100, 0)
+    await nextTick()
+    expect(node('q1').x).toBe(0)
+    expect(wrapper.find('path.lineage-path').attributes('d')).toMatch(/^M460,20 /)
+    winMouse('mouseup', 100, 0)
+    await nextTick()
+    expect(wrapper.find('path.lineage-path').attributes('d')).toMatch(/^M460,20 /)
   })
 
   it('lineage follows the source when it moves', async () => {
     seed()
-    mountCanvas()
+    await mountCanvas()
     store.updatePositions(new Map([['q1', { x: 100, y: 0 }]]))
     await nextTick()
     expect(wrapper.find('path.lineage-path').attributes('d')).toMatch(/^M460,20 /)
@@ -166,19 +181,23 @@ describe('rendering', () => {
 // ── Drag ──────────────────────────────────────────────────────────────────────
 describe('drag', () => {
   it('drags a single node by mouse delta / zoom and selects it', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     api().setViewport(0, 0, 2)
     await cardDown('q2', 100, 100)
     winMouse('mousemove', 140, 160)
-    expect(node('q2')).toMatchObject({ x: 520, y: 30 })
+    // During the drag the store is untouched; the card's slot is translated.
+    expect(node('q2')).toMatchObject({ x: 500, y: 0 })
+    expect((wrapper.find('[data-node-id="q2"]').element as HTMLElement).style.transform).toBe('translate(20px, 30px)')
     winMouse('mouseup', 140, 160)
+    // Committed once on mouse-up.
+    expect(node('q2')).toMatchObject({ x: 520, y: 30 })
     winMouse('mousemove', 300, 300)
     expect(node('q2')).toMatchObject({ x: 520, y: 30 })
     expect([...useSelection().selectedIds.value]).toEqual(['q2'])
   })
 
   it('drags every selected node together', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     useSelection().selectedIds.value = new Set(['q1', 'q2'])
     await cardDown('q1', 0, 0)
     winMouse('mousemove', 10, 5)
@@ -189,7 +208,7 @@ describe('drag', () => {
   })
 
   it('clicking an unselected node replaces the selection', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     useSelection().selectedIds.value = new Set(['q1'])
     await cardDown('q2', 0, 0)
     winMouse('mouseup', 0, 0)
@@ -197,7 +216,7 @@ describe('drag', () => {
   })
 
   it('shift-click toggles membership and does not drag when toggled off', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     useSelection().selectedIds.value = new Set(['q1', 'q2'])
     await cardDown('q2', 0, 0, true)
     winMouse('mousemove', 50, 50)
@@ -210,7 +229,7 @@ describe('drag', () => {
     seed()
     // q1 bounds 0,0,360x214 → center (180,107) inside; q2 center (680,107) outside
     store.addSection({ id: 's1', name: 'S', x: -10, y: -10, w: 400, h: 300 })
-    mountCanvas()
+    await mountCanvas()
     await cardDown('s1', 0, 0)
     winMouse('mousemove', 20, 30)
     winMouse('mouseup', 20, 30)
@@ -220,7 +239,7 @@ describe('drag', () => {
   })
 
   it('takes exactly one undo snapshot per drag, and undo restores positions', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     await cardDown('q2', 0, 0)
     for (let i = 1; i <= 10; i++) winMouse('mousemove', i * 10, 0)
     winMouse('mouseup', 100, 0)
@@ -235,7 +254,7 @@ describe('drag', () => {
 // ── Pan / zoom ────────────────────────────────────────────────────────────────
 describe('pan & zoom', () => {
   it('middle-button drag on empty canvas pans', async () => {
-    mountCanvas()
+    await mountCanvas()
     const start = { ...api().getViewport() }
     await wrapper.find('.canvas-viewport').trigger('mousedown', { button: 1, clientX: 10, clientY: 10 })
     winMouse('mousemove', 60, 30)
@@ -244,7 +263,7 @@ describe('pan & zoom', () => {
   })
 
   it('space + left drag pans', async () => {
-    mountCanvas()
+    await mountCanvas()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' }))
     await wrapper.find('.canvas-viewport').trigger('mousedown', { button: 0, clientX: 0, clientY: 0 })
     winMouse('mousemove', -40, 0)
@@ -254,7 +273,7 @@ describe('pan & zoom', () => {
   })
 
   it('wheel zooms around the cursor and clamps to [0.08, 4]', async () => {
-    mountCanvas()
+    await mountCanvas()
     api().setViewport(0, 0, 1)
     await wrapper.find('.canvas-viewport').trigger('wheel', { deltaY: -100, clientX: 200, clientY: 100 })
     const vp = api().getViewport()
@@ -270,8 +289,8 @@ describe('pan & zoom', () => {
     expect(api().getViewport().zoom).toBe(0.08)
   })
 
-  it('getCenter / getViewportRect convert viewport to canvas space', () => {
-    mountCanvas()
+  it('getCenter / getViewportRect convert viewport to canvas space', async () => {
+    await mountCanvas()
     const el = wrapper.find('.canvas-viewport').element as HTMLElement
     Object.defineProperty(el, 'clientWidth', { value: 800, configurable: true })
     Object.defineProperty(el, 'clientHeight', { value: 600, configurable: true })
@@ -280,8 +299,8 @@ describe('pan & zoom', () => {
     expect(api().getViewportRect()).toEqual({ x: -50, y: -25, w: 400, h: 300 })
   })
 
-  it('focusNode centers the node bounds', () => {
-    seed(); mountCanvas()
+  it('focusNode centers the node bounds', async () => {
+    seed(); await mountCanvas()
     const el = wrapper.find('.canvas-viewport').element as HTMLElement
     Object.defineProperty(el, 'clientWidth', { value: 800, configurable: true })
     Object.defineProperty(el, 'clientHeight', { value: 600, configurable: true })
@@ -293,7 +312,7 @@ describe('pan & zoom', () => {
 // ── Marquee ───────────────────────────────────────────────────────────────────
 describe('marquee selection', () => {
   it('selects nodes whose viewport bounds intersect the rectangle', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     api().setViewport(0, 0, 1)
     await wrapper.find('.canvas-viewport').trigger('mousedown', { button: 0, clientX: 300, clientY: 100 })
     winMouse('mousemove', 550, 150)
@@ -307,7 +326,7 @@ describe('marquee selection', () => {
   })
 
   it('plain click on empty canvas clears selection; shift-marquee is additive', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     useSelection().selectedIds.value = new Set(['m1'])
     await wrapper.find('.canvas-viewport').trigger('mousedown', { button: 0, clientX: 300, clientY: 100, shiftKey: true })
     winMouse('mousemove', 320, 120)
@@ -323,7 +342,7 @@ describe('marquee selection', () => {
 // ── Resize ────────────────────────────────────────────────────────────────────
 describe('resize', () => {
   it('resizes by delta / zoom with minimums and per-direction axes', async () => {
-    seed(); mountCanvas()
+    seed(); await mountCanvas()
     api().setViewport(0, 0, 2)
     const q = wrapper.findComponent({ name: 'QueryCard' })
     q.vm.$emit('resize-start', { id: 'q1', mouseX: 0, mouseY: 0, startW: 360, startH: 84, direction: 'se' })
@@ -345,7 +364,7 @@ describe('keyboard', () => {
   it('Delete removes selected nodes; tables go through dropTable', async () => {
     seed()
     store.addTable({ id: 't1', name: 'orders', x: 0, y: 0, columns: [] })
-    mountCanvas()
+    await mountCanvas()
     useSelection().selectedIds.value = new Set(['q1', 't1'])
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
     expect(store.nodes.find(n => n.id === 'q1')).toBeUndefined()
@@ -353,10 +372,107 @@ describe('keyboard', () => {
     expect(useSelection().selectedIds.value.size).toBe(0)
   })
 
-  it('Escape clears selection', () => {
-    seed(); mountCanvas()
+  it('Escape clears selection', async () => {
+    seed(); await mountCanvas()
     useSelection().selectedIds.value = new Set(['q1'])
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     expect(useSelection().selectedIds.value.size).toBe(0)
+  })
+})
+
+// ── Culling, pins & level of detail (new behaviour) ──────────────────────────
+describe('viewport culling', () => {
+  function sizeViewport(w = 1000, h = 800) {
+    const el = wrapper.find('.canvas-viewport').element as HTMLElement
+    Object.defineProperty(el, 'clientWidth', { value: w, configurable: true })
+    Object.defineProperty(el, 'clientHeight', { value: h, configurable: true })
+    window.dispatchEvent(new Event('resize'))
+  }
+  const mountedIds = () => new Set(wrapper.findAll('[data-id]').map(w => w.attributes('data-id')))
+
+  it('renders everything while the viewport size is unknown', async () => {
+    seed(); await mountCanvas()
+    expect(mountedIds()).toEqual(new Set(['q1', 'q2', 'c1', 'm1']))
+  })
+
+  it('mounts only nodes within the viewport plus a half-viewport margin', async () => {
+    seed(); await mountCanvas()
+    api().setViewport(0, 0, 1)
+    sizeViewport() // visible area incl. margin: x -500..1500, y -400..1200
+    await nextTick()
+    expect(mountedIds()).toEqual(new Set(['q1', 'q2', 'c1']))
+    api().setViewport(-1800, -1800, 1) // now around m1
+    await nextTick()
+    expect(mountedIds()).toEqual(new Set(['m1']))
+  })
+
+  it('keeps nodes with active timers, pinned ids and the pending fullscreen mounted', async () => {
+    seed()
+    store.addQueryNode({ id: 'qr', name: 'qr', x: 9000, y: 9000, sql: '' })
+    store.setRefreshInterval('qr', 30)
+    store.addQueryNode({ id: 'qp', name: 'qp', x: 9500, y: 9000, sql: '' })
+    store.addQueryNode({ id: 'qf', name: 'qf', x: 9900, y: 9000, sql: '' })
+    await mountCanvas()
+    api().setViewport(0, 0, 1)
+    sizeViewport()
+    const { useCanvasPins } = await import('../composables/useCanvasPins')
+    const { usePendingFullscreen } = await import('../composables/usePendingFullscreen')
+    useCanvasPins().pin('qp')
+    usePendingFullscreen().pendingFullscreenId.value = 'qf'
+    await nextTick()
+    expect(mountedIds()).toEqual(new Set(['q1', 'q2', 'c1', 'qr', 'qp', 'qf']))
+    useCanvasPins().unpin('qp')
+    usePendingFullscreen().pendingFullscreenId.value = null
+  })
+
+  it('freezes the mounted set during a drag and refreshes it after', async () => {
+    seed(); await mountCanvas()
+    api().setViewport(0, 0, 1)
+    sizeViewport()
+    await nextTick()
+    await cardDown('q2', 0, 0)
+    winMouse('mousemove', 5000, 5000)
+    winMouse('mouseup', 5000, 5000)
+    await nextTick()
+    expect(node('q2')).toMatchObject({ x: 5500, y: 5000 })
+    expect(mountedIds().has('q2')).toBe(false)
+  })
+})
+
+describe('level of detail', () => {
+  it('renders placeholders below 35% zoom; selection and drag still work', async () => {
+    seed(); await mountCanvas()
+    api().setViewport(0, 0, 0.3)
+    await nextTick()
+    expect(wrapper.findAll('[data-id]').map(w => w.attributes('data-id'))).toEqual([])
+    expect(wrapper.findAll('.node-placeholder')).toHaveLength(4)
+    const ph = wrapper.find('[data-node-id="q2"] .node-placeholder')
+    await ph.trigger('mousedown', { button: 0, clientX: 0, clientY: 0 })
+    winMouse('mousemove', 30, 0)
+    winMouse('mouseup', 30, 0)
+    expect(node('q2').x).toBe(600)
+    expect([...useSelection().selectedIds.value]).toEqual(['q2'])
+
+    api().setViewport(0, 0, 0.5)
+    await nextTick()
+    expect(wrapper.findAll('.node-placeholder')).toHaveLength(0)
+  })
+
+  it('pinned nodes keep their full card at low zoom', async () => {
+    seed()
+    store.setRefreshInterval('q1', 10)
+    await mountCanvas()
+    api().setViewport(0, 0, 0.2)
+    await nextTick()
+    expect(wrapper.findAll('[data-id]').map(w => w.attributes('data-id'))).toEqual(['q1'])
+  })
+})
+
+describe('first render', () => {
+  it('mounts no cards before the viewport is measured', () => {
+    seed()
+    wrapper = mount(Canvas, { global: { stubs }, attachTo: document.body })
+    // onMounted has measured, but the re-render has not flushed yet
+    expect(wrapper.findAll('[data-id]')).toHaveLength(0)
   })
 })
