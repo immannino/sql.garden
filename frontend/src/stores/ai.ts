@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
-import { GetAISettings, SaveAISettings, SendAIMessage } from '../../wailsjs/go/main/App'
-import type { main } from '../../wailsjs/go/models'
+import { GetAISettings, SaveAISettings, SendAIMessage } from '../../bindings/sql.garden/app'
+import type * as main from '../../bindings/sql.garden/models'
 
 export interface ChatMsg {
   role: 'user' | 'assistant'

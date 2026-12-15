@@ -130,7 +130,7 @@ async function run() {
         runError.value = 'URL ingestion requires the desktop app'
         return
       }
-      const { IngestFromUrl } = await import('../../wailsjs/go/main/App')
+      const { IngestFromUrl } = await import('../../bindings/sql.garden/app')
       rows = await IngestFromUrl(localUrl.value.trim(), localTarget.value.trim(), props.node.conflictMode)
     }
 

@@ -55,21 +55,24 @@ See the [MCP tool reference](https://sql.garden/docs/mcp/tools) for all 20 avail
 
 ## Building from source
 
-**Prerequisites:** Go 1.22+, Node 20+, [Wails v2](https://wails.io)
+**Prerequisites:** Go 1.26+, Node 22+, [Wails v3](https://wails.io)
 
 ```bash
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
 git clone https://github.com/immannino/sql.garden
 cd sql.garden
 
 # Dev mode (hot reload)
-wails dev
+wails3 dev
 
-# Production build (no_duckdb_arrow: the app doesn't use DuckDB's Arrow API,
-# and those bindings fail to link in production builds)
-wails build -tags no_duckdb_arrow
+# Production builds, written to bin/
+wails3 task darwin:package            # macOS .app for this machine's architecture
+wails3 task darwin:package:universal  # macOS .app, arm64 + amd64
+wails3 task windows:build             # Windows .exe
 ```
+
+Builds pass the `no_duckdb_arrow` tag by default (set in `Taskfile.yml`): the app doesn't use DuckDB's Arrow API, and those bindings fail to link in production builds.
 
 ### Web sandbox only
 

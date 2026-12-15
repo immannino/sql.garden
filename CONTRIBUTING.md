@@ -1,6 +1,6 @@
 # Contributing to sql.garden
 
-Thanks for your interest in contributing. sql.garden is a Wails v2 desktop app (Go + Vue 3 + DuckDB) with a web sandbox and VitePress docs site.
+Thanks for your interest in contributing. sql.garden is a Wails v3 desktop app (Go + Vue 3 + DuckDB) with a web sandbox and VitePress docs site.
 
 ## Ways to contribute
 
@@ -16,9 +16,9 @@ Thanks for your interest in contributing. sql.garden is a Wails v2 desktop app (
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Go | 1.21+ | `brew install go` |
-| Node.js | 20+ | `brew install node` |
-| Wails CLI | v2 | `go install github.com/wailsapp/wails/v2/cmd/wails@latest` |
+| Go | 1.26+ | `brew install go` |
+| Node.js | 22+ | `brew install node` |
+| Wails CLI | v3.1 | `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` |
 | npm | bundled with Node | — |
 
 On macOS, Xcode Command Line Tools are also required (`xcode-select --install`).
@@ -30,7 +30,7 @@ On macOS, Xcode Command Line Tools are also required (`xcode-select --install`).
 cd frontend && npm install && cd ..
 
 # Start in dev mode (hot-reload for both Go and Vue)
-wails dev
+wails3 dev
 ```
 
 ### Run the web sandbox
@@ -64,7 +64,7 @@ npm run dev            # serves at http://localhost:5173
 Any change to an MCP tool must ship with a corresponding Red/Green integration test in `cmd/mcp-test/main.go`. Tests must pass against the running app before the PR is merged.
 
 ```bash
-# Start the app first (wails dev or built binary), then:
+# Start the app first (wails3 dev or built binary), then:
 go run ./cmd/mcp-test
 
 # Run a specific scenario by name filter:
@@ -105,7 +105,7 @@ A few parts of the codebase need extra care:
 
 - **`persistence.go`** — SQLite schema migrations. Any column addition needs a `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration guard.
 - **`mcp.go`** — MCP tool registration. Adding a tool without a corresponding `cmd/mcp-test` test will be rejected.
-- **`app.go`** — All exported methods become Wails bindings and are callable from the frontend. Changing a method signature requires updating `frontend/wailsjs/go/main/App.d.ts` and `App.js` manually (Wails codegen doesn't run in CI).
+- **`app.go`** — `App` is a Wails service: all its exported methods become bindings callable from the frontend. The TypeScript bindings in `frontend/bindings/` are generated and committed (CI doesn't run the Wails CLI). After changing a method signature, regenerate them with `wails3 task common:generate:bindings` (a `wails3 dev` or `wails3 task` build also does this) and commit the result.
 - **`go-duckdb`** — DuckDB requires `SetMaxOpenConns(1)`. Do not open multiple connections. See known quirks in `TASKS.md`.
 
 ## Reporting security issues

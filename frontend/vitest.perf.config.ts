@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { defineConfig } from 'vitest/config'
 import vue from '@vitejs/plugin-vue'
 
@@ -5,6 +6,11 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   define: { __IS_DESKTOP__: 'true' },
+  resolve: {
+    alias: [
+      { find: /^@wailsio\/runtime$/, replacement: path.resolve(__dirname, 'src/lib/wailsRuntime.stub.ts') },
+    ],
+  },
   test: {
     environment: 'happy-dom',
     globals: true,

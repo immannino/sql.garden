@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
@@ -6,6 +7,16 @@ export default defineConfig({
   define: {
     // IS_DESKTOP=false eliminates all Go/Wails branches and enables the WASM path.
     __IS_DESKTOP__: 'false',
+  },
+  resolve: {
+    alias: [
+      {
+        // No Go backend in the web build: replace the Wails runtime (which the
+        // generated bindings import) with a side-effect-free stub.
+        find: /^@wailsio\/runtime$/,
+        replacement: path.resolve(__dirname, 'src/lib/wailsRuntime.stub.ts'),
+      },
+    ],
   },
   base: '/sandbox/',
   build: {

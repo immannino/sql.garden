@@ -79,7 +79,7 @@ async function commitRename() {
     await exec(`ALTER TABLE "${safeOld}" RENAME TO "${safeNew}"`)
     schemaStore.updateDataNode(props.node.id, { name: newName })
     if (IS_DESKTOP) {
-      const { DeleteTableData, SaveTableData } = await import('../../wailsjs/go/main/App')
+      const { DeleteTableData, SaveTableData } = await import('../../bindings/sql.garden/app')
       await DeleteTableData(props.node.name).catch(() => {})
       await SaveTableData(newName).catch(() => {})
     }
@@ -109,7 +109,7 @@ function onDeleteClick(e: MouseEvent) {
     exec(`DROP TABLE IF EXISTS "${name.replace(/"/g, '""')}"`)
       .catch(console.warn)
     if (IS_DESKTOP) {
-      import('../../wailsjs/go/main/App').then(({ DeleteTableData }) =>
+      import('../../bindings/sql.garden/app').then(({ DeleteTableData }) =>
         DeleteTableData(name).catch(console.warn)
       )
     }
@@ -153,7 +153,7 @@ async function refresh(e: MouseEvent) {
     // Invalidate cached query results so charts re-fetch on next render
     setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: false })
     if (IS_DESKTOP) {
-      const { SaveTableData } = await import('../../wailsjs/go/main/App')
+      const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(props.node.name)
     }
   } catch (err) {

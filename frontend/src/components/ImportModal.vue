@@ -220,7 +220,7 @@ async function openNativeDialog() {
     }
     return
   }
-  const { OpenMultipleFilesDialog } = await import('../../wailsjs/go/main/App')
+  const { OpenMultipleFilesDialog } = await import('../../bindings/sql.garden/app')
   const paths = await OpenMultipleFilesDialog()
   if (paths?.length) enqueuePaths(paths)
 }

@@ -21,9 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	_ "github.com/marcboeker/go-duckdb"
-	"github.com/wailsapp/wails/v2/pkg/menu"
-	"github.com/wailsapp/wails/v2/pkg/menu/keys"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // mcpNodeEntry is a lightweight record of a node added via MCP/AI this session,
@@ -39,6 +37,8 @@ type mcpNodeEntry struct {
 // binding in the frontend via the Wails runtime.
 type App struct {
 	ctx             context.Context
+	deepLinkMu      sync.Mutex
+	pendingDeepLink string // pack URL awaiting pickup by the frontend
 	duck            *sql.DB
 	persist         *PersistenceDB
 	mcpSrv          *mcpServer
@@ -50,7 +50,8 @@ func NewApp() *App {
 	return &App{}
 }
 
-func (a *App) startup(ctx context.Context) {
+// ServiceStartup runs before the window loads. ctx is cancelled at shutdown.
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 
 	db, err := sql.Open("duckdb", "")
@@ -76,39 +77,39 @@ func (a *App) startup(ctx context.Context) {
 	}
 
 	go a.startMCPServer()
-
-	// Windows cold launch: URL scheme passes the URL as os.Args[1].
-	// macOS uses Apple Events (OnUrlOpen in mac.Options) which fire after startup.
-	for _, arg := range os.Args[1:] {
-		if strings.HasPrefix(arg, "sqlgarden://") {
-			arg := arg
-			go func() {
-				// Small delay so the frontend is ready to receive events.
-				time.Sleep(600 * time.Millisecond)
-				a.handleDeepLink(arg)
-			}()
-			break
-		}
-	}
-
-	runtime.MenuSetApplicationMenu(ctx, a.buildMenu())
-	runtime.MenuUpdateApplicationMenu(ctx)
+	return nil
 }
 
-// handleDeepLink is called by the macOS OnUrlOpen callback and the Windows
-// cold-launch argv check. It parses sqlgarden://import?pack=<url> and emits
-// a "deep-link:import" Wails event that the frontend listens for.
+// handleDeepLink receives sqlgarden://import?pack=<url> links (Wails'
+// ApplicationLaunchedWithUrl event, on both macOS and Windows). The pack URL is
+// buffered and a "deep-link:import" event is emitted as a signal; the frontend
+// collects it with TakePendingDeepLink. Buffering matters on cold launch, when
+// the link can arrive before the page has subscribed to events.
 func (a *App) handleDeepLink(rawURL string) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Scheme != "sqlgarden" {
+	if err != nil || u.Scheme != "sqlgarden" || u.Host != "import" {
 		return
 	}
-	if u.Host == "import" {
-		packURL := u.Query().Get("pack")
-		if packURL != "" {
-			runtime.EventsEmit(a.ctx, "deep-link:import", packURL)
-		}
+	packURL := u.Query().Get("pack")
+	if packURL == "" {
+		return
 	}
+	a.deepLinkMu.Lock()
+	a.pendingDeepLink = packURL
+	a.deepLinkMu.Unlock()
+	if app := application.Get(); app != nil {
+		app.Event.Emit("deep-link:import")
+	}
+}
+
+// TakePendingDeepLink returns the most recent deep-linked pack URL and clears
+// it, or "" when there is none.
+func (a *App) TakePendingDeepLink() string {
+	a.deepLinkMu.Lock()
+	defer a.deepLinkMu.Unlock()
+	link := a.pendingDeepLink
+	a.pendingDeepLink = ""
+	return link
 }
 
 // FetchPackJSON downloads a .sql.garden.json pack from the given URL server-side
@@ -138,43 +139,55 @@ func (a *App) FetchPackJSON(packURL string) (string, error) {
 	return string(body), nil
 }
 
-func (a *App) emit(event string) func(*menu.CallbackData) {
-	return func(_ *menu.CallbackData) { runtime.EventsEmit(a.ctx, event) }
+// emit returns a menu click handler that forwards a named event to the frontend.
+func emit(event string) func(*application.Context) {
+	return func(*application.Context) { application.Get().Event.Emit(event) }
 }
 
-func (a *App) buildMenu() *menu.Menu {
-	m := menu.NewMenu()
+func (a *App) buildMenu() *application.Menu {
+	m := application.NewMenu()
+	// Standard roles: the macOS app menu (About/Hide/Quit) and Edit menu, which
+	// routes Cmd+C/V/X/A to the webview's text fields.
+	m.AddRole(application.AppMenu)
+	m.AddRole(application.EditMenu)
+
+	item := func(menu *application.Menu, label, accel, event string) {
+		menu.Add(label).SetAccelerator(accel).OnClick(emit(event))
+	}
 
 	// ── File ──────────────────────────────────────────────────────────────────
 	file := m.AddSubmenu("File")
-	file.AddText("Add Query", keys.Combo("q", keys.CmdOrCtrlKey, keys.OptionOrAltKey), a.emit("menu:add-query"))
-	file.AddText("Add Chart", keys.Combo("c", keys.CmdOrCtrlKey, keys.OptionOrAltKey), a.emit("menu:add-chart"))
-	file.AddText("Add Note", keys.Combo("n", keys.CmdOrCtrlKey, keys.OptionOrAltKey), a.emit("menu:add-note"))
-	file.AddText("Add Section", keys.Combo("s", keys.CmdOrCtrlKey, keys.OptionOrAltKey), a.emit("menu:add-section"))
+	item(file, "Add Query", "CmdOrCtrl+OptionOrAlt+Q", "menu:add-query")
+	item(file, "Add Chart", "CmdOrCtrl+OptionOrAlt+C", "menu:add-chart")
+	item(file, "Add Note", "CmdOrCtrl+OptionOrAlt+N", "menu:add-note")
+	item(file, "Add Section", "CmdOrCtrl+OptionOrAlt+S", "menu:add-section")
 	file.AddSeparator()
-	file.AddText("Import…", keys.CmdOrCtrl("i"), a.emit("menu:import"))
+	item(file, "Import…", "CmdOrCtrl+I", "menu:import")
 
 	// ── View ──────────────────────────────────────────────────────────────────
 	view := m.AddSubmenu("View")
-	view.AddText("Fit View", keys.Combo("f", keys.CmdOrCtrlKey, keys.ShiftKey), a.emit("menu:fit-view"))
+	item(view, "Fit View", "CmdOrCtrl+Shift+F", "menu:fit-view")
 	view.AddSeparator()
-	view.AddText("Zoom In", keys.CmdOrCtrl("="), a.emit("menu:zoom-in"))
-	view.AddText("Zoom Out", keys.CmdOrCtrl("-"), a.emit("menu:zoom-out"))
-	view.AddText("Actual Size", keys.CmdOrCtrl("0"), a.emit("menu:zoom-reset"))
+	item(view, "Zoom In", "CmdOrCtrl+=", "menu:zoom-in")
+	item(view, "Zoom Out", "CmdOrCtrl+-", "menu:zoom-out")
+	item(view, "Actual Size", "CmdOrCtrl+0", "menu:zoom-reset")
 	view.AddSeparator()
-	view.AddText("Toggle Layers", keys.Combo("l", keys.CmdOrCtrlKey, keys.ShiftKey), a.emit("menu:toggle-layers"))
-	view.AddText("Toggle Query Panel", keys.Combo("p", keys.CmdOrCtrlKey, keys.ShiftKey), a.emit("menu:toggle-query"))
-	view.AddText("Toggle Exercises Panel", keys.Combo("e", keys.CmdOrCtrlKey, keys.ShiftKey), a.emit("menu:toggle-exercises"))
-	view.AddText("Toggle Tests Panel", keys.Combo("t", keys.CmdOrCtrlKey, keys.ShiftKey), a.emit("menu:toggle-tests"))
+	item(view, "Toggle Layers", "CmdOrCtrl+Shift+L", "menu:toggle-layers")
+	item(view, "Toggle Query Panel", "CmdOrCtrl+Shift+P", "menu:toggle-query")
+	item(view, "Toggle Exercises Panel", "CmdOrCtrl+Shift+E", "menu:toggle-exercises")
+	item(view, "Toggle Tests Panel", "CmdOrCtrl+Shift+T", "menu:toggle-tests")
+
+	m.AddRole(application.WindowMenu)
 
 	// ── Help ──────────────────────────────────────────────────────────────────
 	help := m.AddSubmenu("Help")
-	help.AddText("Keyboard Shortcuts", keys.CmdOrCtrl("/"), a.emit("menu:shortcuts"))
+	item(help, "Keyboard Shortcuts", "CmdOrCtrl+/", "menu:shortcuts")
 
 	return m
 }
 
-func (a *App) shutdown(_ context.Context) {
+// ServiceShutdown runs when the application quits.
+func (a *App) ServiceShutdown() error {
 	if a.mcpSrv != nil && a.mcpSrv.srv != nil {
 		a.mcpSrv.srv.Close()
 	}
@@ -184,6 +197,7 @@ func (a *App) shutdown(_ context.Context) {
 	if a.duck != nil {
 		a.duck.Close()
 	}
+	return nil
 }
 
 func (a *App) GetMCPPort() int { return MCPPort }
@@ -1030,13 +1044,13 @@ func (a *App) runQuery(query string, maxRows int) (QueryResult, error) {
 
 // ClipboardGet returns the current clipboard text content.
 func (a *App) ClipboardGet() string {
-	text, _ := runtime.ClipboardGetText(a.ctx)
+	text, _ := application.Get().Clipboard.Text()
 	return text
 }
 
 // ClipboardSet writes text to the system clipboard.
 func (a *App) ClipboardSet(text string) {
-	_ = runtime.ClipboardSetText(a.ctx, text)
+	application.Get().Clipboard.SetText(text)
 }
 
 // Exec runs a statement that returns no rows (CREATE, INSERT, DROP, etc.).
@@ -1523,24 +1537,38 @@ func (a *App) ImportSqliteFromPath(filePath, prefix string) ([]string, error) {
 	return created, nil
 }
 
+const dataFilePattern = "*.csv;*.tsv;*.parquet;*.json;*.jsonl;*.sqlite;*.db"
+
+// fileFilter is a save-dialog filter: a label and a ;-separated glob list.
+type fileFilter struct{ name, pattern string }
+
+// promptSave shows the native save dialog and returns the chosen path, or ""
+// if the user cancelled.
+func promptSave(title, suggestedName string, filters []fileFilter) (string, error) {
+	d := application.Get().Dialog.SaveFile().
+		SetMessage(title).
+		SetFilename(suggestedName).
+		CanCreateDirectories(true)
+	for _, f := range filters {
+		d.AddFilter(f.name, f.pattern)
+	}
+	return d.PromptForSingleSelection()
+}
+
 // OpenFileDialog shows the native file picker for a single file.
 func (a *App) OpenFileDialog() (string, error) {
-	return runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Open data file",
-		Filters: []runtime.FileFilter{
-			{DisplayName: "Data files", Pattern: "*.csv;*.tsv;*.parquet;*.json;*.jsonl;*.sqlite;*.db"},
-		},
-	})
+	return application.Get().Dialog.OpenFile().
+		SetTitle("Open data file").
+		AddFilter("Data files", dataFilePattern).
+		PromptForSingleSelection()
 }
 
 // OpenMultipleFilesDialog shows the native file picker allowing multiple selection.
 func (a *App) OpenMultipleFilesDialog() ([]string, error) {
-	return runtime.OpenMultipleFilesDialog(a.ctx, runtime.OpenDialogOptions{
-		Title: "Open data files",
-		Filters: []runtime.FileFilter{
-			{DisplayName: "Data files", Pattern: "*.csv;*.tsv;*.parquet;*.json;*.jsonl;*.sqlite;*.db"},
-		},
-	})
+	return application.Get().Dialog.OpenFile().
+		SetTitle("Open data files").
+		AddFilter("Data files", dataFilePattern).
+		PromptForMultipleSelection()
 }
 
 // SaveFileWithDialog shows the native save-file dialog pre-filled with the
@@ -1549,24 +1577,20 @@ func (a *App) OpenMultipleFilesDialog() ([]string, error) {
 func (a *App) SaveFileWithDialog(suggestedName, content string) (string, error) {
 	ext := strings.TrimPrefix(filepath.Ext(suggestedName), ".")
 
-	filterMap := map[string]runtime.FileFilter{
-		"csv":  {DisplayName: "CSV (*.csv)", Pattern: "*.csv"},
-		"tsv":  {DisplayName: "TSV (*.tsv)", Pattern: "*.tsv"},
-		"json": {DisplayName: "JSON (*.json)", Pattern: "*.json"},
-		"md":   {DisplayName: "Markdown (*.md)", Pattern: "*.md"},
-		"svg":  {DisplayName: "SVG Image (*.svg)", Pattern: "*.svg"},
+	filterMap := map[string]fileFilter{
+		"csv":  {"CSV (*.csv)", "*.csv"},
+		"tsv":  {"TSV (*.tsv)", "*.tsv"},
+		"json": {"JSON (*.json)", "*.json"},
+		"md":   {"Markdown (*.md)", "*.md"},
+		"svg":  {"SVG Image (*.svg)", "*.svg"},
 	}
-	filters := []runtime.FileFilter{}
+	filters := []fileFilter{}
 	if f, ok := filterMap[ext]; ok {
 		filters = append(filters, f)
 	}
-	filters = append(filters, runtime.FileFilter{DisplayName: "All files", Pattern: "*.*"})
+	filters = append(filters, fileFilter{"All files", "*.*"})
 
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Save file",
-		DefaultFilename: suggestedName,
-		Filters:         filters,
-	})
+	path, err := promptSave("Save file", suggestedName, filters)
 	if err != nil || path == "" {
 		return "", err
 	}
@@ -1589,13 +1613,9 @@ func (a *App) SaveImageFileWithDialog(suggestedName, dataURL string) (string, er
 		return "", fmt.Errorf("decoding image: %w", err)
 	}
 
-	path, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
-		Title:           "Save image",
-		DefaultFilename: suggestedName,
-		Filters: []runtime.FileFilter{
-			{DisplayName: "PNG Image (*.png)", Pattern: "*.png"},
-			{DisplayName: "All files", Pattern: "*.*"},
-		},
+	path, err := promptSave("Save image", suggestedName, []fileFilter{
+		{"PNG Image (*.png)", "*.png"},
+		{"All files", "*.*"},
 	})
 	if err != nil || path == "" {
 		return "", err

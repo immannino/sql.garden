@@ -2,7 +2,7 @@
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useAiStore, ANTHROPIC_MODELS, OPENAI_MODELS } from '../stores/ai'
 import { AISystemPrompt } from '../lib/aiPrompt'
-import type { main } from '../../wailsjs/go/models'
+import type * as main from '../../bindings/sql.garden/models'
 
 const MCP_PORT = 37421
 const mcpSSEUrl = `http://127.0.0.1:${MCP_PORT}/sse`

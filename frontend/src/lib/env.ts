@@ -1,7 +1,18 @@
 // __IS_DESKTOP__ is replaced at build time by Vite `define`.
-// The window.go runtime check guards against accidentally running the desktop
-// Vite config (`npm run dev`) in a plain browser — it gracefully falls back to
-// the WASM path instead of crashing with "window.go is undefined".
-// In a real Wails webview, window.go is always injected before the page loads.
-export const IS_DESKTOP: boolean =
-  __IS_DESKTOP__ && typeof (window as any).go !== 'undefined'
+//
+// The runtime check guards against running the desktop Vite config
+// (`npm run dev`) in a plain browser: it falls back to the WASM path instead of
+// failing on Go binding calls. It looks for the native message bridge that
+// Wails v3 talks through, which the webview provides before any page script
+// runs: WKWebView's `external` message handler on macOS, WebView2's
+// `chrome.webview` on Windows. (@wailsio/runtime detects its transport the
+// same way.) Ordinary browser pages have neither.
+function hasWailsBridge(): boolean {
+  const w = window as any
+  return Boolean(
+    w.webkit?.messageHandlers?.external?.postMessage ||
+      w.chrome?.webview?.postMessage,
+  )
+}
+
+export const IS_DESKTOP: boolean = __IS_DESKTOP__ && hasWailsBridge()

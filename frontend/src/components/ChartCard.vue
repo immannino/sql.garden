@@ -749,7 +749,7 @@ async function downloadSvg() {
   const svgStr = new XMLSerializer().serializeToString(prepared)
   const name = `${props.node.name}.svg`
   if (IS_DESKTOP) {
-    const { SaveFileWithDialog } = await import('../../wailsjs/go/main/App')
+    const { SaveFileWithDialog } = await import('../../bindings/sql.garden/app')
     await SaveFileWithDialog(name, svgStr)
   } else {
     triggerDownload('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgStr), name)
@@ -779,7 +779,7 @@ async function downloadPng() {
   const name = `${props.node.name}.png`
   const dataUrl = canvas.toDataURL('image/png')
   if (IS_DESKTOP) {
-    const { SaveImageFileWithDialog } = await import('../../wailsjs/go/main/App')
+    const { SaveImageFileWithDialog } = await import('../../bindings/sql.garden/app')
     await SaveImageFileWithDialog(name, dataUrl)
   } else {
     triggerDownload(dataUrl, name)

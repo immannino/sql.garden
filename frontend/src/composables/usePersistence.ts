@@ -14,7 +14,7 @@ import {
   ImportFromPath,
   // Legacy migration only — remove once all users are on SQLite persistence
   ImportFileFromBase64,
-} from '../../wailsjs/go/main/App'
+} from '../../bindings/sql.garden/app'
 import { toBase64 } from './useDuckDB'
 
 // ── Legacy IDB helpers (migration path only) ──────────────────────────────────
@@ -152,7 +152,7 @@ function useDesktopPersistence() {
         } else if (kind === 'query') {
           schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, viewMode: entry.viewMode })
           if (entry.isView && entry.sql?.trim()) {
-            import('../../wailsjs/go/main/App').then(({ CreateView }) =>
+            import('../../bindings/sql.garden/app').then(({ CreateView }) =>
               CreateView(entry.name, entry.sql).catch(console.warn)
             )
           }

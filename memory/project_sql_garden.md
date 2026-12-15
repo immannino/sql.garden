@@ -6,7 +6,7 @@ metadata:
 ---
 
 ## What it is
-Wails v2 desktop app (Go backend + Vue 3 frontend). Infinite canvas for DuckDB — drag, connect, and visualize data with TableNodes, QueryNodes, ChartNodes, MarkdownNodes, and SectionNodes.
+Wails v3 desktop app (Go backend + Vue 3 frontend). Infinite canvas for DuckDB — drag, connect, and visualize data with TableNodes, QueryNodes, ChartNodes, MarkdownNodes, and SectionNodes.
 
 ## Architecture
 - **Go backend**: DuckDB via go-duckdb, SQLite for canvas state, MCP HTTP server at 127.0.0.1:37421

@@ -21,15 +21,16 @@ No installation needed — try the app at [sql.garden/sandbox](https://sql.garde
 ## Building from source
 
 ```bash
-# Prerequisites: Go 1.22+, Node 20+, Wails v2
-go install github.com/wailsapp/wails/v2/cmd/wails@latest
+# Prerequisites: Go 1.26+, Node 22+, Wails v3
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
 git clone https://github.com/immannino/sql.garden
 cd sql.garden
 
 # Run in dev mode
-wails dev
+wails3 dev
 
-# Build a production binary
-wails build
+# Build a production app (written to bin/)
+wails3 task darwin:package   # macOS
+wails3 task windows:build    # Windows
 ```

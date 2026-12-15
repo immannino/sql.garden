@@ -1,0 +1,42 @@
+version: '3'
+
+# Wails v3 build entry point. Common commands:
+#   wails3 dev                                   run with hot reload
+#   wails3 task darwin:package:universal         signed-ready .app (arm64 + amd64)
+#   wails3 task windows:build                    bin/sql.garden.exe
+# EXTRA_TAGS=no_duckdb_arrow is required on Go 1.26 (go-duckdb's Arrow bindings
+# fail to link in production builds); it is the default below.
+
+vars:
+  APP_NAME: "sql.garden"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: '{{.PACKAGE_MANAGER | default "npm"}}'
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  EXTRA_TAGS: '{{.EXTRA_TAGS | default "no_duckdb_arrow"}}'
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+
+tasks:
+  build:
+    summary: Builds the application
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages a production build of the application
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the application in development mode
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}

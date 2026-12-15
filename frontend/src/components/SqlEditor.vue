@@ -128,13 +128,14 @@ const sqlHighlight = Prec.highest(
 )
 
 // ── Clipboard helpers ─────────────────────────────────────────────────────────
-// Wails v2 on macOS does not wire clipboard shortcuts through the WKWebView
-// responder chain without a native Edit menu that has real action selectors.
-// We handle it explicitly: Go runtime on desktop, Web Clipboard API on web.
+// CodeMirror's copy/cut/paste keymaps use these. On desktop they go through the
+// Go clipboard, which avoids WKWebView's paste-permission popup that
+// navigator.clipboard.readText() triggers; on web they use the Clipboard API.
+// (Plain <input>/<textarea> rely on the native Edit menu set in app.go.)
 
 async function clipboardRead(): Promise<string> {
   if (IS_DESKTOP) {
-    const { ClipboardGet } = await import('../../wailsjs/go/main/App')
+    const { ClipboardGet } = await import('../../bindings/sql.garden/app')
     return ClipboardGet()
   }
   return navigator.clipboard.readText().catch(() => '')
@@ -142,7 +143,7 @@ async function clipboardRead(): Promise<string> {
 
 async function clipboardWrite(text: string): Promise<void> {
   if (IS_DESKTOP) {
-    const { ClipboardSet } = await import('../../wailsjs/go/main/App')
+    const { ClipboardSet } = await import('../../bindings/sql.garden/app')
     ClipboardSet(text)
   } else {
     navigator.clipboard.writeText(text).catch(() => {})
