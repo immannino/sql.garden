@@ -4,6 +4,7 @@ import type { QueryNode, SqlHistoryEntry } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
 import { useQueryResults } from '../composables/useQueryResults'
+import { useCanvasPins } from '../composables/useCanvasPins'
 import { useAppReady } from '../composables/useAppReady'
 import { exportData, type ExportFormat } from '../lib/exportData'
 import { IS_DESKTOP } from '../lib/env'
@@ -44,7 +45,13 @@ function onFullscreenKey(e: KeyboardEvent) {
   }
 }
 
+// The fullscreen overlay is teleported out of the canvas; pin the card so
+// viewport culling / LOD never unmounts it while open.
+const canvasPins = useCanvasPins()
+
 watch(isFullscreen, (v) => {
+  if (v) canvasPins.pin(props.node.id)
+  else canvasPins.unpin(props.node.id)
   if (v) window.addEventListener('keydown', onFullscreenKey, { capture: true })
   else window.removeEventListener('keydown', onFullscreenKey, { capture: true })
 })
@@ -410,6 +417,8 @@ function setRefresh(sec: number) {
 watch(() => props.node.refreshInterval, startTimer, { immediate: true })
 
 onUnmounted(() => {
+  canvasPins.unpin(props.node.id)
+  window.removeEventListener('keydown', onFullscreenKey, { capture: true })
   if (intervalTimer.value) clearInterval(intervalTimer.value)
   if (_countdownTimer) clearInterval(_countdownTimer)
   if (_historyTimer) clearInterval(_historyTimer)

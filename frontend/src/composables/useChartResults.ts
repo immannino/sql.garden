@@ -5,6 +5,9 @@ export interface ChartResult {
   rows: Record<string, unknown>[]
   error: string | null
   isRunning: boolean
+  /** Inline SQL that produced this result (runtime only). Lets a remounted
+   *  card reuse the result instead of re-querying. */
+  sql?: string
 }
 
 // Module-level — shared between ChartCard (writes after running inline SQL)

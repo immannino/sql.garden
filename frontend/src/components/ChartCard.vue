@@ -114,7 +114,7 @@ async function runInline() {
   setChartResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const result = await query(sql)
-    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false })
+    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false, sql })
   } catch (err) {
     setChartResult(props.node.id, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
   } finally {
@@ -770,8 +770,10 @@ async function downloadPng() {
 }
 
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
+function closeExportMenu() { showExportMenu.value = false }
+
 onMounted(() => {
-  window.addEventListener('mousedown', () => { showExportMenu.value = false })
+  window.addEventListener('mousedown', closeExportMenu)
   if (props.node.sourceId) {
     if (queryResults[props.node.sourceId]) return
     if (isAppReady.value) { runLinked(); return }
@@ -779,11 +781,15 @@ onMounted(() => {
     return
   }
   if (!props.node.sql.trim()) return
+  // Remounted after viewport culling / LOD: reuse the result for unchanged SQL.
+  const cached = chartResults[props.node.id]
+  if (cached && !cached.error && !cached.isRunning && cached.sql === props.node.sql.trim()) return
   if (isAppReady.value) { runInline(); return }
   const stop = watch(isAppReady, (ready) => { if (ready) { stop(); runInline() } })
 })
 
 onUnmounted(() => {
+  window.removeEventListener('mousedown', closeExportMenu)
   if (chartContainer.value) chartContainer.value.innerHTML = ''
 })
 </script>
