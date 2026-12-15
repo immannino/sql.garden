@@ -22,11 +22,13 @@ import { useTableOps } from '../composables/useTableOps'
 import { useCanvasPins } from '../composables/useCanvasPins'
 import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
+import { useAutoSize } from '../composables/useAutoSize'
 import { createFrameScheduler } from '../lib/frameScheduler'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
 
 const schemaStore = useSchemaStore()
+const autoSize = useAutoSize()
 const { selectedIds, selectNode, clearSelection } = useSelection()
 const { openCanvasMenu } = useContextMenu()
 const { dropTable } = useTableOps()
@@ -340,7 +342,19 @@ function onMouseDown(e: MouseEvent) {
   setGesturing(true)
 }
 
+// Double-click on a resize handle = "Fit to content" (spreadsheet-style).
+let lastResizeDown: { id: string; t: number; x: number; y: number } | null = null
+const DOUBLE_CLICK_MS = 350
+
 function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }) {
+  const now = performance.now()
+  const prev = lastResizeDown
+  lastResizeDown = { id: payload.id, t: now, x: payload.mouseX, y: payload.mouseY }
+  if (prev && prev.id === payload.id && now - prev.t < DOUBLE_CLICK_MS &&
+      Math.abs(prev.x - payload.mouseX) < 4 && Math.abs(prev.y - payload.mouseY) < 4) {
+    lastResizeDown = null
+    if (autoSize.fitToContent(payload.id)) return
+  }
   schemaStore.snapshot()
   visibilityFrozen.value = true
   setGesturing(true)
@@ -423,6 +437,7 @@ function processPointer(e: { x: number; y: number }) {
     dragOffset.value = { ids: drag.ids, dx, dy }
   } else if (resize.value) {
     const { id, startMouse, startSize, direction } = resize.value
+    lastResizeDown = null // an actual drag-resize is never half of a double-click
     const dx = (e.x - startMouse.x) / zoom.value
     const dy = (e.y - startMouse.y) / zoom.value
     const newW = direction !== 's' ? Math.max(160, startSize.w + dx) : startSize.w

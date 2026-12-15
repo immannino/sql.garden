@@ -15,6 +15,15 @@ export interface NodeQueryResult {
 // reactively consume the latest output of any QueryCard.
 const _results = reactive<Record<string, NodeQueryResult>>({})
 
+type ResultListener = (id: string, r: NodeQueryResult) => void
+const _listeners = new Set<ResultListener>()
+
+/** Called whenever a node's query finishes successfully. Returns an unsubscribe function. */
+export function onQueryResult(fn: ResultListener): () => void {
+  _listeners.add(fn)
+  return () => { _listeners.delete(fn) }
+}
+
 export function useQueryResults() {
   return {
     results: _results,
@@ -23,6 +32,10 @@ export function useQueryResults() {
       // read-only display data and don't need per-property change tracking.
       // Guard against Go returning null for empty result sets.
       _results[id] = { ...r, rows: markRaw(r.rows ?? []), columns: r.columns ?? [] }
+      if (!r.isRunning && !r.error) {
+        const stored = _results[id]
+        for (const fn of _listeners) fn(id, stored)
+      }
     },
     clearResult(id: string) { delete _results[id] },
   }

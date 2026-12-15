@@ -84,6 +84,17 @@ describe('useSchemaStore', () => {
     expect(node.w).toBe(400); expect(node.h).toBe(200)
   })
 
+  it('setAutoSize keeps a node auto-sized; a manual resize turns it off', () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'qa', name: 'A', x: 0, y: 0, sql: '' })
+    store.setAutoSize('qa', { w: 512.4, h: 200.6 })
+    expect(store.nodes.find((n) => n.id === 'qa')).toMatchObject({ w: 512, h: 201, autoSize: true })
+    store.updateNodeSize('qa', 300, 100)
+    const n = store.nodes.find((n) => n.id === 'qa')!
+    expect(n).toMatchObject({ w: 300, h: 100 })
+    expect('autoSize' in n).toBe(false)
+  })
+
   it('renameNode changes id and name', () => {
     const store = useSchemaStore()
     store.addQueryNode({ id: 'q1', name: 'q1', x: 0, y: 0, sql: '' })

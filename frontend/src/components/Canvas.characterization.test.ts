@@ -371,6 +371,33 @@ describe('resize', () => {
   })
 })
 
+describe('fit to content', () => {
+  it('double-clicking a resize handle fits the node and keeps it auto-sized', async () => {
+    seed(); await mountCanvas()
+    store.updateQuerySql('q1', 'SELECT ' + 'some_long_column_name, '.repeat(6) + 'x\nFROM t\nWHERE 1 = 1\nORDER BY 1')
+    store.updateNodeSize('q1', 200, 60)
+    const q = wrapper.findComponent({ name: 'QueryCard' })
+    const press = () => q.vm.$emit('resize-start', { id: 'q1', mouseX: 5, mouseY: 5, startW: 200, startH: 60, direction: 'se' })
+    press(); winMouse('mouseup', 5, 5)
+    press(); winMouse('mouseup', 5, 5)
+    const n = node('q1') as any
+    expect(n.autoSize).toBe(true)
+    expect(n.w).toBeGreaterThan(360)
+    expect(n.h).toBeGreaterThan(60)
+  })
+
+  it('a drag-resize between presses is not a double-click', async () => {
+    seed(); await mountCanvas()
+    const q = wrapper.findComponent({ name: 'QueryCard' })
+    q.vm.$emit('resize-start', { id: 'q1', mouseX: 0, mouseY: 0, startW: 360, startH: 84, direction: 'e' })
+    winMouse('mousemove', 40, 0); await frame(); winMouse('mouseup', 40, 0)
+    q.vm.$emit('resize-start', { id: 'q1', mouseX: 0, mouseY: 0, startW: 400, startH: 84, direction: 'e' })
+    winMouse('mouseup', 0, 0)
+    expect((node('q1') as any).autoSize).toBeUndefined()
+    expect(node('q1')).toMatchObject({ w: 400 })
+  })
+})
+
 // ── Keyboard ──────────────────────────────────────────────────────────────────
 describe('keyboard', () => {
   it('Delete removes selected nodes; tables go through dropTable', async () => {

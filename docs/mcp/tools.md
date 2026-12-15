@@ -267,7 +267,7 @@ Move a node to a new position on the canvas.
 ---
 
 ### `resize_node`
-Resize a node.
+Resize a node. Nodes size themselves to fit their content (SQL, results, notes) until they're resized explicitly; calling `resize_node` fixes the size and turns that off for the node, just like a manual resize in the app.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
