@@ -186,7 +186,7 @@ Run with: `go run ./cmd/mcp-test` (app must be running first)
 
 - [x] **Clipboard shim** — Go `ClipboardGet`/`ClipboardSet` back the CodeMirror copy/cut/paste keymaps in `SqlEditor.vue` (avoids WKWebView's paste-permission popup).
 
-- [ ] **Edit menu (Wails v3)** — v2's custom Edit submenu showed greyed-out items, so it was removed and an App.vue keydown shim handled Cmd+X/C/V/A in `<input>`/`<textarea>`. That shim called `preventDefault()` only after an `await`, so it could not stop the native action. With v3 the app menu uses the standard `EditMenu` role (native `cut:`/`copy:`/`paste:` selectors) and the App.vue shim is removed. **Verify:** Cmd+C/X/V/A/Z in a plain input (node rename, settings fields) on macOS, and no double paste on Windows.
+- [x] **Edit menu (Wails v3)** — v2's custom Edit submenu showed greyed-out items, so it was removed and an App.vue keydown shim handled Cmd+X/C/V/A in `<input>`/`<textarea>`. That shim called `preventDefault()` only after an `await`, so it could not stop the native action. With v3 the app menu uses the standard `EditMenu` role (native `cut:`/`copy:`/`paste:` selectors) and the App.vue shim is removed. Verified on macOS (clipboard shortcuts, file drop, menu accelerators). **Still to verify:** no double paste on Windows.
 
 ---
 
