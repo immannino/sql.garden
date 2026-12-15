@@ -12,16 +12,17 @@ import ExerciseCard from './ExerciseCard.vue'
 import TestCard from './TestCard.vue'
 import CanvasLineage from './canvas/CanvasLineage.vue'
 import CanvasHud from './canvas/CanvasHud.vue'
+import CanvasGrid from './canvas/CanvasGrid.vue'
 import NodePlaceholder from './canvas/NodePlaceholder.vue'
 import type { CanvasView, DragOffset } from './canvas/types'
 import { useSchemaStore } from '../stores/schema'
 import type { CanvasNode, SectionNode, DataNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
 import { useSelection } from '../composables/useSelection'
 import { useTableOps } from '../composables/useTableOps'
-import { usePrefs } from '../composables/usePrefs'
 import { useCanvasPins } from '../composables/useCanvasPins'
 import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
+import { createFrameScheduler } from '../lib/frameScheduler'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
 
@@ -29,7 +30,6 @@ const schemaStore = useSchemaStore()
 const { selectedIds, selectNode, clearSelection } = useSelection()
 const { openCanvasMenu } = useContextMenu()
 const { dropTable } = useTableOps()
-const { showGrid } = usePrefs()
 const { pinned } = useCanvasPins()
 const { pendingFullscreenId } = usePendingFullscreen()
 
@@ -126,20 +126,41 @@ function updateMarqueeSelection() {
 }
 
 // ── Viewport ──────────────────────────────────────────────────────────────────
-const BASE_GRID = 24
-const gridCellSize = computed(() => `${BASE_GRID * zoom.value}px`)
-const bgOffset = computed(() => `${pan.value.x}px ${pan.value.y}px`)
-const gridBgImage = computed(() =>
-  showGrid.value
-    ? 'radial-gradient(circle, #2d3748 1.5px, transparent 1.5px)'
-    : 'none'
-)
-
 // Applied imperatively so pan/zoom never re-render the canvas template.
 watchEffect(() => {
   const el = layerRef.value
-  if (el) el.style.transform = `translate(${pan.value.x}px, ${pan.value.y}px) scale(${zoom.value})`
+  if (!el) return
+  el.style.transform = `translate(${pan.value.x}px, ${pan.value.y}px) scale(${zoom.value})`
+  markInteracting()
 })
+
+// While the viewport is moving, promote the layer to its own compositor layer
+// so pan/zoom frames are composited rather than repainted. Dropped shortly
+// after the gesture ends so text re-rasterizes crisply at the final zoom.
+const SETTLE_MS = 150
+let settleTimer: ReturnType<typeof setTimeout> | null = null
+function markInteracting() {
+  const el = layerRef.value
+  if (!el) return
+  if (!settleTimer) el.style.willChange = 'transform'
+  else clearTimeout(settleTimer)
+  settleTimer = setTimeout(() => {
+    settleTimer = null
+    if (layerRef.value) layerRef.value.style.willChange = ''
+  }, SETTLE_MS)
+}
+
+// Cached viewport client rect. Reading getBoundingClientRect() on every
+// wheel/mousemove forces a style recalc right after we've written a transform.
+let vpRect: { left: number; top: number; width: number; height: number } | null = null
+function viewportRect() {
+  if (!vpRect && viewportRef.value) {
+    const r = viewportRef.value.getBoundingClientRect()
+    vpRect = { left: r.left, top: r.top, width: r.width, height: r.height }
+  }
+  return vpRect ?? { left: 0, top: 0, width: 0, height: 0 }
+}
+function invalidateViewportRect() { vpRect = null }
 
 function applyZoomAt(factor: number, cx: number, cy: number) {
   const newZoom = Math.min(4, Math.max(0.08, zoom.value * factor))
@@ -150,20 +171,32 @@ function applyZoomAt(factor: number, cx: number, cy: number) {
   zoom.value = newZoom
 }
 
+// Wheel bursts (trackpads can outpace the display) are folded into one zoom
+// step per frame, anchored at the latest cursor position.
+const wheelAcc = { factor: 1, cx: 0, cy: 0 }
+const wheelFrame = createFrameScheduler(() => {
+  const { factor, cx, cy } = wheelAcc
+  wheelAcc.factor = 1
+  applyZoomAt(factor, cx, cy)
+})
+
 function onWheel(e: WheelEvent) {
   e.preventDefault()
   const delta = e.ctrlKey ? e.deltaY * 0.01 : e.deltaY * 0.001
-  const rect = viewportRef.value!.getBoundingClientRect()
-  applyZoomAt(Math.exp(-delta), e.clientX - rect.left, e.clientY - rect.top)
+  const rect = viewportRect()
+  wheelAcc.factor *= Math.exp(-delta)
+  wheelAcc.cx = e.clientX - rect.left
+  wheelAcc.cy = e.clientY - rect.top
+  wheelFrame.schedule()
 }
 
 function zoomIn() {
-  const rect = viewportRef.value?.getBoundingClientRect()
+  const rect = viewportRef.value ? viewportRect() : null
   applyZoomAt(1.25, rect ? rect.width / 2 : 600, rect ? rect.height / 2 : 400)
 }
 
 function zoomOut() {
-  const rect = viewportRef.value?.getBoundingClientRect()
+  const rect = viewportRef.value ? viewportRect() : null
   applyZoomAt(0.8, rect ? rect.width / 2 : 600, rect ? rect.height / 2 : 400)
 }
 
@@ -171,6 +204,7 @@ function zoomOut() {
 /** null until first measured in onMounted (before the first paint). */
 const viewportSize = ref<{ w: number; h: number } | null>(null)
 function measureViewport() {
+  invalidateViewportRect()
   const el = viewportRef.value
   if (!el) return
   const w = el.clientWidth, h = el.clientHeight
@@ -185,7 +219,8 @@ function measureViewport() {
  *   null         → size is 0 / unknown (hidden, test env): render everything
  */
 const visibleIds = shallowRef<ReadonlySet<string> | null | 'unmeasured'>('unmeasured')
-let visibilityFrozen = false
+/** True during drag/resize: the mounted set is held stable for the gesture. */
+const visibilityFrozen = ref(false)
 
 // Geometry only — pan/zoom don't invalidate it, so panning just does rect tests.
 const nodeBounds = computed(() => schemaStore.nodes.map(n => ({ id: n.id, b: getNodeCanvasBounds(n) })))
@@ -208,16 +243,13 @@ function sameVisible(a: ReadonlySet<string> | null | 'unmeasured', b: ReadonlySe
 
 // Re-runs on pan/zoom/resize/node geometry, but only publishes (and so only
 // re-renders the canvas) when the mounted set actually changes.
+// While frozen this tracks only the flag, so node geometry changes during a
+// gesture cost nothing here; unfreezing re-runs it.
 watchEffect(() => {
+  if (visibilityFrozen.value) return
   const next = computeVisible()
-  if (visibilityFrozen) return
   if (!sameVisible(visibleIds.value, next)) visibleIds.value = next
 })
-
-function refreshVisibility() {
-  const next = computeVisible()
-  if (!sameVisible(visibleIds.value, next)) visibleIds.value = next
-}
 
 /** Node that currently holds keyboard focus (being edited) — never unmount it. */
 const focusedId = ref<string | null>(null)
@@ -268,7 +300,8 @@ function onMouseDown(e: MouseEvent) {
 
   // Left click on empty canvas → marquee select (viewport-relative coords)
   if (!e.shiftKey) clearSelection()
-  const rect = viewportRef.value!.getBoundingClientRect()
+  invalidateViewportRect()
+  const rect = viewportRect()
   const vx = e.clientX - rect.left
   const vy = e.clientY - rect.top
   marquee.value = { startX: vx, startY: vy, currentX: vx, currentY: vy, additive: e.shiftKey }
@@ -276,6 +309,7 @@ function onMouseDown(e: MouseEvent) {
 
 function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }) {
   schemaStore.snapshot()
+  visibilityFrozen.value = true
   resize.value = {
     id: payload.id,
     startMouse: { x: payload.mouseX, y: payload.mouseY },
@@ -322,20 +356,31 @@ function onCardDragStart(payload: { id: string; mouseX: number; mouseY: number; 
   const slots: HTMLElement[] = []
   for (const el of Array.from(layerRef.value?.children ?? []) as HTMLElement[]) {
     const nid = el.dataset?.nodeId
-    if (nid && ids.has(nid)) slots.push(el)
+    if (nid && ids.has(nid)) { el.classList.add('dragging'); slots.push(el) }
   }
   // Keep the mounted set stable for the duration of the drag so the slots we
   // move are exactly the ones on screen.
-  visibilityFrozen = true
+  visibilityFrozen.value = true
   drag = { startMouse: { x: mouseX, y: mouseY }, startPositions, ids, slots, dx: 0, dy: 0 }
 }
 
+// Pointer moves are coalesced to one update per frame; mouse-up flushes.
+const lastPointer = { x: 0, y: 0 }
+const pointerFrame = createFrameScheduler(() => processPointer(lastPointer))
+
 function onMouseMove(e: MouseEvent) {
+  if (!isPanning.value && !drag && !resize.value && !marquee.value) return
+  lastPointer.x = e.clientX
+  lastPointer.y = e.clientY
+  pointerFrame.schedule()
+}
+
+function processPointer(e: { x: number; y: number }) {
   if (isPanning.value) {
-    pan.value = { x: e.clientX - panStart.value.x, y: e.clientY - panStart.value.y }
+    pan.value = { x: e.x - panStart.value.x, y: e.y - panStart.value.y }
   } else if (drag) {
-    const dx = (e.clientX - drag.startMouse.x) / zoom.value
-    const dy = (e.clientY - drag.startMouse.y) / zoom.value
+    const dx = (e.x - drag.startMouse.x) / zoom.value
+    const dy = (e.y - drag.startMouse.y) / zoom.value
     drag.dx = dx
     drag.dy = dy
     const t = `translate(${dx}px, ${dy}px)`
@@ -343,17 +388,15 @@ function onMouseMove(e: MouseEvent) {
     dragOffset.value = { ids: drag.ids, dx, dy }
   } else if (resize.value) {
     const { id, startMouse, startSize, direction } = resize.value
-    const dx = (e.clientX - startMouse.x) / zoom.value
-    const dy = (e.clientY - startMouse.y) / zoom.value
+    const dx = (e.x - startMouse.x) / zoom.value
+    const dy = (e.y - startMouse.y) / zoom.value
     const newW = direction !== 's' ? Math.max(160, startSize.w + dx) : startSize.w
     const newH = direction !== 'e' ? Math.max(60,  startSize.h + dy) : startSize.h
     schemaStore.updateNodeSize(id, newW, newH)
   } else if (marquee.value) {
-    const rect = viewportRef.value?.getBoundingClientRect()
-    if (rect) {
-      marquee.value.currentX = e.clientX - rect.left
-      marquee.value.currentY = e.clientY - rect.top
-    }
+    const rect = viewportRect()
+    marquee.value.currentX = e.x - rect.left
+    marquee.value.currentY = e.y - rect.top
     updateMarqueeSelection()
   }
 }
@@ -368,16 +411,19 @@ function endDrag() {
     schemaStore.updatePositions(positions)
   }
   dragOffset.value = null
-  visibilityFrozen = false
-  refreshVisibility()
+  visibilityFrozen.value = false
   // Clear the transforms only once Vue has patched the new left/top, so the
   // cards don't flash back to their old position for a frame.
-  nextTick(() => { for (const el of d.slots) el.style.transform = '' })
+  nextTick(() => {
+    for (const el of d.slots) { el.style.transform = ''; el.classList.remove('dragging') }
+  })
 }
 
 function onMouseUp() {
+  pointerFrame.flush()
   isPanning.value = false
   endDrag()
+  if (resize.value) visibilityFrozen.value = false
   resize.value = null
   marquee.value = null
 }
@@ -492,6 +538,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('resize', measureViewport)
+  viewportRef.value?.addEventListener('mouseenter', invalidateViewportRect)
   document.addEventListener('focusin', syncFocus)
   document.addEventListener('focusout', onFocusOut)
   if (typeof ResizeObserver !== 'undefined' && viewportRef.value) {
@@ -510,6 +557,9 @@ onUnmounted(() => {
   document.removeEventListener('focusin', syncFocus)
   document.removeEventListener('focusout', onFocusOut)
   resizeObserver?.disconnect()
+  pointerFrame.cancel()
+  wheelFrame.cancel()
+  if (settleTimer) clearTimeout(settleTimer)
 })
 </script>
 
@@ -522,7 +572,7 @@ onUnmounted(() => {
     @mousedown="onMouseDown"
     @contextmenu.prevent="openCanvasMenu($event.clientX, $event.clientY)"
   >
-    <div class="canvas-grid" />
+    <CanvasGrid :view="view" />
 
     <div ref="layerRef" class="canvas-layer">
       <!-- Lineage arrows — rendered below all node cards -->
@@ -623,15 +673,6 @@ onUnmounted(() => {
 .canvas-viewport.resize-s   { cursor: ns-resize; }
 .canvas-viewport.resize-se  { cursor: se-resize; }
 
-.canvas-grid {
-  position: absolute;
-  inset: 0;
-  background-color: var(--canvas-bg);
-  background-image: v-bind(gridBgImage);
-  background-size: v-bind(gridCellSize) v-bind(gridCellSize);
-  background-position: v-bind(bgOffset);
-  pointer-events: none;
-}
 
 .canvas-layer {
   position: absolute;
@@ -656,6 +697,9 @@ onUnmounted(() => {
   height: 0;
   overflow: visible;
 }
+
+/* Compositor layer only while being dragged (see endDrag). */
+.node-slot.dragging { will-change: transform; }
 
 
 

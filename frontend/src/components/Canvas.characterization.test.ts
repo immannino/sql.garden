@@ -68,6 +68,12 @@ async function mountCanvas() {
 }
 function api() { return wrapper.vm as any }
 function node(id: string) { return store.nodes.find(n => n.id === id)! }
+// Pointer moves and wheel bursts are applied once per animation frame
+// (mouse-up flushes), so mid-gesture assertions wait for a frame.
+async function frame() {
+  await new Promise<void>(r => requestAnimationFrame(() => r()))
+  await nextTick()
+}
 function winMouse(type: string, x: number, y: number, extra: MouseEventInit = {}) {
   window.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true, ...extra }))
 }
@@ -161,7 +167,7 @@ describe('rendering', () => {
     seed(); await mountCanvas()
     await cardDown('q1', 0, 0)
     winMouse('mousemove', 100, 0)
-    await nextTick()
+    await frame()
     expect(node('q1').x).toBe(0)
     expect(wrapper.find('path.lineage-path').attributes('d')).toMatch(/^M460,20 /)
     winMouse('mouseup', 100, 0)
@@ -185,6 +191,7 @@ describe('drag', () => {
     api().setViewport(0, 0, 2)
     await cardDown('q2', 100, 100)
     winMouse('mousemove', 140, 160)
+    await frame()
     // During the drag the store is untouched; the card's slot is translated.
     expect(node('q2')).toMatchObject({ x: 500, y: 0 })
     expect((wrapper.find('[data-node-id="q2"]').element as HTMLElement).style.transform).toBe('translate(20px, 30px)')
@@ -276,6 +283,7 @@ describe('pan & zoom', () => {
     await mountCanvas()
     api().setViewport(0, 0, 1)
     await wrapper.find('.canvas-viewport').trigger('wheel', { deltaY: -100, clientX: 200, clientY: 100 })
+    await frame()
     const vp = api().getViewport()
     const z = Math.exp(0.1)
     expect(vp.zoom).toBeCloseTo(z)
@@ -284,8 +292,10 @@ describe('pan & zoom', () => {
     expect((100 - vp.y) / vp.zoom).toBeCloseTo(100)
 
     for (let i = 0; i < 50; i++) await wrapper.find('.canvas-viewport').trigger('wheel', { deltaY: -100, ctrlKey: true })
+    await frame()
     expect(api().getViewport().zoom).toBe(4)
     for (let i = 0; i < 50; i++) await wrapper.find('.canvas-viewport').trigger('wheel', { deltaY: 100, ctrlKey: true })
+    await frame()
     expect(api().getViewport().zoom).toBe(0.08)
   })
 
@@ -316,7 +326,7 @@ describe('marquee selection', () => {
     api().setViewport(0, 0, 1)
     await wrapper.find('.canvas-viewport').trigger('mousedown', { button: 0, clientX: 300, clientY: 100 })
     winMouse('mousemove', 550, 150)
-    await nextTick()
+    await frame()
     expect(wrapper.find('.marquee-rect').exists()).toBe(true)
     winMouse('mouseup', 550, 150)
     await nextTick()
@@ -347,8 +357,10 @@ describe('resize', () => {
     const q = wrapper.findComponent({ name: 'QueryCard' })
     q.vm.$emit('resize-start', { id: 'q1', mouseX: 0, mouseY: 0, startW: 360, startH: 84, direction: 'se' })
     winMouse('mousemove', 100, 40)
+    await frame()
     expect(node('q1')).toMatchObject({ w: 410, h: 104 })
     winMouse('mousemove', -1000, -1000)
+    await frame()
     expect(node('q1')).toMatchObject({ w: 160, h: 60 })
     winMouse('mouseup', 0, 0)
 
@@ -439,6 +451,25 @@ describe('viewport culling', () => {
   })
 })
 
+describe('culling after gestures', () => {
+  it('resumes tracking the viewport after a resize gesture', async () => {
+    seed(); await mountCanvas()
+    api().setViewport(0, 0, 1)
+    const el = wrapper.find('.canvas-viewport').element as HTMLElement
+    Object.defineProperty(el, 'clientWidth', { value: 1000, configurable: true })
+    Object.defineProperty(el, 'clientHeight', { value: 800, configurable: true })
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+    wrapper.findComponent({ name: 'QueryCard' }).vm.$emit('resize-start', { id: 'q1', mouseX: 0, mouseY: 0, startW: 360, startH: 84, direction: 'se' })
+    winMouse('mousemove', 50, 50)
+    winMouse('mouseup', 50, 50)
+    await nextTick()
+    api().setViewport(-1800, -1800, 1)
+    await nextTick()
+    expect(new Set(wrapper.findAll('[data-id]').map(w => w.attributes('data-id')))).toEqual(new Set(['m1']))
+  })
+})
+
 describe('level of detail', () => {
   it('renders placeholders below 35% zoom; selection and drag still work', async () => {
     seed(); await mountCanvas()
@@ -474,5 +505,48 @@ describe('first render', () => {
     wrapper = mount(Canvas, { global: { stubs }, attachTo: document.body })
     // onMounted has measured, but the re-render has not flushed yet
     expect(wrapper.findAll('[data-id]')).toHaveLength(0)
+  })
+})
+
+describe('frame coalescing', () => {
+  it('applies many pointer moves in one frame as a single update', async () => {
+    seed(); await mountCanvas()
+    const q = wrapper.findComponent({ name: 'QueryCard' })
+    let sizeWrites = 0
+    store.$onAction(({ name }) => { if (name === 'updateNodeSize') sizeWrites++ })
+    q.vm.$emit('resize-start', { id: 'q1', mouseX: 0, mouseY: 0, startW: 360, startH: 84, direction: 'se' })
+    for (let i = 1; i <= 20; i++) winMouse('mousemove', i, i)
+    await frame()
+    expect(sizeWrites).toBe(1)
+    expect(node('q1')).toMatchObject({ w: 380, h: 104 })
+    winMouse('mouseup', 20, 20)
+  })
+
+  it('mouse-up applies the last pending move synchronously', async () => {
+    seed(); await mountCanvas()
+    await cardDown('q2', 0, 0)
+    winMouse('mousemove', 7, 9)
+    winMouse('mouseup', 7, 9)
+    expect(node('q2')).toMatchObject({ x: 507, y: 9 })
+  })
+
+  it('folds a wheel burst into one zoom step', async () => {
+    await mountCanvas()
+    api().setViewport(0, 0, 1)
+    for (let i = 0; i < 5; i++) await wrapper.find('.canvas-viewport').trigger('wheel', { deltaY: -10, clientX: 0, clientY: 0 })
+    expect(api().getViewport().zoom).toBe(1)
+    await frame()
+    expect(api().getViewport().zoom).toBeCloseTo(Math.exp(0.05))
+  })
+})
+
+describe('grid', () => {
+  it('locks the dot pattern to the layer transform', async () => {
+    await mountCanvas()
+    api().setViewport(30, 40, 2)
+    await nextTick()
+    const pattern = wrapper.find('pattern')
+    expect(pattern.attributes('patterntransform') ?? pattern.attributes('patternTransform')).toBe('translate(30 40) scale(2)')
+    expect(wrapper.find('circle').attributes('r')).toBe('0.75')
   })
 })

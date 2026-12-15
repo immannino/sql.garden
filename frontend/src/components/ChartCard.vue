@@ -413,6 +413,23 @@ function buildPieSvg(rows: Record<string, unknown>[], xColumn: string, yColumn: 
   return svg
 }
 
+// ── Render size ───────────────────────────────────────────────────────────────
+// Chart renderers read this settled size rather than node.w/h, so dragging a
+// resize handle doesn't rebuild the Plot/Sankey/matrix DOM on every frame; it
+// re-renders once the size has been still for RENDER_SETTLE_MS.
+const RENDER_SETTLE_MS = 120
+const renderW = ref(props.node.w)
+const renderH = ref(props.node.h)
+let renderSizeTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => [props.node.w, props.node.h] as const, ([w, h]) => {
+  if (renderSizeTimer) clearTimeout(renderSizeTimer)
+  renderSizeTimer = setTimeout(() => {
+    renderSizeTimer = null
+    renderW.value = w
+    renderH.value = h
+  }, RENDER_SETTLE_MS)
+})
+
 // ── Observable Plot rendering ─────────────────────────────────────────────────
 const chartContainer = ref<HTMLDivElement | null>(null)
 
@@ -424,8 +441,8 @@ watchEffect(() => {
   const needsY = chartType !== 'histogram'
   if (!data || !xColumn || (needsY && !yColumn)) { chartContainer.value.innerHTML = ''; return }
   try {
-    const plotW = (props.node.w ?? 340) - 32
-    const plotH = props.node.h ?? 180
+    const plotW = (renderW.value ?? 340) - 32
+    const plotH = renderH.value ?? 180
     if (chartType === 'pie' || chartType === 'donut') {
       const el = buildPieSvg(data.rows, xColumn, yColumn!, plotW, plotH, chartType === 'donut')
       chartContainer.value.replaceChildren(el); return
@@ -533,8 +550,8 @@ async function renderSankey(el: HTMLDivElement) {
 
     if (!rawNodes.length || !rawLinks.length) { el.innerHTML = ''; return }
 
-    const w = (props.node.w ?? 340) - 32
-    const h = props.node.h ?? 240
+    const w = (renderW.value ?? 340) - 32
+    const h = renderH.value ?? 240
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const layout = (sankey as any)()
@@ -600,7 +617,7 @@ async function renderSankey(el: HTMLDivElement) {
 }
 
 watch(
-  [isSankeyType, effectiveData, () => props.node.xColumn, () => props.node.yColumn, () => props.node.colorColumn, () => props.node.w, () => props.node.h, sankeyContainer],
+  [isSankeyType, effectiveData, () => props.node.xColumn, () => props.node.yColumn, () => props.node.colorColumn, renderW, renderH, sankeyContainer],
   async ([isSankey, , , , , , , el]) => {
     if (!isSankey || !el) return
     await renderSankey(el as HTMLDivElement)
@@ -623,7 +640,7 @@ watchEffect(() => {
   }
 
   const n = cols.length
-  const totalW = (props.node.w ?? 340) - 32
+  const totalW = (renderW.value ?? 340) - 32
   const cellSize = Math.max(60, Math.floor((totalW - (n - 1) * 4) / n))
   const nodeColor = props.node.color
 
@@ -790,6 +807,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('mousedown', closeExportMenu)
+  if (renderSizeTimer) clearTimeout(renderSizeTimer)
   if (chartContainer.value) chartContainer.value.innerHTML = ''
 })
 </script>
