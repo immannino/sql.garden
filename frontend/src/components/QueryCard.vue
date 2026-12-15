@@ -14,6 +14,8 @@ import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 import NodeColorPicker from './NodeColorPicker.vue'
 import { classifyColumnType } from '../lib/columnType'
 import { useContextMenu } from '../composables/useContextMenu'
+import { usePrefs, RESULTS_SPLIT_DEFAULT } from '../composables/usePrefs'
+import { splitFromPointer, clampSplit } from '../lib/splitPane'
 
 const { openNodeMenu } = useContextMenu()
 
@@ -27,6 +29,52 @@ const emit = defineEmits<{
 const isFullscreen = ref(false)
 const fsResultsPos = ref<'bottom' | 'right' | 'left'>('bottom')
 const fsResultsTab = ref<'results' | 'history'>('results')
+
+// ── Full-screen editor / results splitter ─────────────────────────────────────
+const { resultsSplit } = usePrefs()
+const fsSplitBodyRef = ref<HTMLElement | null>(null)
+const fsSplitDragging = ref(false)
+const splitKey = computed(() => (fsResultsPos.value === 'bottom' ? 'stacked' : 'side') as 'stacked' | 'side')
+const fsResultsPaneStyle = computed(() => {
+  const pct = `${(resultsSplit.value[splitKey.value] * 100).toFixed(2)}%`
+  return fsResultsPos.value === 'bottom' ? { height: pct } : { width: pct }
+})
+
+function onSplitterDown(e: MouseEvent) {
+  const body = fsSplitBodyRef.value
+  if (!body) return
+  e.preventDefault()
+  fsSplitDragging.value = true
+  const move = (ev: MouseEvent) => {
+    resultsSplit.value[splitKey.value] = splitFromPointer(fsResultsPos.value, body.getBoundingClientRect(), ev.clientX, ev.clientY)
+  }
+  const up = () => {
+    fsSplitDragging.value = false
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up)
+  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up)
+}
+
+function onSplitterKey(e: KeyboardEvent) {
+  const body = fsSplitBodyRef.value
+  if (!body) return
+  const stacked = fsResultsPos.value === 'bottom'
+  // Arrow keys move the divider itself; the results share follows its side.
+  const grow = stacked ? 'ArrowUp' : fsResultsPos.value === 'right' ? 'ArrowLeft' : 'ArrowRight'
+  const shrink = stacked ? 'ArrowDown' : fsResultsPos.value === 'right' ? 'ArrowRight' : 'ArrowLeft'
+  if (e.key !== grow && e.key !== shrink) return
+  e.preventDefault()
+  const rect = body.getBoundingClientRect()
+  const step = e.shiftKey ? 0.1 : 0.02
+  const cur = resultsSplit.value[splitKey.value]
+  resultsSplit.value[splitKey.value] = clampSplit(cur + (e.key === grow ? step : -step), stacked ? rect.height : rect.width)
+}
+
+function resetSplit() {
+  resultsSplit.value[splitKey.value] = RESULTS_SPLIT_DEFAULT[splitKey.value]
+}
 
 const { pendingFullscreenId } = usePendingFullscreen()
 
@@ -730,7 +778,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Split body: editor pane + results pane side by side or stacked -->
-        <div class="qf-split-body">
+        <div ref="fsSplitBodyRef" class="qf-split-body" :class="{ 'qf-split-dragging': fsSplitDragging }">
 
           <!-- Editor pane -->
           <div class="qf-editor-pane">
@@ -742,8 +790,24 @@ onUnmounted(() => {
             />
           </div>
 
+          <!-- Draggable divider: resize results vs editor (double-click resets) -->
+          <div
+            class="qf-splitter"
+            role="separator"
+            tabindex="0"
+            :aria-orientation="fsResultsPos === 'bottom' ? 'horizontal' : 'vertical'"
+            :aria-valuenow="Math.round(resultsSplit[splitKey] * 100)"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="Resize results"
+            title="Drag to resize · double-click to reset"
+            @mousedown.stop="onSplitterDown"
+            @dblclick.stop="resetSplit"
+            @keydown="onSplitterKey"
+          />
+
           <!-- Results pane -->
-          <div class="qf-results-pane">
+          <div class="qf-results-pane" :style="fsResultsPaneStyle">
             <!-- Pane tab bar -->
             <div class="qf-results-tabbar">
               <button class="qf-results-tab" :class="{ active: fsResultsTab === 'results' }" @click.stop="fsResultsTab = 'results'">
@@ -1732,23 +1796,39 @@ onUnmounted(() => {
   background: var(--surface-0);
 }
 
-.qf-pos-bottom .qf-results-pane {
-  height: 42%;
-  min-height: 100px;
-  border-top: 1px solid var(--border);
-}
+.qf-pos-bottom .qf-results-pane { min-height: 100px; flex-shrink: 0; }
+.qf-pos-right .qf-results-pane,
+.qf-pos-left .qf-results-pane { min-width: 100px; flex-shrink: 0; }
 
-.qf-pos-right .qf-results-pane {
-  width: 44%;
-  min-width: 200px;
-  border-left: 1px solid var(--border);
+/* ── Editor / results divider ─────────────────────────────────────────────── */
+.qf-splitter {
+  position: relative;
+  flex: 0 0 1px;
+  background: var(--border);
+  z-index: 2;
+  outline: none;
 }
-
-.qf-pos-left .qf-results-pane {
-  width: 44%;
-  min-width: 200px;
-  border-right: 1px solid var(--border);
+/* Wider invisible hit area so the 1px line is easy to grab. */
+.qf-splitter::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
 }
+.qf-pos-bottom .qf-splitter { cursor: row-resize; }
+.qf-pos-right .qf-splitter,
+.qf-pos-left .qf-splitter { cursor: col-resize; }
+.qf-pos-right .qf-splitter::before,
+.qf-pos-left .qf-splitter::before { inset: 0 -4px; }
+.qf-splitter:hover,
+.qf-splitter:focus-visible,
+.qf-split-dragging .qf-splitter { background: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* While dragging: resize cursor everywhere, no text selection or pane hover. */
+.qf-split-dragging { user-select: none; }
+.qf-pos-bottom .qf-split-dragging { cursor: row-resize; }
+.qf-pos-right .qf-split-dragging,
+.qf-pos-left .qf-split-dragging { cursor: col-resize; }
+.qf-split-dragging .qf-editor-pane,
+.qf-split-dragging .qf-results-pane { pointer-events: none; }
 
 /* ── Results pane tab bar ─────────────────────────────────────────────────── */
 .qf-results-tabbar {
