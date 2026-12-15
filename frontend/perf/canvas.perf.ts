@@ -14,13 +14,25 @@
 import { it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
-import { defineComponent, h, nextTick, watch, type PropType } from 'vue'
+import { defineComponent, h, nextTick, watch, toRaw, type PropType } from 'vue'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import Canvas from '../src/components/Canvas.vue'
 import { useSchemaStore, type CanvasNode } from '../src/stores/schema'
 import { useSelection } from '../src/composables/useSelection'
 import { stressNodes } from './stressNodes'
+
+// Animation frames as microtasks: one event per step models 60 Hz input, and
+// coalesced work (pointer, wheel) runs before the step's nextTick resolves.
+let rafId = 0
+const rafQueue = new Map<number, FrameRequestCallback>()
+globalThis.requestAnimationFrame = (cb: FrameRequestCallback) => {
+  const id = ++rafId
+  rafQueue.set(id, cb)
+  queueMicrotask(() => { const f = rafQueue.get(id); rafQueue.delete(id); f?.(performance.now()) })
+  return id
+}
+globalThis.cancelAnimationFrame = (id: number) => { rafQueue.delete(id) }
 
 vi.mock('../src/composables/useTableOps', () => ({ useTableOps: () => ({ dropTable: () => {} }) }))
 
@@ -70,8 +82,11 @@ for (const N of [100, 500, 1000]) {
     setActivePinia(createPinia())
     const store = useSchemaStore()
     seedStore(store, N)
+    // AUTOSAVE=watch reproduces the old deep watcher (baseline runs);
+    // default measures the dirty-check autosave now used by usePersistence.
     let watcherRuns = 0
-    const stop = watch(() => store.canvases, () => { watcherRuns++ }, { deep: true })
+    const legacyWatch = process.env.AUTOSAVE === 'watch'
+    const stop = legacyWatch ? watch(() => store.canvases, () => { watcherRuns++ }, { deep: true }) : () => {}
 
     // Give the viewport a real size from its first measurement, as in the app.
     const proto = HTMLElement.prototype as any
@@ -119,14 +134,49 @@ for (const N of [100, 500, 1000]) {
     const zoomMs = await timeSteps(STEPS, i => vp.dispatchEvent(new WheelEvent('wheel', { deltaY: i < 30 ? 40 : -40, clientX: 700, clientY: 450 })))
     const zoomRendersPerStep = cardRenders / STEPS
 
+    // Wheel burst: 4 events per frame (fast trackpad)
+    const burstMs = await timeSteps(STEPS, i => {
+      for (let k = 0; k < 4; k++) vp.dispatchEvent(new WheelEvent('wheel', { deltaY: i % 2 ? 10 : -10, clientX: 700, clientY: 450 }))
+    })
+    ;(w.vm as any).setViewport(0, 0, 1)
+    await nextTick()
+
+    // Resize a node through the card's resize-start event
+    const target = store.nodes.find(n => n.kind === 'query')!
+    const card = w.findAllComponents({ name: 'QueryCard' }).find(c => (c.props() as any).node.id === target.id)!
+    card.vm.$emit('resize-start', { id: target.id, mouseX: 0, mouseY: 0, startW: 360, startH: 84, direction: 'se' })
+    watcherRuns = 0
+    const resizeMs = await timeSteps(STEPS, i => window.dispatchEvent(new MouseEvent('mousemove', { clientX: i + 1, clientY: i + 1 })))
+    const resizeWatcherRunsPerStep = watcherRuns / STEPS
+    window.dispatchEvent(new MouseEvent('mouseup'))
+
+    // Typing: a debounced content commit (what MarkdownCard/QueryCard do),
+    // with and without the autosave-equivalent deep watcher.
+    const md = store.nodes.find(n => n.kind === 'markdown')!
+    const typingMs = await timeSteps(STEPS, i => store.updateMarkdownContent(md.id, `text ${i}`))
+    stop()
+    const typingNoWatchMs = await timeSteps(STEPS, i => store.updateMarkdownContent(md.id, `text2 ${i}`))
+
+    // Undo snapshot and autosave serialization (per call)
+    let t1 = performance.now()
+    for (let i = 0; i < 20; i++) store.snapshot()
+    const snapshotMs = (performance.now() - t1) / 20
+    t1 = performance.now()
+    for (let i = 0; i < 20; i++) JSON.stringify({ canvases: legacyWatch ? store.canvases : toRaw(store.canvases) })
+    const serializeMs = (performance.now() - t1) / 20
+
     ;(results.sizes as any)[N] = {
       mountMs: +mountMs.toFixed(1), cardsMounted, domElements,
       dragMsPerStep: +dragMs.toFixed(3), dragCardRendersPerStep: dragRendersPerStep, dragAutosaveWatcherRunsPerStep: watcherRunsPerStep,
       panMsPerStep: +panMs.toFixed(3), panCardRendersPerStep: panRendersPerStep,
       zoomMsPerStep: +zoomMs.toFixed(3), zoomCardRendersPerStep: zoomRendersPerStep,
+      wheelBurstMsPerFrame: +burstMs.toFixed(3),
+      resizeMsPerStep: +resizeMs.toFixed(3), resizeAutosaveWatcherRunsPerStep: resizeWatcherRunsPerStep,
+      typingMsPerCommit: +typingMs.toFixed(3), typingMsPerCommitWithoutAutosaveWatcher: +typingNoWatchMs.toFixed(3),
+      undoSnapshotMs: +snapshotMs.toFixed(3), saveSerializeMs: +serializeMs.toFixed(3),
     }
     console.log(`N=${N}`, (results.sizes as any)[N])
-    stop(); w.unmount(); el.remove()
+    w.unmount(); el.remove()
     if (cw) Object.defineProperty(proto, 'clientWidth', cw); else delete proto.clientWidth
     if (ch) Object.defineProperty(proto, 'clientHeight', ch); else delete proto.clientHeight
   })

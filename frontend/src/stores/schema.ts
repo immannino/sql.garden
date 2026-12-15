@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, toRaw } from 'vue'
 
 export interface Column {
   name: string
@@ -339,8 +339,14 @@ export const useSchemaStore = defineStore('schema', () => {
   const _redoStack = ref<string[]>([])
   const MAX_HISTORY = 60
 
+  // Read through toRaw: stringifying the reactive array goes through a proxy
+  // trap for every field of every node (several ms at 1000 nodes).
+  function serializeNodes(): string {
+    return JSON.stringify(toRaw(nodes.value))
+  }
+
   function snapshot() {
-    _undoStack.value.push(JSON.stringify(nodes.value))
+    _undoStack.value.push(serializeNodes())
     if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
     _redoStack.value = []
   }
@@ -348,14 +354,14 @@ export const useSchemaStore = defineStore('schema', () => {
   function undo() {
     const prev = _undoStack.value.pop()
     if (prev === undefined) return
-    _redoStack.value.push(JSON.stringify(nodes.value))
+    _redoStack.value.push(serializeNodes())
     nodes.value = JSON.parse(prev)
   }
 
   function redo() {
     const next = _redoStack.value.pop()
     if (next === undefined) return
-    _undoStack.value.push(JSON.stringify(nodes.value))
+    _undoStack.value.push(serializeNodes())
     nodes.value = JSON.parse(next)
   }
 

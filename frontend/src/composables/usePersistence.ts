@@ -1,4 +1,5 @@
-import { watch } from 'vue'
+import { toRaw } from 'vue'
+import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
 import { useDuckDB } from './useDuckDB'
 import { useSchemaStore } from '../stores/schema'
 import type { Column, CanvasNode, ChartNode, MarkdownNode, DataNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
@@ -102,18 +103,29 @@ function useDesktopPersistence() {
   }
 
   // Serialises all canvases to SQLite. Called by startAutoSave on every change.
-  function saveCanvas(): void {
-    const payload = {
+  // Serialized persisted shape, read from raw state (no reactive proxies, no
+  // dependency tracking) — used both to save and to detect changes.
+  function serializeCanvases(): string {
+    const canvases = toRaw(schemaStore.canvases)
+    return JSON.stringify({
       version: 2,
       activeCanvasId: schemaStore.activeCanvasId,
-      canvases: schemaStore.canvases.map(tab => ({
+      canvases: canvases.map(tab => ({
         id: tab.id,
         name: tab.name,
         nodes: tab.nodes.map(serializeNode),
       })),
-    }
-    SaveCanvasState(JSON.stringify(payload)).catch(console.warn)
+    })
   }
+
+  function writeCanvas(json: string): void {
+    SaveCanvasState(json).catch(console.warn)
+  }
+
+  function saveCanvas(): void {
+    writeCanvas(serializeCanvases())
+  }
+
 
   // ── Restore from SQLite ─────────────────────────────────────────────────────
 
@@ -351,17 +363,11 @@ function useDesktopPersistence() {
     return migrateFromLegacy()
   }
 
-  let _saveTimer: ReturnType<typeof setTimeout> | null = null
+  let _autosave: AutoSaver | null = null
 
   function startAutoSave(): void {
-    watch(
-      () => schemaStore.canvases,
-      () => {
-        if (_saveTimer) clearTimeout(_saveTimer)
-        _saveTimer = setTimeout(() => { saveCanvas() }, 1000)
-      },
-      { deep: true },
-    )
+    _autosave?.stop()
+    _autosave = startDirtyCheckAutosave(serializeCanvases, writeCanvas, 1000)
   }
 
   return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave }
