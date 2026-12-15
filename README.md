@@ -66,8 +66,9 @@ cd sql.garden
 # Dev mode (hot reload)
 wails dev
 
-# Production build
-wails build
+# Production build (no_duckdb_arrow: the app doesn't use DuckDB's Arrow API,
+# and those bindings fail to link in production builds)
+wails build -tags no_duckdb_arrow
 ```
 
 ### Web sandbox only
