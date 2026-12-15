@@ -9,6 +9,8 @@ lerna-debug.log*
 
 node_modules
 dist
+# Web sandbox build output (the deploy workflow rebuilds it)
+frontend/dist-web
 dist-ssr
 *.local
 
