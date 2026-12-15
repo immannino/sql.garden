@@ -31,6 +31,16 @@ updates:
     directory: /frontend
     schedule:
       interval: weekly
+    ignore:
+      # TypeScript 7 (native compiler) can't run vue-tsc yet: Volar requires
+      # typescript <7 and imports typescript/lib/tsc, which 7.x doesn't export.
+      # Remove once vue-tsc/Volar support TS 7.
+      - dependency-name: typescript
+        versions: [">=7"]
+      # Keep Node type definitions on the runtime's major (CI/release use
+      # Node 22), so code can't use APIs the runtime doesn't have.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       frontend-npm-minor-patch:
         patterns:
