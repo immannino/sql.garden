@@ -343,6 +343,18 @@ export function ReadTextFile(path: string): $CancellablePromise<string> {
     return $Call.ByID(3057512208, path);
 }
 
+/**
+ * RestoreSavedTables loads every table that has a parquet snapshot back into
+ * DuckDB (which is in-memory, so tables don't survive a restart) and returns
+ * the names it loaded. It runs before canvas nodes are restored: samples and
+ * MCP's materialize tools save tables that no table/data node refers to, and
+ * queries on the canvas still read them. A snapshot that is missing or fails
+ * to load is skipped so one bad file doesn't block the rest.
+ */
+export function RestoreSavedTables(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(3473465949);
+}
+
 export function SaveAISettings(s: $models.AISettings): $CancellablePromise<void> {
     return $Call.ByID(1999356331, s);
 }
