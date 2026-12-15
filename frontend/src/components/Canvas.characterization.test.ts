@@ -550,3 +550,42 @@ describe('grid', () => {
     expect(wrapper.find('circle').attributes('r')).toBe('0.75')
   })
 })
+
+describe('native text selection', () => {
+  it('blocks selectstart during a card drag and clears stray selections', async () => {
+    seed(); await mountCanvas()
+    const sel = window.getSelection()!
+    const range = document.createRange()
+    range.selectNodeContents(wrapper.find('[data-id="m1"]').element)
+    sel.removeAllRanges(); sel.addRange(range)
+    await cardDown('q2', 0, 0)
+    expect(sel.rangeCount).toBe(0)
+    expect(wrapper.find('.canvas-viewport').classes()).toContain('gesturing')
+    const ev = new Event('selectstart', { bubbles: true, cancelable: true })
+    wrapper.find('[data-id="m1"]').element.dispatchEvent(ev)
+    expect(ev.defaultPrevented).toBe(true)
+    winMouse('mouseup', 0, 0)
+    expect(wrapper.find('.canvas-viewport').classes()).not.toContain('gesturing')
+    const after = new Event('selectstart', { bubbles: true, cancelable: true })
+    wrapper.find('[data-id="m1"]').element.dispatchEvent(after)
+    expect(after.defaultPrevented).toBe(false)
+  })
+
+  it('prevents shift-click selection extension on cards but not in editable fields', async () => {
+    seed(); await mountCanvas()
+    const card = wrapper.find('[data-id="q1"]').element
+    const shiftDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true, button: 0 })
+    card.dispatchEvent(shiftDown)
+    expect(shiftDown.defaultPrevented).toBe(true)
+    winMouse('mouseup', 0, 0)
+    // the card still received it and started a (shift-toggle) selection
+    expect(useSelection().selectedIds.value.has('q1')).toBe(true)
+
+    const input = document.createElement('input')
+    card.appendChild(input)
+    const inInput = new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true, button: 0 })
+    input.dispatchEvent(inInput)
+    expect(inInput.defaultPrevented).toBe(false)
+    winMouse('mouseup', 0, 0)
+  })
+})

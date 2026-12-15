@@ -284,6 +284,37 @@ function usePlaceholder(node: CanvasNode): boolean {
   return lowDetail.value && !isPinned(node)
 }
 
+// ── Native text selection ────────────────────────────────────────────────────
+// Dragging a card (or shift-clicking one) would otherwise start or extend a
+// native text selection that follows the cursor across every card's
+// selectable text. Selection inside editable elements is left alone.
+const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"], .cm-editor'
+function isEditable(target: EventTarget | null): boolean {
+  return !!(target as Element | null)?.closest?.(EDITABLE)
+}
+
+function inGesture(): boolean {
+  return isPanning.value || !!drag || !!resize.value || !!marquee.value
+}
+
+function setGesturing(on: boolean) {
+  viewportRef.value?.classList.toggle('gesturing', on)
+  if (on) {
+    const sel = window.getSelection()
+    if (sel && sel.rangeCount && !isEditable(sel.anchorNode?.parentElement ?? null)) sel.removeAllRanges()
+  }
+}
+
+function onSelectStart(e: Event) {
+  if (inGesture() && !isEditable(e.target)) e.preventDefault()
+}
+
+// Capture phase, before cards see the event: shift-click is "extend
+// selection" to the browser. Cards still get the event and start their drag.
+function onMouseDownCapture(e: MouseEvent) {
+  if (e.shiftKey && e.button === 0 && !isEditable(e.target)) e.preventDefault()
+}
+
 // ── Pointer handlers ─────────────────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
   if (e.button !== 0 && e.button !== 1) return
@@ -295,6 +326,7 @@ function onMouseDown(e: MouseEvent) {
   if (e.button === 1 || (e.button === 0 && spaceDown.value)) {
     isPanning.value = true
     panStart.value = { x: e.clientX - pan.value.x, y: e.clientY - pan.value.y }
+    setGesturing(true)
     return
   }
 
@@ -305,11 +337,13 @@ function onMouseDown(e: MouseEvent) {
   const vx = e.clientX - rect.left
   const vy = e.clientY - rect.top
   marquee.value = { startX: vx, startY: vy, currentX: vx, currentY: vy, additive: e.shiftKey }
+  setGesturing(true)
 }
 
 function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }) {
   schemaStore.snapshot()
   visibilityFrozen.value = true
+  setGesturing(true)
   resize.value = {
     id: payload.id,
     startMouse: { x: payload.mouseX, y: payload.mouseY },
@@ -362,6 +396,7 @@ function onCardDragStart(payload: { id: string; mouseX: number; mouseY: number; 
   // move are exactly the ones on screen.
   visibilityFrozen.value = true
   drag = { startMouse: { x: mouseX, y: mouseY }, startPositions, ids, slots, dx: 0, dy: 0 }
+  setGesturing(true)
 }
 
 // Pointer moves are coalesced to one update per frame; mouse-up flushes.
@@ -426,6 +461,7 @@ function onMouseUp() {
   if (resize.value) visibilityFrozen.value = false
   resize.value = null
   marquee.value = null
+  setGesturing(false)
 }
 
 function onKeyDown(e: KeyboardEvent) {
@@ -539,6 +575,8 @@ onMounted(() => {
   window.addEventListener('keyup', onKeyUp)
   window.addEventListener('resize', measureViewport)
   viewportRef.value?.addEventListener('mouseenter', invalidateViewportRect)
+  viewportRef.value?.addEventListener('mousedown', onMouseDownCapture, { capture: true })
+  document.addEventListener('selectstart', onSelectStart)
   document.addEventListener('focusin', syncFocus)
   document.addEventListener('focusout', onFocusOut)
   if (typeof ResizeObserver !== 'undefined' && viewportRef.value) {
@@ -556,6 +594,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', measureViewport)
   document.removeEventListener('focusin', syncFocus)
   document.removeEventListener('focusout', onFocusOut)
+  document.removeEventListener('selectstart', onSelectStart)
   resizeObserver?.disconnect()
   pointerFrame.cancel()
   wheelFrame.cancel()
@@ -665,6 +704,19 @@ onUnmounted(() => {
   flex: 1;
   overflow: hidden;
   cursor: default;
+  /* Canvas chrome isn't text. Cards opt specific regions back in with
+     user-select: text; editable elements stay selectable regardless. The
+     -webkit- form is what WKWebView honours (dev CSS isn't prefixed). */
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* While dragging / resizing / marquee-selecting / panning, nothing in the
+   canvas may be selected. */
+.canvas-viewport.gesturing,
+.canvas-viewport.gesturing :deep(*) {
+  -webkit-user-select: none !important;
+  user-select: none !important;
 }
 
 .canvas-viewport.space-ready { cursor: grab; }
