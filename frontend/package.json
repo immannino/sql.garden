@@ -10,7 +10,9 @@
     "build:web": "vue-tsc -b && vite build --config vite.web.config.ts",
     "preview": "vite preview",
     "preview:web": "vite preview --config vite.web.config.ts --outDir dist-web",
-    "test": "vitest run"
+    "test": "vitest run",
+    "perf": "vitest run --config vitest.perf.config.ts",
+    "perf:fixture": "node --experimental-strip-types perf/genStressCanvas.ts"
   },
   "dependencies": {
     "@codemirror/lang-sql": "^6.10.0",
