@@ -26,3 +26,12 @@ sql.garden runs a local [Model Context Protocol](https://modelcontextprotocol.io
 The MCP server starts automatically when sql.garden launches. It binds to `127.0.0.1:37421` — localhost only, never exposed to the network.
 
 Each tool call is executed synchronously against the live DuckDB instance and canvas state. Results are returned as plain text so any model can consume them.
+
+## Security
+
+Binding to localhost keeps the network out, but web pages in your browser can still send requests to `127.0.0.1`. To stop a website from calling tools (for example `run_query`) behind your back, the server rejects:
+
+- requests whose `Origin` header isn't the sql.garden app window itself. Browsers always send `Origin` on cross-site requests; MCP clients (Claude Code, Claude Desktop through the bridge, Cursor, Windsurf) don't, so they aren't affected;
+- requests whose `Host` header isn't `127.0.0.1:37421`, `localhost:37421` or `[::1]:37421`. This blocks DNS-rebinding attacks.
+
+Rejected requests get `403` and are logged as `sql.garden MCP: rejected request …`.
