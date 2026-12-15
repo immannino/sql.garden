@@ -15,8 +15,8 @@ import {
   GetSchemaTables,
   GetTableColumns,
   ListS3Objects,
-} from '../../wailsjs/go/main/App'
-import type { main } from '../../wailsjs/go/models'
+} from '../../bindings/sql.garden/app'
+import type * as main from '../../bindings/sql.garden/models'
 
 const emit = defineEmits<{
   focusNode: [id: string]

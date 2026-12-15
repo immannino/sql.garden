@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
-import type { main } from '../../wailsjs/go/models'
+import type * as main from '../../bindings/sql.garden/models'
 
 const emit = defineEmits<{
   close: []
@@ -17,9 +17,9 @@ const loading = ref<string | null>(null)
 
 onMounted(async () => {
   try {
-    const { ListSampleDatasets, ListLearnTracks } = await import('../../wailsjs/go/main/App')
-    datasets.value = await ListSampleDatasets()
-    learnTracks.value = await ListLearnTracks()
+    const { ListSampleDatasets, ListLearnTracks } = await import('../../bindings/sql.garden/app')
+    datasets.value = (await ListSampleDatasets()) ?? []
+    learnTracks.value = (await ListLearnTracks()) ?? []
   } catch {
     // Not running in Wails — fall back to web (WASM) data
     try {
@@ -106,7 +106,7 @@ async function selectLearn(id: string) {
             <div class="card-name">{{ ds.name }}</div>
             <div class="card-desc">{{ ds.description }}</div>
             <div class="card-meta">
-              <span class="card-tables">{{ ds.tables.length }} tables</span>
+              <span class="card-tables">{{ ds.tables?.length ?? 0 }} tables</span>
               <span class="card-dot">·</span>
               <span class="card-rows">{{ ds.rowCount.toLocaleString() }} rows</span>
             </div>
@@ -139,7 +139,7 @@ async function selectLearn(id: string) {
             <div class="card-meta">
               <span>{{ lt.chapters }} chapters</span>
               <span class="card-dot">·</span>
-              <span>{{ lt.tables.length }} tables</span>
+              <span>{{ lt.tables?.length ?? 0 }} tables</span>
               <span class="card-dot">·</span>
               <span>{{ lt.rowCount.toLocaleString() }} rows</span>
             </div>

@@ -86,7 +86,7 @@ async function applyEdit() {
     }
     editingCol.value = null
     if (IS_DESKTOP) {
-      const { SaveTableData } = await import('../../wailsjs/go/main/App')
+      const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(node.value.name).catch(console.warn)
     }
   } catch (err) {
@@ -130,7 +130,7 @@ async function removeCast(colName: string) {
       schemaStore.updateDataNode(n.id, { columns, rowCount: Number(countResult.rows[0]?.n ?? 0) })
       setResult(n.id, { columns: [], rows: [], error: null, isRunning: false })
       if (IS_DESKTOP) {
-        const { SaveTableData } = await import('../../wailsjs/go/main/App')
+        const { SaveTableData } = await import('../../bindings/sql.garden/app')
         await SaveTableData(n.name).catch(console.warn)
       }
     } catch (err) {

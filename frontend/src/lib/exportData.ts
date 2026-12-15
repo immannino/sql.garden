@@ -17,7 +17,7 @@ function triggerWebDownload(content: string, filename: string, mimeType: string)
 
 // Desktop: show native macOS/Windows save dialog, write via Go backend.
 async function triggerDesktopSave(content: string, filename: string): Promise<void> {
-  const { SaveFileWithDialog } = await import('../../wailsjs/go/main/App')
+  const { SaveFileWithDialog } = await import('../../bindings/sql.garden/app')
   await SaveFileWithDialog(filename, content)
 }
 

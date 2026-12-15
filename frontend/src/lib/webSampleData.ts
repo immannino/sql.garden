@@ -1,5 +1,5 @@
 import { useDuckDB } from '../composables/useDuckDB'
-import type { main } from '../../wailsjs/go/models'
+import type * as main from '../../bindings/sql.garden/models'
 
 export interface WebDataset {
   id: string

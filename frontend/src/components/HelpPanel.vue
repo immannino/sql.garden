@@ -29,7 +29,7 @@ function duckdbDocsUrl(raw: string | null): string {
 async function loadDuckDBVersion() {
   try {
     if (IS_DESKTOP) {
-      const { GetDuckDBVersion } = await import('../../wailsjs/go/main/App')
+      const { GetDuckDBVersion } = await import('../../bindings/sql.garden/app')
       duckdbVersion.value = await GetDuckDBVersion()
     } else {
       // Web/Wasm: query DuckDB directly via the schema store's db instance
@@ -88,7 +88,7 @@ const STATIC_LINKS = [
 function openLink(href: string) {
   if (IS_DESKTOP) {
     // Open in system browser from Wails desktop app
-    import('../../wailsjs/runtime/runtime').then(({ BrowserOpenURL }) => BrowserOpenURL(href))
+    import('@wailsio/runtime').then(({ Browser }) => Browser.OpenURL(href))
   } else {
     window.open(href, '_blank', 'noopener')
   }

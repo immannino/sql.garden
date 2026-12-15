@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import { GetAppSettings, SaveAppSettings } from '../../wailsjs/go/main/App'
+import { GetAppSettings, SaveAppSettings } from '../../bindings/sql.garden/app'
 
 export type Theme = 'dark' | 'light' | 'system'
 

@@ -29,7 +29,7 @@ import { useSelection } from './composables/useSelection'
 import { IS_DESKTOP } from './lib/env'
 import { usePendingFullscreen } from './composables/usePendingFullscreen'
 import { useExerciseResults } from './composables/useExerciseResults'
-import type { main } from '../wailsjs/go/models'
+import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
 const schemaStore = useSchemaStore()
@@ -193,7 +193,7 @@ async function exportCanvasMarkdown() {
   }
   const md = `# Canvas Export\n\n${parts.join('\n\n')}`
   if (IS_DESKTOP) {
-    const { SaveFileWithDialog } = await import('../wailsjs/go/main/App')
+    const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
     await SaveFileWithDialog('canvas-export.md', md)
   } else {
     const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
@@ -314,7 +314,7 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
 
   for (const path of bundles) {
     try {
-      const { ReadTextFile } = await import('../wailsjs/go/main/App')
+      const { ReadTextFile } = await import('../bindings/sql.garden/app')
       const text = await ReadTextFile(path)
       const bundle = JSON.parse(text)
       if (bundle.version === 1 && Array.isArray(bundle.nodes)) {
@@ -503,7 +503,7 @@ async function doExportNodes(nodeIds: string[]) {
   const json = JSON.stringify(bundle, null, 2)
   const filename = toExport.length === 1 ? `${toExport[0].name}.sql.garden.json` : 'canvas_nodes.sql.garden.json'
   if (IS_DESKTOP) {
-    const { SaveFileWithDialog } = await import('../wailsjs/go/main/App')
+    const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
     await SaveFileWithDialog(filename, json)
   } else {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
@@ -532,7 +532,7 @@ async function exportCanvasTab(canvasId: string) {
   const json = JSON.stringify(bundle, null, 2)
   const filename = `${canvas.name}.sql.garden.json`
   if (IS_DESKTOP) {
-    const { SaveFileWithDialog } = await import('../wailsjs/go/main/App')
+    const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
     await SaveFileWithDialog(filename, json)
   } else {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
@@ -669,7 +669,7 @@ async function confirmPackImport() {
   try {
     let text: string
     if (IS_DESKTOP) {
-      const { FetchPackJSON } = await import('../wailsjs/go/main/App')
+      const { FetchPackJSON } = await import('../bindings/sql.garden/app')
       text = await FetchPackJSON(packURL)
     } else {
       const resp = await fetch(packURL)
@@ -847,7 +847,7 @@ async function exportNodeData(nodeId: string, fmt: ExportFormat) {
   if (node.kind === 'markdown') {
     // Markdown nodes: export raw content as .md
     if (IS_DESKTOP) {
-      const { SaveFileWithDialog } = await import('../wailsjs/go/main/App')
+      const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
       await SaveFileWithDialog(`${node.name}.md`, node.content)
     } else {
       const url = URL.createObjectURL(new Blob([node.content], { type: 'text/markdown' }))
@@ -1064,8 +1064,8 @@ async function loadDataset(id: string) {
   try {
     let actions: main.CanvasAction[]
     if (IS_DESKTOP) {
-      const { LoadSampleDataset } = await import('../wailsjs/go/main/App')
-      actions = await LoadSampleDataset(id)
+      const { LoadSampleDataset } = await import('../bindings/sql.garden/app')
+      actions = (await LoadSampleDataset(id)) ?? []
     } else {
       const { loadWebDataset } = await import('./lib/webSampleData')
       actions = await loadWebDataset(id)
@@ -1088,8 +1088,8 @@ async function loadLearnTrack(id: string) {
   try {
     let actions: unknown[]
     if (IS_DESKTOP) {
-      const { LoadLearnTrack } = await import('../wailsjs/go/main/App')
-      actions = await LoadLearnTrack(id)
+      const { LoadLearnTrack } = await import('../bindings/sql.garden/app')
+      actions = (await LoadLearnTrack(id)) ?? []
     } else {
       const { getWebLearnTrackSQL, getWebLearnTrackActions } = await import('./lib/learnTracksWeb')
       for (const sql of getWebLearnTrackSQL(id)) {
@@ -1113,6 +1113,8 @@ async function loadLearnTrack(id: string) {
 
 // ── MCP canvas-action stream ──────────────────────────────────────────────────
 let mcpStream: EventSource | null = null
+// Unsubscribe functions for Wails runtime event listeners (desktop only).
+const wailsUnsubs: Array<() => void> = []
 
 function connectMCPStream() {
   mcpStream = new EventSource('http://localhost:37421/canvas-stream')
@@ -1127,49 +1129,8 @@ function connectMCPStream() {
 async function onToolbarDblClick(e: MouseEvent) {
   if (!IS_DESKTOP) return
   if ((e.target as HTMLElement).closest('button, a, input, select')) return
-  const { WindowToggleMaximise } = await import('../wailsjs/runtime/runtime')
-  WindowToggleMaximise()
-}
-
-// Clipboard shim for plain <input>/<textarea> elements in Wails on macOS.
-// CodeMirror editors handle their own clipboard via SqlEditor.vue keymaps.
-async function onDesktopClipboardKey(e: KeyboardEvent) {
-  if (!e.metaKey && !e.ctrlKey) return
-  const target = e.target as HTMLElement
-  const tag = target.tagName
-  if (tag !== 'INPUT' && tag !== 'TEXTAREA') return
-  if (target.closest('.cm-editor')) return // CodeMirror handles its own
-
-  const el = target as HTMLInputElement | HTMLTextAreaElement
-  const { ClipboardGet, ClipboardSet } = await import('../wailsjs/go/main/App')
-
-  if (e.key === 'a') {
-    e.preventDefault()
-    el.select()
-  } else if (e.key === 'c') {
-    const text = el.value.slice(el.selectionStart ?? 0, el.selectionEnd ?? el.value.length)
-    if (text) { e.preventDefault(); ClipboardSet(text) }
-  } else if (e.key === 'x') {
-    const start = el.selectionStart ?? 0
-    const end = el.selectionEnd ?? el.value.length
-    const text = el.value.slice(start, end)
-    if (text) {
-      e.preventDefault()
-      ClipboardSet(text)
-      el.setRangeText('', start, end, 'end')
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-    }
-  } else if (e.key === 'v') {
-    const text = await ClipboardGet()
-    if (text) {
-      e.preventDefault()
-      const start = el.selectionStart ?? el.value.length
-      const end = el.selectionEnd ?? el.value.length
-      el.setRangeText(text, start, end, 'end')
-      el.dispatchEvent(new Event('input', { bubbles: true }))
-    }
-    // If ClipboardGet returns empty, fall through to native paste
-  }
+  const { Window } = await import('@wailsio/runtime')
+  Window.ToggleMaximise()
 }
 
 // ── Multi-node alignment ───────────────────────────────────────────────────────
@@ -1454,8 +1415,12 @@ watch(navigateRequest, (req) => {
 
 onMounted(async () => {
   if (IS_DESKTOP) {
-    const { OnFileDrop, EventsOn } = await import('../wailsjs/runtime/runtime')
-    OnFileDrop(handleFileDrop, false)
+    const { Events } = await import('@wailsio/runtime')
+    const EventsOn = (name: string, cb: () => void) => { wailsUnsubs.push(Events.On(name, cb)) }
+    wailsUnsubs.push(Events.On('files-dropped', (e) => {
+      const { paths, x, y } = e.data as { paths: string[] | null; x: number; y: number }
+      handleFileDrop(x, y, paths ?? [])
+    }))
     connectMCPStream()
     // Native menu → frontend bridge
     EventsOn('menu:add-query',      () => addQueryNode())
@@ -1472,7 +1437,15 @@ onMounted(async () => {
     EventsOn('menu:toggle-exercises', () => { showAssertions.value = !showAssertions.value })
     EventsOn('menu:toggle-tests',     () => { showTests.value = !showTests.value })
     EventsOn('menu:shortcuts',      () => { showHelp.value = !showHelp.value })
-    EventsOn('deep-link:import',    (packURL: string) => { pendingPackUrl.value = packURL })
+    // Deep links are buffered in Go (they can arrive before this listener
+    // exists on cold launch); the event is only a signal to collect them.
+    const takeDeepLink = async () => {
+      const { TakePendingDeepLink } = await import('../bindings/sql.garden/app')
+      const packURL = await TakePendingDeepLink()
+      if (packURL) pendingPackUrl.value = packURL
+    }
+    EventsOn('deep-link:import', () => { takeDeepLink() })
+    takeDeepLink()
   }
   // Web sandbox: check for ?import=<url> query param (deep-link equivalent for browser)
   if (!IS_DESKTOP) {
@@ -1480,14 +1453,9 @@ onMounted(async () => {
     if (importParam) pendingPackUrl.value = importParam
   }
   window.addEventListener('keydown', onGlobalKey)
-  // Wails macOS: native clipboard shortcuts don't reach the WKWebView without
-  // a properly wired Edit menu. Handle them manually for <input>/<textarea>.
-  if (IS_DESKTOP) {
-    window.addEventListener('keydown', onDesktopClipboardKey, true)
-  }
   // Startup update check — quiet, non-blocking
   if (IS_DESKTOP) {
-    import('../wailsjs/go/main/App').then(({ CheckForUpdate }) =>
+    import('../bindings/sql.garden/app').then(({ CheckForUpdate }) =>
       CheckForUpdate().then(info => { if (info?.hasUpdate) updateBanner.value = true }).catch(() => {})
     )
   }
@@ -1532,12 +1500,10 @@ onMounted(async () => {
 })
 onUnmounted(async () => {
   if (IS_DESKTOP) {
-    const { OnFileDropOff } = await import('../wailsjs/runtime/runtime')
-    OnFileDropOff()
+    wailsUnsubs.splice(0).forEach((off) => off())
     mcpStream?.close()
   }
   window.removeEventListener('keydown', onGlobalKey)
-  if (IS_DESKTOP) window.removeEventListener('keydown', onDesktopClipboardKey, true)
 })
 </script>
 

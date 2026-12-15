@@ -377,7 +377,7 @@ async function commitMaterialize() {
       sourceSql: sql,
     })
     if (IS_DESKTOP) {
-      const { SaveTableData } = await import('../../wailsjs/go/main/App')
+      const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(name)
     }
   } catch (err) {

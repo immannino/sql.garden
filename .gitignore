@@ -31,3 +31,7 @@ certs
 *.key
 build/bin/
 node_modules/
+# Wails v3 build output and Task state
+/bin
+.task
+.wails

@@ -1,4 +1,4 @@
-import type { main } from '../../wailsjs/go/models'
+import type * as main from '../../bindings/sql.garden/models'
 
 // Desktop stub — never called when IS_DESKTOP=true.
 export const WEB_DATASETS: main.SampleDataset[] = []

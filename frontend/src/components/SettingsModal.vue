@@ -3,7 +3,7 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useTheme, type Theme } from '../composables/useTheme'
 import { usePrefs } from '../composables/usePrefs'
 import { IS_DESKTOP } from '../lib/env'
-import type { main } from '../../wailsjs/go/models'
+import type * as main from '../../bindings/sql.garden/models'
 
 const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'changelog' }>()
 const emit = defineEmits<{ close: [] }>()
@@ -68,7 +68,7 @@ function copySnippet(id: string, text: string) {
 
 async function loadMCPStatus() {
   if (!IS_DESKTOP) return
-  const { GetMCPConfigStatus } = await import('../../wailsjs/go/main/App')
+  const { GetMCPConfigStatus } = await import('../../bindings/sql.garden/app')
   mcpConfigStatus.value = await GetMCPConfigStatus()
 }
 
@@ -76,7 +76,7 @@ async function autoConfigureClaude() {
   if (mcpWriting.value) return
   mcpWriting.value = true; mcpWriteResult.value = null
   try {
-    const { WriteMCPToClaudeDesktop } = await import('../../wailsjs/go/main/App')
+    const { WriteMCPToClaudeDesktop } = await import('../../bindings/sql.garden/app')
     await WriteMCPToClaudeDesktop()
     mcpWriteResult.value = 'ok'
     await loadMCPStatus()
@@ -97,7 +97,7 @@ async function checkForUpdates() {
   checkingUpdate.value = true
   updateError.value = false
   try {
-    const { CheckForUpdate } = await import('../../wailsjs/go/main/App')
+    const { CheckForUpdate } = await import('../../bindings/sql.garden/app')
     updateInfo.value = await CheckForUpdate()
   } catch {
     updateError.value = true
@@ -113,7 +113,7 @@ const s3SaveResult = ref<'ok' | 'err' | null>(null)
 
 async function loadS3Creds() {
   if (!IS_DESKTOP) return
-  const { GetS3Credentials } = await import('../../wailsjs/go/main/App')
+  const { GetS3Credentials } = await import('../../bindings/sql.garden/app')
   const c = await GetS3Credentials()
   s3Creds.value = { key: c.key ?? '', secret: c.secret ?? '', region: c.region || 'us-east-1', endpoint: c.endpoint ?? '' }
 }
@@ -122,7 +122,7 @@ async function saveS3Creds() {
   if (s3Saving.value) return
   s3Saving.value = true; s3SaveResult.value = null
   try {
-    const { SaveS3Credentials } = await import('../../wailsjs/go/main/App')
+    const { SaveS3Credentials } = await import('../../bindings/sql.garden/app')
     await SaveS3Credentials(s3Creds.value)
     s3SaveResult.value = 'ok'
   } catch {

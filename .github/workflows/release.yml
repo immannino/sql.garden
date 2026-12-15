@@ -39,6 +39,9 @@ on:
   push:
     tags:
       - 'v*'
+  # Manual runs build, sign and notarize both platforms and upload the
+  # artifacts, but only tag pushes create a release (see the release job).
+  workflow_dispatch:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
@@ -72,15 +75,19 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # Keep in step with the github.com/wailsapp/wails/v3 version in go.mod.
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
-      - name: Build macOS universal binary
-        run: wails build -tags no_duckdb_arrow -platform darwin/universal -o sql.garden
+      # Builds arm64 + amd64, merges them with lipo and assembles bin/sql.garden.app
+      # (ad-hoc signed; re-signed with the Developer ID below). EXTRA_TAGS
+      # defaults to no_duckdb_arrow in Taskfile.yml.
+      - name: Build macOS universal app
+        run: wails3 task darwin:package:universal
 
       # ── Code signing ────────────────────────────────────────────────────────
 
@@ -114,10 +121,10 @@ jobs:
             --options runtime \
             --timestamp \
             --entitlements build/darwin/entitlements.plist \
-            build/bin/sql.garden.app
+            bin/sql.garden.app
 
           # Verify
-          codesign --verify --deep --strict --verbose=2 build/bin/sql.garden.app
+          codesign --verify --deep --strict --verbose=2 bin/sql.garden.app
 
       # ── Package ─────────────────────────────────────────────────────────────
       # Use ditto (preserves symlinks and xattrs) instead of zip for notarization
@@ -125,8 +132,8 @@ jobs:
       - name: Package app
         run: |
           ditto -c -k --keepParent \
-            build/bin/sql.garden.app \
-            build/bin/sql.garden-macos-universal.zip
+            bin/sql.garden.app \
+            bin/sql.garden-macos-universal.zip
 
       # ── Notarization ────────────────────────────────────────────────────────
 
@@ -139,7 +146,7 @@ jobs:
       - name: Notarize
         if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
         run: |
-          OUTPUT=$(xcrun notarytool submit build/bin/sql.garden-macos-universal.zip \
+          OUTPUT=$(xcrun notarytool submit bin/sql.garden-macos-universal.zip \
             --key "$RUNNER_TEMP/apple_api_key.p8" \
             --key-id "$APPLE_API_KEY_ID" \
             --issuer "$APPLE_API_ISSUER_ID" \
@@ -160,13 +167,13 @@ jobs:
       - name: Staple notarization ticket
         if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
         run: |
-          xcrun stapler staple build/bin/sql.garden.app
+          xcrun stapler staple bin/sql.garden.app
 
           # Re-package with the stapled ticket so offline Gatekeeper checks pass
-          rm build/bin/sql.garden-macos-universal.zip
+          rm bin/sql.garden-macos-universal.zip
           ditto -c -k --keepParent \
-            build/bin/sql.garden.app \
-            build/bin/sql.garden-macos-universal.zip
+            bin/sql.garden.app \
+            bin/sql.garden-macos-universal.zip
 
       # ── Artifact ────────────────────────────────────────────────────────────
 
@@ -174,7 +181,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: sql.garden-macos
-          path: build/bin/sql.garden-macos-universal.zip
+          path: bin/sql.garden-macos-universal.zip
           if-no-files-found: error
 
   build-windows:
@@ -198,26 +205,28 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # Keep in step with the github.com/wailsapp/wails/v3 version in go.mod.
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
         working-directory: frontend
         run: npm ci
 
       - name: Build Windows binary
-        run: wails build -tags no_duckdb_arrow -platform windows/amd64 -o sql.garden.exe
+        run: wails3 task windows:build
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: sql.garden-windows
-          path: build/bin/sql.garden.exe
+          path: bin/sql.garden.exe
           if-no-files-found: error
 
   release:
     name: Create Release
     needs: [build-macos, build-windows]
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write

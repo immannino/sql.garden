@@ -8,7 +8,7 @@
 ## ✅ Done
 
 ### Core App
-- [x] Wails v2 desktop app (Go + Vue 3 + DuckDB in-process)
+- [x] Wails v3 desktop app (Go + Vue 3 + DuckDB in-process)
 - [x] Infinite canvas with pan/zoom, fit-view, marquee selection
 - [x] Node types: Table, Query, Chart, Markdown, Section
 - [x] Node resize (e/s/se handles), drag, multi-select
@@ -136,7 +136,8 @@
 ### CI / Release
 - [x] GitHub Actions: macOS universal build + Windows build on tag push
 - [x] macOS .app zipped before artifact upload (preserves bundle structure)
-- [x] **Code signing & notarization workflow** — `build/darwin/entitlements.plist` created (allow-jit, network.client/server, files.user-selected.read-write); bundle ID set to `garden.sql`; release.yml updated with keychain import → `codesign --options runtime` → `ditto` packaging → `notarytool submit --wait` → `stapler staple` → re-package. All steps guarded by secret presence so unsigned builds still work. Notarize step captures Apple rejection log on failure via `notarytool log`. First successful notarization confirmed.
+- [x] **Code signing & notarization workflow** — `build/darwin/entitlements.plist` created (allow-jit, network.client/server, files.user-selected.read-write); bundle ID `com.wails.sql-garden` (what v0.1.0 shipped with — keep it so upgrades are the same app to macOS); release.yml updated with keychain import → `codesign --options runtime` → `ditto` packaging → `notarytool submit --wait` → `stapler staple` → re-package. All steps guarded by secret presence so unsigned builds still work. Notarize step captures Apple rejection log on failure via `notarytool log`. First successful notarization confirmed.
+- [x] **Wails v3 migration** (from v2.17) — `App` is a v3 service (`ServiceStartup`/`ServiceShutdown`); runtime calls go through `application.Get()` managers (menu, dialogs, clipboard, events). Build config moved from `wails.json` to `build/config.yml` + `Taskfile.yml` (`wails3 dev`, `wails3 task darwin:package:universal`, `wails3 task windows:build`; output in `bin/`). Generated TS bindings live in `frontend/bindings/` (committed). The web build and unit tests alias `@wailsio/runtime` to `src/lib/wailsRuntime.stub.ts` (the real runtime installs global mouse listeners on import). Desktop detection (`lib/env.ts`) checks for the native message bridge instead of v2's `window.go`. `release.yml` also accepts manual runs (`workflow_dispatch`), which build/sign/notarize without publishing.
 
 ---
 
@@ -183,9 +184,9 @@ Run with: `go run ./cmd/mcp-test` (app must be running first)
 
 ## 🔧 Known Issues / Needs Verification
 
-- [x] **Clipboard shim** — Go `ClipboardGet`/`ClipboardSet` methods and JS bindings are in place; `wailsjs/go/main/App.js` regenerated as part of normal build cycle.
+- [x] **Clipboard shim** — Go `ClipboardGet`/`ClipboardSet` back the CodeMirror copy/cut/paste keymaps in `SqlEditor.vue` (avoids WKWebView's paste-permission popup).
 
-- [x] **Edit menu items are greyed out** — Removed the Edit submenu entirely; clipboard works via the JS shim (Cmd+X/C/V/A/Z handled in App.vue and SqlEditor.vue), so the menu added no value and all items appeared disabled.
+- [ ] **Edit menu (Wails v3)** — v2's custom Edit submenu showed greyed-out items, so it was removed and an App.vue keydown shim handled Cmd+X/C/V/A in `<input>`/`<textarea>`. That shim called `preventDefault()` only after an `await`, so it could not stop the native action. With v3 the app menu uses the standard `EditMenu` role (native `cut:`/`copy:`/`paste:` selectors) and the App.vue shim is removed. **Verify:** Cmd+C/X/V/A/Z in a plain input (node rename, settings fields) on macOS, and no double paste on Windows.
 
 ---
 
@@ -232,7 +233,7 @@ Run with: `go run ./cmd/mcp-test` (app must be running first)
 
 ### Template Distribution
 - [ ] **CDN template catalog** — `templates.json` index hosted on the marketing site CDN listing available community/educator packs (name, description, author, tags, URL to `.sql.garden.json`). Sample picker fetches it lazily and renders a "Community" section. One-click import calls existing `import_url` path. Educators host their own pack files anywhere; sql.garden only hosts the index for curated/verified packs.
-- [x] **`sqlgarden://` custom URL scheme** — `protocols` registered in `wails.json` (auto-generates `CFBundleURLTypes` in Info.plist). macOS: `Mac.OnUrlOpen` callback in `main.go` calls `app.handleDeepLink`. Windows: `os.Args[1]` checked on startup. Both parse `sqlgarden://import?pack=<url>` and emit `deep-link:import` Wails event. Web sandbox: reads `?import=<url>` query param on page load. `FetchPackJSON` Go method fetches pack server-side (CORS bypass). Confirmation dialog shown before any import.
+- [x] **`sqlgarden://` custom URL scheme** — `protocols` in `build/config.yml` generate `CFBundleURLTypes` in `build/darwin/Info.plist` (the v0.1.0 release build lacked them, so links weren't registered there). Wails v3 reports the link as `ApplicationLaunchedWithUrl` on both macOS and Windows; `main.go` passes it to `app.handleDeepLink`, which parses `sqlgarden://import?pack=<url>`, buffers the pack URL, and emits `deep-link:import`. The frontend collects it with `TakePendingDeepLink()` on mount and on each event, so a link that arrives before the page has loaded isn't lost. Web sandbox: reads `?import=<url>` query param on page load. `FetchPackJSON` Go method fetches pack server-side (CORS bypass). Confirmation dialog shown before any import.
 - [x] **Import confirmation dialog** — Inline modal in App.vue (Teleport to body). Shows source URL + "SQL will run" warning, Cancel / Import buttons. On confirm: `FetchPackJSON` → parse → `importNodeBundle`. `ingest` nodes now handled in `importNodeBundle`.
 
 ### Discovery & Content

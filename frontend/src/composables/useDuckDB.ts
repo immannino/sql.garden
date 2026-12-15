@@ -1,6 +1,6 @@
 import { ref } from 'vue'
 import type { Column } from '../stores/schema'
-import * as GoApp from '../../wailsjs/go/main/App'
+import * as GoApp from '../../bindings/sql.garden/app'
 import { IS_DESKTOP } from '../lib/env'
 import { RESULT_ROW_LIMIT } from '../lib/queryLimits'
 
@@ -87,7 +87,7 @@ async function dropFile(name: string): Promise<void> {
 
 async function getTableInfo(tableName: string): Promise<Column[]> {
   if (IS_DESKTOP) {
-    const cols = await GoApp.GetTableInfo(tableName)
+    const cols = (await GoApp.GetTableInfo(tableName)) ?? []
     return cols.map((c) => ({
       name: c.name,
       type: c.type,
@@ -134,7 +134,7 @@ async function importTableFromJSON(tableName: string, jsonRows: string): Promise
 
 async function importSqliteFromPath(filePath: string, prefix = ''): Promise<string[]> {
   if (!IS_DESKTOP) throw new Error('importSqliteFromPath not available on web')
-  return GoApp.ImportSqliteFromPath(filePath, prefix)
+  return (await GoApp.ImportSqliteFromPath(filePath, prefix)) ?? []
 }
 
 async function openFileDialog(): Promise<string> {
