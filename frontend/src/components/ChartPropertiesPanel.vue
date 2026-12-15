@@ -14,7 +14,7 @@ const { sqlSchema } = useSchemaCompletions()
 const { panelChartId, closePanel } = useChartPanel()
 const { chartResults, setChartResult } = useChartResults()
 const { results: queryResults, setResult } = useQueryResults()
-const { query } = useDuckDB()
+const { queryPreview } = useDuckDB()
 
 // ── Current chart node ────────────────────────────────────────────────────────
 const node = computed(() => {
@@ -123,8 +123,8 @@ async function runInline() {
   runError.value = null
   setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await query(sql)
-    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false })
+    const result = await queryPreview(sql)
+    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg
@@ -146,8 +146,8 @@ async function runLinked() {
     const safe = sourceNode.name.replace(/"/g, '""')
     setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
     try {
-      const result = await query(`SELECT * FROM "${safe}"`)
-      setResult(sourceNode.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false })
+      const result = await queryPreview(`SELECT * FROM "${safe}"`)
+      setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       runError.value = msg
@@ -163,8 +163,8 @@ async function runLinked() {
   if (!sql) { isRunning.value = false; return }
   setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await query(sql)
-    setResult(sourceNode.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false })
+    const result = await queryPreview(sql)
+    setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg
@@ -406,7 +406,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
           <!-- Row count indicator -->
           <div v-if="effectiveData" class="run-ok">
-            {{ effectiveData.rows.length.toLocaleString() }} rows · {{ effectiveData.columns.length }} cols
+            {{ (effectiveData.totalRows ?? effectiveData.rows.length).toLocaleString() }} rows · {{ effectiveData.columns.length }} cols
+          </div>
+          <div v-if="effectiveData?.truncated" class="run-ok run-truncated">
+            Charting the first {{ effectiveData.rows.length.toLocaleString() }} rows. Aggregate in SQL to chart all of them.
           </div>
         </section>
 
@@ -1005,6 +1008,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .run-error { font-size: 10.5px; color: var(--error); margin-top: 5px; line-height: 1.4; }
 .run-ok { font-size: 10px; color: var(--success); margin-top: 5px; font-family: var(--font-mono); }
+.run-truncated { color: var(--warning); }
 
 /* ── Source select ── */
 .source-select {

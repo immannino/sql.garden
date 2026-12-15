@@ -1,0 +1,63 @@
+{
+  "label": "option-c-r2",
+  "date": "2026-12-15T06:54:55.517Z",
+  "sizes": {
+    "100": {
+      "mountMs": 18.1,
+      "cardsMounted": 20,
+      "domElements": 459,
+      "dragMsPerStep": 0.096,
+      "dragCardRendersPerStep": 0,
+      "dragAutosaveWatcherRunsPerStep": 0,
+      "panMsPerStep": 0.142,
+      "panCardRendersPerStep": 0.11666666666666667,
+      "zoomMsPerStep": 0.092,
+      "zoomCardRendersPerStep": 0,
+      "wheelBurstMsPerFrame": 0.08,
+      "resizeMsPerStep": 0.027,
+      "resizeAutosaveWatcherRunsPerStep": 0,
+      "typingMsPerCommit": 0.007,
+      "typingMsPerCommitWithoutAutosaveWatcher": 0.003,
+      "undoSnapshotMs": 0.066,
+      "saveSerializeMs": 0.069
+    },
+    "500": {
+      "mountMs": 9.2,
+      "cardsMounted": 20,
+      "domElements": 479,
+      "dragMsPerStep": 0.096,
+      "dragCardRendersPerStep": 0,
+      "dragAutosaveWatcherRunsPerStep": 0,
+      "panMsPerStep": 0.232,
+      "panCardRendersPerStep": 0.11666666666666667,
+      "zoomMsPerStep": 0.065,
+      "zoomCardRendersPerStep": 0,
+      "wheelBurstMsPerFrame": 0.056,
+      "resizeMsPerStep": 0.054,
+      "resizeAutosaveWatcherRunsPerStep": 0,
+      "typingMsPerCommit": 0.017,
+      "typingMsPerCommitWithoutAutosaveWatcher": 0.004,
+      "undoSnapshotMs": 0.199,
+      "saveSerializeMs": 0.222
+    },
+    "1000": {
+      "mountMs": 9.2,
+      "cardsMounted": 20,
+      "domElements": 504,
+      "dragMsPerStep": 0.116,
+      "dragCardRendersPerStep": 0,
+      "dragAutosaveWatcherRunsPerStep": 0,
+      "panMsPerStep": 0.358,
+      "panCardRendersPerStep": 0.11666666666666667,
+      "zoomMsPerStep": 0.087,
+      "zoomCardRendersPerStep": 0,
+      "wheelBurstMsPerFrame": 0.069,
+      "resizeMsPerStep": 0.085,
+      "resizeAutosaveWatcherRunsPerStep": 0,
+      "typingMsPerCommit": 0.034,
+      "typingMsPerCommitWithoutAutosaveWatcher": 0.005,
+      "undoSnapshotMs": 0.39,
+      "saveSerializeMs": 0.298
+    }
+  }
+}

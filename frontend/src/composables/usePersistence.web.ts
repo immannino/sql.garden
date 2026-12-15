@@ -1,4 +1,5 @@
-import { watch } from 'vue'
+import { toRaw } from 'vue'
+import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
 import { useSchemaStore } from '../stores/schema'
 import type { CanvasNode, ChartNode, MarkdownNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
 
@@ -44,20 +45,31 @@ export function usePersistenceWeb() {
              tableColumnConfigs, w, h, viewMode }
   }
 
-  function saveCanvas(): void {
-    const payload = {
+  // Serialized persisted shape, read from raw state (no reactive proxies, no
+  // dependency tracking) — used both to save and to detect changes.
+  function serializeCanvases(): string {
+    const canvases = toRaw(schemaStore.canvases)
+    return JSON.stringify({
       version: 2,
       activeCanvasId: schemaStore.activeCanvasId,
-      canvases: schemaStore.canvases.map(tab => ({
+      canvases: canvases.map(tab => ({
         id: tab.id,
         name: tab.name,
         nodes: tab.nodes.map(serializeNode),
       })),
-    }
+    })
+  }
+
+  function writeCanvas(json: string): void {
     try {
-      localStorage.setItem(WEB_CANVAS_KEY, JSON.stringify(payload))
+      localStorage.setItem(WEB_CANVAS_KEY, json)
     } catch { /* storage full or denied — silent */ }
   }
+
+  function saveCanvas(): void {
+    writeCanvas(serializeCanvases())
+  }
+
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function restoreNodeEntries(entries: any[]) {
@@ -160,17 +172,11 @@ export function usePersistenceWeb() {
   async function saveTable(_name: string): Promise<void> {}
   async function deleteTable(_name: string): Promise<void> {}
 
-  let _saveTimer: ReturnType<typeof setTimeout> | null = null
+  let _autosave: AutoSaver | null = null
 
   function startAutoSave(): void {
-    watch(
-      () => schemaStore.canvases,
-      () => {
-        if (_saveTimer) clearTimeout(_saveTimer)
-        _saveTimer = setTimeout(() => { saveCanvas() }, 1000)
-      },
-      { deep: true },
-    )
+    _autosave?.stop()
+    _autosave = startDirtyCheckAutosave(serializeCanvases, writeCanvas, 1000)
   }
 
   return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave }

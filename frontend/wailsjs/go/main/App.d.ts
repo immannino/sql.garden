@@ -94,6 +94,8 @@ export function OpenMultipleFilesDialog():Promise<Array<string>>;
 
 export function Query(arg1:string):Promise<main.QueryResult>;
 
+export function QueryPreview(arg1:string,arg2:number):Promise<main.QueryResult>;
+
 export function ReadTextFile(arg1:string):Promise<string>;
 
 export function SaveAISettings(arg1:main.AISettings):Promise<void>;

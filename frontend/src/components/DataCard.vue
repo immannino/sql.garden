@@ -20,7 +20,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { query, exec, getTableInfo } = useDuckDB()
+const { query, exec, getTableInfo, queryPreview } = useDuckDB()
 const { setResult } = useQueryResults()
 const { isAppReady } = useAppReady()
 
@@ -167,8 +167,8 @@ async function refresh(e: MouseEvent) {
 async function loadResults() {
   const safe = props.node.name.replace(/"/g, '""')
   try {
-    const result = await query(`SELECT * FROM "${safe}"`)
-    setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, error: null, isRunning: false })
+    const result = await queryPreview(`SELECT * FROM "${safe}"`)
+    setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch {
     // table may not exist yet; silently ignore
   }

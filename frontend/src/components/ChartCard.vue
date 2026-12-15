@@ -22,7 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { query } = useDuckDB()
+const { queryPreview } = useDuckDB()
 const { results: queryResults } = useQueryResults()
 const { chartResults, setChartResult } = useChartResults()
 const { openPanel } = useChartPanel()
@@ -113,8 +113,8 @@ async function runInline() {
   isRunning.value = true
   setChartResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await query(sql)
-    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false })
+    const result = await queryPreview(sql)
+    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql })
   } catch (err) {
     setChartResult(props.node.id, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
   } finally {
@@ -134,8 +134,8 @@ async function runLinked() {
     setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
     try {
       const safe = sourceNode.name.replace(/"/g, '""')
-      const result = await query(`SELECT * FROM "${safe}"`)
-      setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, error: null, isRunning: false })
+      const result = await queryPreview(`SELECT * FROM "${safe}"`)
+      setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
     } catch (err) {
       setResult(sid, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
     } finally {
@@ -150,8 +150,8 @@ async function runLinked() {
   isRunning.value = true
   setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await query(sql)
-    setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, error: null, isRunning: false })
+    const result = await queryPreview(sql)
+    setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     setResult(sid, { columns: [], rows: [], error: msg, isRunning: false })
@@ -413,6 +413,23 @@ function buildPieSvg(rows: Record<string, unknown>[], xColumn: string, yColumn: 
   return svg
 }
 
+// ── Render size ───────────────────────────────────────────────────────────────
+// Chart renderers read this settled size rather than node.w/h, so dragging a
+// resize handle doesn't rebuild the Plot/Sankey/matrix DOM on every frame; it
+// re-renders once the size has been still for RENDER_SETTLE_MS.
+const RENDER_SETTLE_MS = 120
+const renderW = ref(props.node.w)
+const renderH = ref(props.node.h)
+let renderSizeTimer: ReturnType<typeof setTimeout> | null = null
+watch(() => [props.node.w, props.node.h] as const, ([w, h]) => {
+  if (renderSizeTimer) clearTimeout(renderSizeTimer)
+  renderSizeTimer = setTimeout(() => {
+    renderSizeTimer = null
+    renderW.value = w
+    renderH.value = h
+  }, RENDER_SETTLE_MS)
+})
+
 // ── Observable Plot rendering ─────────────────────────────────────────────────
 const chartContainer = ref<HTMLDivElement | null>(null)
 
@@ -424,8 +441,8 @@ watchEffect(() => {
   const needsY = chartType !== 'histogram'
   if (!data || !xColumn || (needsY && !yColumn)) { chartContainer.value.innerHTML = ''; return }
   try {
-    const plotW = (props.node.w ?? 340) - 32
-    const plotH = props.node.h ?? 180
+    const plotW = (renderW.value ?? 340) - 32
+    const plotH = renderH.value ?? 180
     if (chartType === 'pie' || chartType === 'donut') {
       const el = buildPieSvg(data.rows, xColumn, yColumn!, plotW, plotH, chartType === 'donut')
       chartContainer.value.replaceChildren(el); return
@@ -533,8 +550,8 @@ async function renderSankey(el: HTMLDivElement) {
 
     if (!rawNodes.length || !rawLinks.length) { el.innerHTML = ''; return }
 
-    const w = (props.node.w ?? 340) - 32
-    const h = props.node.h ?? 240
+    const w = (renderW.value ?? 340) - 32
+    const h = renderH.value ?? 240
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const layout = (sankey as any)()
@@ -600,7 +617,7 @@ async function renderSankey(el: HTMLDivElement) {
 }
 
 watch(
-  [isSankeyType, effectiveData, () => props.node.xColumn, () => props.node.yColumn, () => props.node.colorColumn, () => props.node.w, () => props.node.h, sankeyContainer],
+  [isSankeyType, effectiveData, () => props.node.xColumn, () => props.node.yColumn, () => props.node.colorColumn, renderW, renderH, sankeyContainer],
   async ([isSankey, , , , , , , el]) => {
     if (!isSankey || !el) return
     await renderSankey(el as HTMLDivElement)
@@ -623,7 +640,7 @@ watchEffect(() => {
   }
 
   const n = cols.length
-  const totalW = (props.node.w ?? 340) - 32
+  const totalW = (renderW.value ?? 340) - 32
   const cellSize = Math.max(60, Math.floor((totalW - (n - 1) * 4) / n))
   const nodeColor = props.node.color
 
@@ -770,8 +787,10 @@ async function downloadPng() {
 }
 
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
+function closeExportMenu() { showExportMenu.value = false }
+
 onMounted(() => {
-  window.addEventListener('mousedown', () => { showExportMenu.value = false })
+  window.addEventListener('mousedown', closeExportMenu)
   if (props.node.sourceId) {
     if (queryResults[props.node.sourceId]) return
     if (isAppReady.value) { runLinked(); return }
@@ -779,11 +798,16 @@ onMounted(() => {
     return
   }
   if (!props.node.sql.trim()) return
+  // Remounted after viewport culling / LOD: reuse the result for unchanged SQL.
+  const cached = chartResults[props.node.id]
+  if (cached && !cached.error && !cached.isRunning && cached.sql === props.node.sql.trim()) return
   if (isAppReady.value) { runInline(); return }
   const stop = watch(isAppReady, (ready) => { if (ready) { stop(); runInline() } })
 })
 
 onUnmounted(() => {
+  window.removeEventListener('mousedown', closeExportMenu)
+  if (renderSizeTimer) clearTimeout(renderSizeTimer)
   if (chartContainer.value) chartContainer.value.innerHTML = ''
 })
 </script>
@@ -905,6 +929,15 @@ onUnmounted(() => {
           <path d="M3.5 3.5l.7 6h3.6l.7-6" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
+    </div>
+
+    <!-- Result truncated to RESULT_ROW_LIMIT: say so rather than chart a silent subset -->
+    <div
+      v-if="!isCollapsed && effectiveData?.truncated"
+      class="truncated-badge"
+      :title="`The query returned ${(effectiveData.totalRows ?? 0).toLocaleString()} rows; the chart uses the first ${effectiveData.rows.length.toLocaleString()}. Aggregate in SQL to chart all of them.`"
+    >
+      First {{ effectiveData.rows.length.toLocaleString() }} of {{ (effectiveData.totalRows ?? 0).toLocaleString() }} rows
     </div>
 
     <!-- Observable Plot area -->
@@ -1194,6 +1227,20 @@ onUnmounted(() => {
   overflow: hidden;
 }
 .chart-plot { width: 100%; }
+.truncated-badge {
+  position: absolute;
+  top: 40px;
+  right: 10px;
+  z-index: 1;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--warning);
+  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: 4px;
+  padding: 1px 6px;
+  pointer-events: auto;
+}
 .chart-plot :deep(svg) { max-width: 100%; }
 
 .mermaid-area { align-items: flex-start; justify-content: flex-start; padding: 10px; }

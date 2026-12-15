@@ -39,7 +39,7 @@ export async function wasmInit(): Promise<void> {
   await ensureDB()
 }
 
-export async function wasmQuery(sql: string): Promise<QueryResult> {
+export async function wasmQuery(sql: string, maxRows?: number): Promise<QueryResult> {
   const db = await ensureDB()
   const t0 = performance.now()
   const conn = await db.connect()
@@ -47,12 +47,16 @@ export async function wasmQuery(sql: string): Promise<QueryResult> {
     const table = await conn.query(sql)
     const columns = table.schema.fields.map((f) => f.name)
     const columnTypes = table.schema.fields.map((f) => f.type.toString())
-    const rows: Record<string, unknown>[] = table.toArray().map((row) => {
+    const total = table.numRows
+    // Slice the Arrow table before materializing JS row objects.
+    const truncated = maxRows !== undefined && total > maxRows
+    const source = truncated ? table.slice(0, maxRows) : table
+    const rows: Record<string, unknown>[] = source.toArray().map((row) => {
       const obj: Record<string, unknown> = {}
       for (const col of columns) obj[col] = coerce(row[col])
       return obj
     })
-    return { columns, columnTypes, rows, rowCount: rows.length, durationMs: performance.now() - t0 }
+    return { columns, columnTypes, rows, rowCount: total, durationMs: performance.now() - t0, truncated }
   } finally {
     await conn.close()
   }

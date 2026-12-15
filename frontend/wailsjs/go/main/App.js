@@ -186,6 +186,10 @@ export function Query(arg1) {
   return window['go']['main']['App']['Query'](arg1);
 }
 
+export function QueryPreview(arg1, arg2) {
+  return window['go']['main']['App']['QueryPreview'](arg1, arg2);
+}
+
 export function ReadTextFile(arg1) {
   return window['go']['main']['App']['ReadTextFile'](arg1);
 }

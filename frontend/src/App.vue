@@ -864,7 +864,7 @@ async function exportNodeData(nodeId: string, fmt: ExportFormat) {
 
   if (node.kind === 'query') {
     const cached = queryResults[nodeId]
-    if (cached && !cached.error && !cached.isRunning) {
+    if (cached && !cached.error && !cached.isRunning && !cached.truncated) {
       columns = cached.columns; rows = cached.rows as Record<string, unknown>[]
     } else if (node.sql.trim()) {
       const result = await query(node.sql)
@@ -873,11 +873,21 @@ async function exportNodeData(nodeId: string, fmt: ExportFormat) {
   } else if (node.kind === 'chart') {
     const sourceId = node.sourceId
     const cached = sourceId ? queryResults[sourceId] : chartResults[nodeId]
-    if (cached && !cached.error && !cached.isRunning) {
+    if (cached && !cached.error && !cached.isRunning && !cached.truncated) {
       columns = cached.columns; rows = cached.rows as Record<string, unknown>[]
     } else if (!sourceId && node.sql.trim()) {
       const result = await query(node.sql)
       columns = result.columns; rows = result.rows as Record<string, unknown>[]
+    } else if (sourceId) {
+      // Linked source not cached in full (missing or truncated): run it.
+      const src = schemaStore.nodes.find((n) => n.id === sourceId)
+      const sql = src?.kind === 'query' ? src.sql.trim()
+        : src?.kind === 'data' ? `SELECT * FROM "${src.name.replace(/"/g, '""')}"`
+        : ''
+      if (sql) {
+        const result = await query(sql)
+        columns = result.columns; rows = result.rows as Record<string, unknown>[]
+      }
     }
   }
 

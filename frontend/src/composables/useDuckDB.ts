@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import type { Column } from '../stores/schema'
 import * as GoApp from '../../wailsjs/go/main/App'
 import { IS_DESKTOP } from '../lib/env'
+import { RESULT_ROW_LIMIT } from '../lib/queryLimits'
 
 const isReady = ref(false)
 const isLoading = ref(false)
@@ -19,8 +20,11 @@ export interface QueryResult {
   columns: string[]
   columnTypes?: string[]
   rows: Record<string, unknown>[]
+  /** Total rows produced by the query (can exceed rows.length when truncated). */
   rowCount: number
   durationMs: number
+  /** True when rows holds only the first `maxRows` of rowCount (queryPreview). */
+  truncated?: boolean
 }
 
 async function init(): Promise<void> {
@@ -54,6 +58,16 @@ async function init(): Promise<void> {
 async function query(sql: string): Promise<QueryResult> {
   if (IS_DESKTOP) return GoApp.Query(sql) as Promise<QueryResult>
   return (await getWebImpl()).wasmQuery(sql)
+}
+
+/**
+ * Like query(), but returns at most `maxRows` rows (default RESULT_ROW_LIMIT)
+ * with rowCount = true total and truncated set when rows were dropped. Use for
+ * results that are displayed or charted; use query() when every row matters.
+ */
+async function queryPreview(sql: string, maxRows = RESULT_ROW_LIMIT): Promise<QueryResult> {
+  if (IS_DESKTOP) return GoApp.QueryPreview(sql, maxRows) as Promise<QueryResult>
+  return (await getWebImpl()).wasmQuery(sql, maxRows)
 }
 
 async function exec(sql: string): Promise<void> {
@@ -140,7 +154,7 @@ export function toBase64(bytes: Uint8Array): string {
 export function useDuckDB() {
   return {
     isReady, isLoading, initError,
-    init, query, exec, getTableInfo,
+    init, query, queryPreview, exec, getTableInfo,
     registerFile, dropFile,
     copyTableToBuffer, loadExtension,
     importFromPath, importFromUrl, importTableFromJSON, importSqliteFromPath, openFileDialog,
