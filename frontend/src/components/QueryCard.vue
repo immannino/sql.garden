@@ -57,7 +57,7 @@ watch(isFullscreen, (v) => {
 })
 
 const schemaStore = useSchemaStore()
-const { query, exec, getTableInfo } = useDuckDB()
+const { query, exec, getTableInfo, queryPreview } = useDuckDB()
 const { sqlSchema } = useSchemaCompletions()
 const { results: queryResults, setResult } = useQueryResults()
 const { isAppReady } = useAppReady()
@@ -75,12 +75,14 @@ const activeTab = ref<'sql' | 'results' | 'history'>('sql')
 const nodeResult = computed(() => queryResults[props.node.id] ?? null)
 const resultRowCount = computed(() => {
   const r = nodeResult.value
-  return (r && !r.error && !r.isRunning) ? r.rows.length : null
+  return (r && !r.error && !r.isRunning) ? (r.totalRows ?? r.rows.length) : null
 })
 
 const TABLE_DISPLAY_CAP = 500
 const displayRows = computed(() => nodeResult.value?.rows.slice(0, TABLE_DISPLAY_CAP) ?? [])
-const isCapped = computed(() => (nodeResult.value?.rows.length ?? 0) > TABLE_DISPLAY_CAP)
+/** True row count — rows may hold only the first RESULT_ROW_LIMIT. */
+const totalRows = computed(() => nodeResult.value ? (nodeResult.value.totalRows ?? nodeResult.value.rows.length) : 0)
+const isCapped = computed(() => totalRows.value > TABLE_DISPLAY_CAP)
 
 // ── View mode ─────────────────────────────────────────────────────────────────
 const isCollapsed = computed(() => props.node.viewMode === 'collapsed')
@@ -208,8 +210,29 @@ function onExportClick(fmt: ExportFormat) {
     exportPending.value = fmt
     return
   }
-  exportData(fmt, r.columns, r.rows as Record<string, unknown>[], props.node.name)
+  exportCurrent(fmt)
+}
+
+// Export the current result. When the in-memory rows are truncated
+// (RESULT_ROW_LIMIT), re-run the query in full for the export.
+async function exportCurrent(fmt: ExportFormat) {
   exportPending.value = null
+  const r = nodeResult.value
+  if (!r || r.isRunning || r.error) return
+  if (!r.truncated) {
+    exportData(fmt, r.columns, r.rows as Record<string, unknown>[], props.node.name)
+    return
+  }
+  isExporting.value = true
+  exportError.value = null
+  try {
+    const full = await query(localSql.value)
+    exportData(fmt, full.columns, full.rows as Record<string, unknown>[], props.node.name)
+  } catch (err) {
+    exportError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    isExporting.value = false
+  }
 }
 
 async function exportWithoutLimit() {
@@ -267,9 +290,9 @@ async function run(e?: MouseEvent) {
   setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
 
   try {
-    const result = await query(sql)
+    const result = await queryPreview(sql)
     runSummary.value = `${result.rowCount.toLocaleString()} ${result.rowCount === 1 ? 'row' : 'rows'}, ${result.columns.length} cols`
-    setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, error: null, isRunning: false })
+    setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
     schemaStore.pushQueryHistory(props.node.id, sql)
     activeTab.value = 'results'
     fsResultsTab.value = 'results'
@@ -518,7 +541,7 @@ onUnmounted(() => {
     <div v-show="activeTab === 'results'" class="card-results" :style="{ height: `${node.h ?? 84}px` }" @mousedown.stop>
       <!-- Export bar -->
       <div v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error" class="export-bar">
-        <span class="export-count">{{ nodeResult.rows.length.toLocaleString() }} rows</span>
+        <span class="export-count">{{ totalRows.toLocaleString() }} rows</span>
         <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
         <template v-if="!exportPending && !isExporting">
           <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
@@ -527,8 +550,8 @@ onUnmounted(() => {
       </div>
       <!-- Limit confirmation -->
       <div v-if="exportPending" class="export-confirm" @mousedown.stop>
-        <span>{{ nodeResult?.rows.length }} rows (limited). Export anyway?</span>
-        <button class="export-confirm-btn" @click.stop="exportData(exportPending!, nodeResult!.columns, nodeResult!.rows as Record<string, unknown>[], node.name); exportPending = null">Export {{ nodeResult?.rows.length }}</button>
+        <span>{{ totalRows.toLocaleString() }} rows (limited). Export anyway?</span>
+        <button class="export-confirm-btn" @click.stop="exportCurrent(exportPending!)">Export {{ totalRows.toLocaleString() }}</button>
         <button class="export-confirm-btn accent" @click.stop="exportWithoutLimit">Re-run without LIMIT</button>
         <button class="export-dismiss" @click.stop="exportPending = null">✕</button>
       </div>
@@ -558,7 +581,7 @@ onUnmounted(() => {
           </table>
         </div>
         <div v-if="isCapped" class="results-cap-notice">
-          Showing {{ TABLE_DISPLAY_CAP.toLocaleString() }} of {{ nodeResult.rows.length.toLocaleString() }} rows — export for full data
+          Showing {{ TABLE_DISPLAY_CAP.toLocaleString() }} of {{ totalRows.toLocaleString() }} rows — export for full data
         </div>
       </template>
       <div v-else-if="nodeResult?.isRunning" class="results-state">Running…</div>
@@ -758,7 +781,7 @@ onUnmounted(() => {
             <!-- Results content -->
             <div v-show="fsResultsTab === 'results'" class="qf-pane-content">
               <div v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error" class="export-bar">
-                <span class="export-count">{{ nodeResult.rows.length.toLocaleString() }} rows</span>
+                <span class="export-count">{{ totalRows.toLocaleString() }} rows</span>
                 <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
                 <template v-if="!exportPending && !isExporting">
                   <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
@@ -766,8 +789,8 @@ onUnmounted(() => {
                 <span v-else-if="isExporting" class="export-status">Exporting…</span>
               </div>
               <div v-if="exportPending" class="export-confirm">
-                <span>{{ nodeResult?.rows.length }} rows (limited). Export anyway?</span>
-                <button class="export-confirm-btn" @click.stop="exportData(exportPending!, nodeResult!.columns, nodeResult!.rows as Record<string, unknown>[], node.name); exportPending = null">Export {{ nodeResult?.rows.length }}</button>
+                <span>{{ totalRows.toLocaleString() }} rows (limited). Export anyway?</span>
+                <button class="export-confirm-btn" @click.stop="exportCurrent(exportPending!)">Export {{ totalRows.toLocaleString() }}</button>
                 <button class="export-confirm-btn accent" @click.stop="exportWithoutLimit">Re-run without LIMIT</button>
                 <button class="export-dismiss" @click.stop="exportPending = null">✕</button>
               </div>
@@ -793,7 +816,7 @@ onUnmounted(() => {
                   </table>
                 </div>
                 <div v-if="isCapped" class="results-cap-notice">
-                  Showing {{ TABLE_DISPLAY_CAP.toLocaleString() }} of {{ nodeResult.rows.length.toLocaleString() }} rows — export for full data
+                  Showing {{ TABLE_DISPLAY_CAP.toLocaleString() }} of {{ totalRows.toLocaleString() }} rows — export for full data
                 </div>
               </template>
               <div v-else-if="nodeResult?.isRunning" class="results-state">Running…</div>

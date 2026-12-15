@@ -22,7 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { query } = useDuckDB()
+const { queryPreview } = useDuckDB()
 const { results: queryResults } = useQueryResults()
 const { chartResults, setChartResult } = useChartResults()
 const { openPanel } = useChartPanel()
@@ -113,8 +113,8 @@ async function runInline() {
   isRunning.value = true
   setChartResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await query(sql)
-    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, error: null, isRunning: false, sql })
+    const result = await queryPreview(sql)
+    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql })
   } catch (err) {
     setChartResult(props.node.id, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
   } finally {
@@ -134,8 +134,8 @@ async function runLinked() {
     setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
     try {
       const safe = sourceNode.name.replace(/"/g, '""')
-      const result = await query(`SELECT * FROM "${safe}"`)
-      setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, error: null, isRunning: false })
+      const result = await queryPreview(`SELECT * FROM "${safe}"`)
+      setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
     } catch (err) {
       setResult(sid, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
     } finally {
@@ -150,8 +150,8 @@ async function runLinked() {
   isRunning.value = true
   setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await query(sql)
-    setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, error: null, isRunning: false })
+    const result = await queryPreview(sql)
+    setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     setResult(sid, { columns: [], rows: [], error: msg, isRunning: false })
@@ -931,6 +931,15 @@ onUnmounted(() => {
       </button>
     </div>
 
+    <!-- Result truncated to RESULT_ROW_LIMIT: say so rather than chart a silent subset -->
+    <div
+      v-if="!isCollapsed && effectiveData?.truncated"
+      class="truncated-badge"
+      :title="`The query returned ${(effectiveData.totalRows ?? 0).toLocaleString()} rows; the chart uses the first ${effectiveData.rows.length.toLocaleString()}. Aggregate in SQL to chart all of them.`"
+    >
+      First {{ effectiveData.rows.length.toLocaleString() }} of {{ (effectiveData.totalRows ?? 0).toLocaleString() }} rows
+    </div>
+
     <!-- Observable Plot area -->
     <div v-if="!isCollapsed && isPlotType" class="chart-area" :style="{ height: `${(node.h ?? 180) + 36}px` }">
       <div ref="chartContainer" class="chart-plot" />
@@ -1218,6 +1227,20 @@ onUnmounted(() => {
   overflow: hidden;
 }
 .chart-plot { width: 100%; }
+.truncated-badge {
+  position: absolute;
+  top: 40px;
+  right: 10px;
+  z-index: 1;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  color: var(--warning);
+  background: var(--surface-1);
+  border: 1px solid color-mix(in srgb, var(--warning) 40%, transparent);
+  border-radius: 4px;
+  padding: 1px 6px;
+  pointer-events: auto;
+}
 .chart-plot :deep(svg) { max-width: 100%; }
 
 .mermaid-area { align-items: flex-start; justify-content: flex-start; padding: 10px; }

@@ -938,8 +938,11 @@ type QueryResult struct {
 	Columns     []string         `json:"columns"`
 	ColumnTypes []string         `json:"columnTypes"`
 	Rows        []map[string]any `json:"rows"`
-	RowCount    int              `json:"rowCount"`
+	RowCount    int              `json:"rowCount"` // total rows produced by the query
 	DurationMs  float64          `json:"durationMs"`
+	// Truncated is true when Rows holds only the first maxRows of RowCount
+	// (QueryPreview). Query never truncates.
+	Truncated bool `json:"truncated"`
 }
 
 type ColumnInfo struct {
@@ -953,6 +956,23 @@ type ColumnInfo struct {
 
 // Query executes a SELECT and returns typed rows.
 func (a *App) Query(query string) (QueryResult, error) {
+	return a.runQuery(query, 0)
+}
+
+// QueryPreview executes a SELECT but returns at most maxRows rows, with
+// RowCount set to the total and Truncated set when rows were dropped. The
+// remaining rows are still counted, but never scanned, normalized or sent to
+// the frontend: large results otherwise cross the bridge as one JSON object
+// per row and are parsed on the UI thread.
+func (a *App) QueryPreview(query string, maxRows int) (QueryResult, error) {
+	if maxRows <= 0 {
+		return QueryResult{}, fmt.Errorf("maxRows must be positive, got %d", maxRows)
+	}
+	return a.runQuery(query, maxRows)
+}
+
+// runQuery backs Query and QueryPreview. maxRows <= 0 means no limit.
+func (a *App) runQuery(query string, maxRows int) (QueryResult, error) {
 	start := time.Now()
 	rows, err := a.duck.QueryContext(a.ctx, query)
 	if err != nil {
@@ -964,9 +984,22 @@ func (a *App) Query(query string) (QueryResult, error) {
 	if err != nil {
 		return QueryResult{}, err
 	}
+	// Read column types before iterating: once rows.Next() returns false the
+	// result set is closed and ColumnTypes() returns nothing (it previously
+	// ran after the loop, so desktop results always had empty columnTypes).
+	colTypes, _ := rows.ColumnTypes()
+	typeNames := make([]string, len(colTypes))
+	for i, ct := range colTypes {
+		typeNames[i] = ct.DatabaseTypeName()
+	}
 
 	result := make([]map[string]any, 0)
+	total := 0
 	for rows.Next() {
+		total++
+		if maxRows > 0 && total > maxRows {
+			continue // count only
+		}
 		vals := make([]any, len(cols))
 		ptrs := make([]any, len(cols))
 		for i := range vals {
@@ -985,18 +1018,13 @@ func (a *App) Query(query string) (QueryResult, error) {
 		return QueryResult{}, err
 	}
 
-	colTypes, _ := rows.ColumnTypes()
-	typeNames := make([]string, len(colTypes))
-	for i, ct := range colTypes {
-		typeNames[i] = ct.DatabaseTypeName()
-	}
-
 	return QueryResult{
 		Columns:     cols,
 		ColumnTypes: typeNames,
 		Rows:        result,
-		RowCount:    len(result),
+		RowCount:    total,
 		DurationMs:  float64(time.Since(start).Microseconds()) / 1000,
+		Truncated:   len(result) < total,
 	}, nil
 }
 

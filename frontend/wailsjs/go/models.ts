@@ -320,6 +320,7 @@ export namespace main {
 	    rows: any[];
 	    rowCount: number;
 	    durationMs: number;
+	    truncated: boolean;
 	
 	    static createFrom(source: any = {}) {
 	        return new QueryResult(source);
@@ -332,6 +333,7 @@ export namespace main {
 	        this.rows = source["rows"];
 	        this.rowCount = source["rowCount"];
 	        this.durationMs = source["durationMs"];
+	        this.truncated = source["truncated"];
 	    }
 	}
 	export class S3Credentials {

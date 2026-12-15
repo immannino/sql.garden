@@ -6,6 +6,9 @@ export interface NodeQueryResult {
   rows: Record<string, unknown>[]
   error: string | null
   isRunning: boolean
+  /** Total rows the query produced; rows may hold only the first RESULT_ROW_LIMIT. */
+  totalRows?: number
+  truncated?: boolean
 }
 
 // Module-level — shared across all composable consumers so ChartCards can
