@@ -22,7 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-sql.garden
+/sql.garden
 build/bin
 
 certs
