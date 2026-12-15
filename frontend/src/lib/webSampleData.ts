@@ -142,7 +142,17 @@ async function loadMarkets(): Promise<main.CanvasAction[]> {
   const histSQL = `SELECT date, ticker, close FROM mkt_prices ORDER BY date, ticker`
   const returnsSQL = `WITH first_last AS (SELECT ticker, FIRST(close ORDER BY date) AS price_start, LAST(close ORDER BY date) AS price_end FROM mkt_prices GROUP BY ticker) SELECT c.name AS company, c.sector, f.ticker, ROUND((f.price_end - f.price_start) / f.price_start * 100, 1) AS total_return_pct FROM first_last f JOIN mkt_companies c ON f.ticker = c.ticker ORDER BY total_return_pct DESC`
   const volumeSQL = `SELECT ticker, ROUND(AVG(volume) / 1e6, 2) AS avg_daily_vol_m FROM mkt_prices GROUP BY ticker ORDER BY avg_daily_vol_m DESC`
-  const volatilitySQL = `SELECT ticker, ROUND(STDDEV(close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1) * SQRT(252) * 100, 1) AS annual_vol_pct FROM mkt_prices ORDER BY annual_vol_pct DESC NULLS LAST LIMIT 10`
+  // Same as the desktop sample (sampledata.go): window first, then aggregate.
+  const volatilitySQL = `WITH daily_returns AS (
+    SELECT ticker, close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1 AS daily_return
+    FROM mkt_prices
+)
+SELECT ticker, ROUND(STDDEV(daily_return) * SQRT(252) * 100, 1) AS annual_vol_pct
+FROM daily_returns
+WHERE daily_return IS NOT NULL
+GROUP BY ticker
+ORDER BY annual_vol_pct DESC
+LIMIT 10`
 
   const colA = 0, colB = 360, colC = 760, tblY = 160, sec1 = 420, sec2 = 790, mdH = 100
 

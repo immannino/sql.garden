@@ -30,6 +30,7 @@ import { IS_DESKTOP } from './lib/env'
 import { usePendingFullscreen } from './composables/usePendingFullscreen'
 import { useExerciseResults } from './composables/useExerciseResults'
 import { useAutoSize, installAutoSize } from './composables/useAutoSize'
+import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
 import type * as main from '../bindings/sql.garden/models'
 
@@ -1091,11 +1092,32 @@ async function onImportCreated(_tableName: string) {
 const autoSize = useAutoSize()
 let batchLoading = false
 
-/** Create many nodes at once (samples, learn tracks), then lay them out with fitted sizes. */
-function applyBatch(create: () => void) {
+/**
+ * Create many nodes at once (samples, learn tracks), then lay them out with
+ * fitted sizes. With a section layout style, nodes are grouped into sections
+ * and re-arranged as their sizes settle (results, rendered notes).
+ */
+function applyBatch(create: () => void, layout?: SampleLayoutStyle) {
   batchLoading = true
   try { create() } finally { batchLoading = false }
-  autoSize.settleBatch(schemaStore.nodes.map((n) => n.id))
+  const ids = schemaStore.nodes.map((n) => n.id)
+  autoSize.settleBatch(ids, layout ? () => applySampleLayout(ids, layout) : undefined)
+}
+
+function applySampleLayout(ids: string[], style: SampleLayoutStyle) {
+  const idSet = new Set(ids)
+  const members = schemaStore.nodes.filter((n) => idSet.has(n.id) && n.kind !== 'section')
+  const { positions, sections } = layoutSample(members, style)
+  schemaStore.updatePositions(positions)
+  for (const sec of sections) {
+    const id = `sample_sec_${sec.key.replace(/[^\w]/g, '_')}`
+    if (!schemaStore.nodes.some((n) => n.id === id)) {
+      schemaStore.addSection({ id, name: sec.name, x: sec.x, y: sec.y, w: sec.w, h: sec.h })
+    } else {
+      schemaStore.updatePositions(new Map([[id, { x: sec.x, y: sec.y }]]))
+      schemaStore.updateNodeSize(id, sec.w, sec.h)
+    }
+  }
 }
 
 // ── Sample datasets ───────────────────────────────────────────────────────────
@@ -1112,7 +1134,7 @@ async function loadDataset(id: string) {
     }
     schemaStore.clear()
     aiPlacementIndex = 0; aiOriginX = null; aiOriginY = null
-    applyBatch(() => { for (const action of actions) handleCanvasAction(action) })
+    applyBatch(() => { for (const action of actions) handleCanvasAction(action) }, SAMPLE_LAYOUTS[id])
     setTimeout(() => canvasRef.value?.fitView(), 200)
   } catch (e) {
     console.error('loadDataset failed', e)

@@ -28,6 +28,16 @@ const SETTLE_MS = 10_000
 let freshUntil = 0
 const isFresh = (id: string) => Date.now() < freshUntil && fresh.has(id)
 
+// Optional layout owner for the current load (sample section layouts): when set,
+// fresh nodes don't push each other; the whole layout is recomputed instead.
+let freshRelayout: (() => void) | null = null
+let relayoutQueued = false
+function scheduleRelayout() {
+  if (!freshRelayout || relayoutQueued) return
+  relayoutQueued = true
+  queueMicrotask(() => { relayoutQueued = false; if (Date.now() < freshUntil) freshRelayout?.() })
+}
+
 // Cards that can measure their own content (e.g. table charts, which know their
 // column labels and formatting) register here; "Fit to Content" asks them first.
 const contentFitters = new Map<string, () => { w: number; h: number } | null>()
@@ -50,7 +60,10 @@ export function useAutoSize() {
     const cur = bodySize(node)
     const target = { w: Math.max(cur.w, want.w), h: Math.max(cur.h, want.h) }
     if (!differs(target, cur)) return
-    if (mode === 'fresh') {
+    if (mode === 'fresh' && freshRelayout) {
+      store.setAutoSize(node.id, target)
+      scheduleRelayout()
+    } else if (mode === 'fresh') {
       const moves = pushNeighbors(node, target, store.nodes, fresh)
       if (moves.size) store.updatePositions(moves)
       store.setAutoSize(node.id, target)
@@ -87,8 +100,13 @@ export function useAutoSize() {
     applyCreationFit(id, 'free')
   }
 
-  /** Lay out a freshly loaded set of nodes using their fitted sizes (reading order). */
-  function settleBatch(ids: string[]) {
+  /**
+   * Lay out a freshly loaded set of nodes using their fitted sizes (reading order).
+   * With `relayout`, sizes are fitted without pushing and `relayout` arranges
+   * everything (now, and again whenever a node's size changes while settling).
+   */
+  function settleBatch(ids: string[], relayout?: () => void) {
+    freshRelayout = relayout ?? null
     fresh.clear()
     for (const id of ids) fresh.add(id)
     freshUntil = Date.now() + SETTLE_MS
@@ -97,7 +115,8 @@ export function useAutoSize() {
       .filter((n): n is CanvasNode => !!n && n.kind !== 'section')
       .sort((a, b) => a.y - b.y || a.x - b.x)
     for (const n of ordered) applyCreationFit(n.id, 'fresh')
-    separateFresh()
+    if (freshRelayout) freshRelayout()
+    else separateFresh()
   }
 
   function onResult(id: string, r: NodeQueryResult) {
@@ -116,8 +135,10 @@ export function useAutoSize() {
     const cur = bodySize(node)
     const h = Math.min(640, Math.max(60, Math.ceil(contentH)))
     if (Math.abs(h - cur.h) <= EPS) return
-    if (h < cur.h) store.setAutoSize(id, { h })
-    else grow(node, { w: cur.w, h }, isFresh(id) ? 'fresh' : 'free')
+    if (h < cur.h) {
+      store.setAutoSize(id, { h })
+      if (isFresh(id)) scheduleRelayout()
+    } else grow(node, { w: cur.w, h }, isFresh(id) ? 'fresh' : 'free')
   }
 
   /** A card computed the size its current data needs: grow into it (free space, or fresh-load push). */
