@@ -1,0 +1,42 @@
+{
+  "label": "baseline-main",
+  "date": "2026-12-15T06:25:39.820Z",
+  "sizes": {
+    "100": {
+      "mountMs": 50.2,
+      "cardsMounted": 105,
+      "domElements": 2219,
+      "dragMsPerStep": 1.581,
+      "dragCardRendersPerStep": 10,
+      "dragAutosaveWatcherRunsPerStep": 1,
+      "panMsPerStep": 0.232,
+      "panCardRendersPerStep": 0,
+      "zoomMsPerStep": 0.259,
+      "zoomCardRendersPerStep": 0
+    },
+    "500": {
+      "mountMs": 146,
+      "cardsMounted": 520,
+      "domElements": 10954,
+      "dragMsPerStep": 5.534,
+      "dragCardRendersPerStep": 10,
+      "dragAutosaveWatcherRunsPerStep": 1,
+      "panMsPerStep": 1.126,
+      "panCardRendersPerStep": 0,
+      "zoomMsPerStep": 1.182,
+      "zoomCardRendersPerStep": 0
+    },
+    "1000": {
+      "mountMs": 298.1,
+      "cardsMounted": 1040,
+      "domElements": 21899,
+      "dragMsPerStep": 11.349,
+      "dragCardRendersPerStep": 10,
+      "dragAutosaveWatcherRunsPerStep": 1,
+      "panMsPerStep": 2.687,
+      "panCardRendersPerStep": 0,
+      "zoomMsPerStep": 2.468,
+      "zoomCardRendersPerStep": 0
+    }
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "label": "baseline-main-deps",
+  "date": "2026-12-15T06:28:55.926Z",
+  "sizes": {
+    "100": {
+      "mountMs": 49.1,
+      "cardsMounted": 105,
+      "domElements": 2219,
+      "dragMsPerStep": 1.356,
+      "dragCardRendersPerStep": 10,
+      "dragAutosaveWatcherRunsPerStep": 1,
+      "panMsPerStep": 0.212,
+      "panCardRendersPerStep": 0,
+      "zoomMsPerStep": 0.248,
+      "zoomCardRendersPerStep": 0
+    },
+    "500": {
+      "mountMs": 130.1,
+      "cardsMounted": 520,
+      "domElements": 10954,
+      "dragMsPerStep": 4.547,
+      "dragCardRendersPerStep": 10,
+      "dragAutosaveWatcherRunsPerStep": 1,
+      "panMsPerStep": 1.231,
+      "panCardRendersPerStep": 0,
+      "zoomMsPerStep": 1.016,
+      "zoomCardRendersPerStep": 0
+    },
+    "1000": {
+      "mountMs": 280.5,
+      "cardsMounted": 1040,
+      "domElements": 21899,
+      "dragMsPerStep": 9.883,
+      "dragCardRendersPerStep": 10,
+      "dragAutosaveWatcherRunsPerStep": 1,
+      "panMsPerStep": 2.354,
+      "panCardRendersPerStep": 0,
+      "zoomMsPerStep": 2.469,
+      "zoomCardRendersPerStep": 0
+    }
+  }
+}
