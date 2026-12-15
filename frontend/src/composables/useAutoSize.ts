@@ -28,6 +28,10 @@ const SETTLE_MS = 10_000
 let freshUntil = 0
 const isFresh = (id: string) => Date.now() < freshUntil && fresh.has(id)
 
+// Cards that can measure their own content (e.g. table charts, which know their
+// column labels and formatting) register here; "Fit to Content" asks them first.
+const contentFitters = new Map<string, () => { w: number; h: number } | null>()
+
 function bodySize(node: CanvasNode): { w: number; h: number } {
   const b = getNodeCanvasBounds(node)
   return { w: b.w, h: b.h - chromeHeight(node) }
@@ -116,13 +120,29 @@ export function useAutoSize() {
     else grow(node, { w: cur.w, h }, isFresh(id) ? 'fresh' : 'free')
   }
 
+  /** A card computed the size its current data needs: grow into it (free space, or fresh-load push). */
+  function fitToData(id: string, want: { w: number; h: number }) {
+    const node = find(id)
+    if (!node || !isAutoSized(node)) return
+    grow(node, want, isFresh(id) ? 'fresh' : 'free')
+  }
+
+  /** Let a mounted card answer "Fit to Content" for its node. Returns an unregister function. */
+  function registerContentFitter(id: string, fit: () => { w: number; h: number } | null): () => void {
+    contentFitters.set(id, fit)
+    return () => { if (contentFitters.get(id) === fit) contentFitters.delete(id) }
+  }
+
   /** Explicit "Fit to content": exact size (may shrink), pushes neighbours, one undo step. */
   function fitToContent(id: string): boolean {
     const node = find(id)
     if (!node || node.kind === 'section' || node.viewMode === 'collapsed') return false
     let size: { w: number; h: number } | null = null
     const cur = bodySize(node)
-    if (node.kind === 'query') {
+    const own = contentFitters.get(id)?.() ?? null
+    if (own) {
+      size = own
+    } else if (node.kind === 'query') {
       const sqlFit = fitQuerySql(node)
       const r = useQueryResults().results[id]
       if (r && !r.isRunning && !r.error && r.rows.length) {
@@ -146,7 +166,7 @@ export function useAutoSize() {
     return true
   }
 
-  return { fitNewNode, settleBatch, fitMeasured, fitToContent, onResult }
+  return { fitNewNode, settleBatch, fitMeasured, fitToContent, onResult, fitToData, registerContentFitter }
 }
 
 /** Install the query-result listener once (App setup). Returns the unsubscribe function. */

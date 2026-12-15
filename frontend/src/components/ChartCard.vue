@@ -14,6 +14,8 @@ import { useChartPanel } from '../composables/useChartPanel'
 import { useAppReady } from '../composables/useAppReady'
 import { exportData, type ExportFormat } from '../lib/exportData'
 import { IS_DESKTOP } from '../lib/env'
+import { useAutoSize } from '../composables/useAutoSize'
+import { fitTableChart } from '../lib/autoSize'
 
 const props = defineProps<{ node: ChartNode; selected?: boolean }>()
 const emit = defineEmits<{
@@ -265,6 +267,21 @@ const visibleColumns = computed(() => {
   const cfgs = props.node.tableColumnConfigs ?? {}
   return data.columns.filter((c) => !cfgs[c]?.hidden)
 })
+
+// ── Auto-size (table type): fit the displayed columns and up to 12 rows ──────
+const autoSize = useAutoSize()
+function tableFit(): { w: number; h: number } | null {
+  const data = effectiveData.value
+  if (!isTableType.value || !data || !data.rows.length) return null
+  const cfgs = props.node.tableColumnConfigs ?? {}
+  return fitTableChart(visibleColumns.value, data.rows, (c) => cfgs[c]?.label || c, (v, c) => formatCell(v, cfgs[c]))
+}
+watch([effectiveData, isTableType, () => props.node.tableColumnConfigs], () => {
+  const fit = tableFit()
+  if (fit) autoSize.fitToData(props.node.id, fit)
+}, { deep: true })
+const unregisterFitter = autoSize.registerContentFitter(props.node.id, tableFit)
+onUnmounted(unregisterFitter)
 
 function relativeTime(d: Date): string {
   const diff = Date.now() - d.getTime()

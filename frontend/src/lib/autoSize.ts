@@ -306,3 +306,42 @@ export function resolveOverlaps(nodes: CanvasNode[], scope: ReadonlySet<string>)
   for (const it of items) if (it.y !== it.n.y) moves.set(it.n.id, { x: it.n.x, y: it.y })
   return moves
 }
+
+// Table chart (ChartCard .data-table): 11px mono cells, 10px uppercase headers.
+const TC_CELL_CHAR_W = 6.6
+const TC_HEAD_CHAR_W = 7.1      // 10px bold uppercase + 0.05em letter-spacing
+const TC_PAD_W = 20             // 10px each side
+const TC_CELL_MAX_W = 240 + TC_PAD_W
+const TC_ROW_H = 22
+const TC_HEAD_H = 24
+const TC_MIN_W = 340
+const TC_MAX_W = 960
+
+/**
+ * Size for a table-type chart from the cells it actually displays (labels and
+ * formatting applied by the caller). Up to 12 rows; body h as ChartCard uses it.
+ */
+export function fitTableChart(
+  columns: string[],
+  rows: Record<string, unknown>[],
+  label: (col: string) => string,
+  format: (value: unknown, col: string) => string,
+): { w: number; h: number } {
+  const sample = rows.slice(0, 200)
+  let width = 4
+  for (const col of columns) {
+    let maxChars = 0
+    for (const row of sample) {
+      const len = format(row[col], col).length
+      if (len > maxChars) maxChars = len
+    }
+    const head = label(col).length * TC_HEAD_CHAR_W + TC_PAD_W
+    const cell = maxChars * TC_CELL_CHAR_W + TC_PAD_W
+    width += Math.min(Math.max(head, TC_CELL_MAX_W), Math.max(head, cell, 40))
+  }
+  const visible = Math.min(rows.length, QUERY_MAX_VISIBLE_ROWS)
+  return {
+    w: clamp(Math.ceil(width), TC_MIN_W, TC_MAX_W),
+    h: clamp(Math.ceil(TC_HEAD_H + visible * TC_ROW_H + 6), 110, 400),
+  }
+}

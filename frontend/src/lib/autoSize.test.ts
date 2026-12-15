@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import type { CanvasNode, QueryNode, MarkdownNode } from '../stores/schema'
 import {
-  isAutoSized, fitQuerySql, fitQueryResults, clampToFreeSpace, pushNeighbors, chromeHeight, resolveOverlaps,
+  isAutoSized, fitQuerySql, fitQueryResults, clampToFreeSpace, pushNeighbors, chromeHeight, resolveOverlaps, fitTableChart,
   FIT_GAP, QUERY_MIN_W, QUERY_MAX_W, QUERY_MIN_H,
 } from './autoSize'
 import { getNodeCanvasBounds } from './canvasGeometry'
@@ -120,5 +120,25 @@ describe('resolveOverlaps (fresh loads)', () => {
     expect(moves.get('t')!.y).toBeGreaterThanOrEqual(ib.y + ib.h)
     expect(moves.has('intro')).toBe(false)
     expect(moves.has('mine')).toBe(false)
+  })
+})
+
+describe('fitTableChart', () => {
+  const id = (c: string) => c
+  const str = (v: unknown) => (v == null ? '—' : String(v))
+  it('fits the displayed columns and up to 12 rows', () => {
+    const cols = ['driver', 'team', 'points']
+    const small = fitTableChart(cols, rows(3, { driver: 'Max Verstappen', team: 'Red Bull Racing', points: 553 }), id, str)
+    const big = fitTableChart(cols, rows(50, { driver: 'Max Verstappen', team: 'Red Bull Racing', points: 553 }), id, str)
+    expect(small.w).toBeGreaterThanOrEqual(340)
+    expect(big.h).toBeGreaterThan(small.h)
+    expect(fitTableChart(cols, rows(500, { driver: 'x' }), id, str).h).toBe(big.h)
+  })
+  it('uses labels and formatted values, not raw ones', () => {
+    const r = rows(2, { v: 1 })
+    const raw = fitTableChart(['v'], r, id, str).w
+    const wide = fitTableChart(Array(8).fill(0).map((_, i) => `c${i}`), rows(2, {}), (c) => `A very long label ${c}`, () => '$1,234,567.89')
+    expect(wide.w).toBeGreaterThan(raw)
+    expect(wide.w).toBeLessThanOrEqual(960)
   })
 })
