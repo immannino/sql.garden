@@ -146,6 +146,30 @@ func (p *PersistenceDB) recordTableData(tableName, path string) error {
 	return err
 }
 
+// savedTable is one row of table_data.
+type savedTable struct {
+	name string
+	path string
+}
+
+// listTableData returns every table with a parquet snapshot, oldest first.
+func (p *PersistenceDB) listTableData() ([]savedTable, error) {
+	rows, err := p.db.Query(`SELECT table_name, parquet_path FROM table_data ORDER BY updated_at, table_name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []savedTable
+	for rows.Next() {
+		var t savedTable
+		if err := rows.Scan(&t.name, &t.path); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
 // getTableDataPath returns the parquet path for a table, or "" if not recorded.
 func (p *PersistenceDB) getTableDataPath(tableName string) (string, error) {
 	var path string

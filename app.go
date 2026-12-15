@@ -931,6 +931,38 @@ func isNewerVersion(candidate, current string) bool {
 	return false
 }
 
+// RestoreSavedTables loads every table that has a parquet snapshot back into
+// DuckDB (which is in-memory, so tables don't survive a restart) and returns
+// the names it loaded. It runs before canvas nodes are restored: samples and
+// MCP's materialize tools save tables that no table/data node refers to, and
+// queries on the canvas still read them. A snapshot that is missing or fails
+// to load is skipped so one bad file doesn't block the rest.
+func (a *App) RestoreSavedTables() ([]string, error) {
+	if a.persist == nil {
+		return []string{}, nil
+	}
+	saved, err := a.persist.listTableData()
+	if err != nil {
+		return nil, err
+	}
+	restored := make([]string, 0, len(saved))
+	for _, t := range saved {
+		if _, err := os.Stat(t.path); err != nil {
+			fmt.Printf("sql.garden: skipping saved table %q: %v\n", t.name, err)
+			continue
+		}
+		if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+			`CREATE OR REPLACE TABLE "%s" AS SELECT * FROM read_parquet('%s')`,
+			escapeDoubleQuote(t.name), escapeSingleQuote(t.path),
+		)); err != nil {
+			fmt.Printf("sql.garden: restoring saved table %q: %v\n", t.name, err)
+			continue
+		}
+		restored = append(restored, t.name)
+	}
+	return restored, nil
+}
+
 // DeleteTableData removes a table's parquet snapshot and its SQLite record.
 func (a *App) DeleteTableData(tableName string) error {
 	if a.persist == nil {

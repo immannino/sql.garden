@@ -12,6 +12,7 @@ import {
   DeleteTableData,
   GetTableDataPath,
   ImportFromPath,
+  RestoreSavedTables,
   // Legacy migration only — remove once all users are on SQLite persistence
   ImportFileFromBase64,
 } from '../../bindings/sql.garden/app'
@@ -129,6 +130,19 @@ function useDesktopPersistence() {
 
   // ── Restore from SQLite ─────────────────────────────────────────────────────
 
+  // Tables already loaded into DuckDB by RestoreSavedTables during this restore.
+  let preloadedTables = new Set<string>()
+
+  // Loads a table node's snapshot unless RestoreSavedTables already did.
+  // Returns false when the table has no snapshot (the node is skipped).
+  async function ensureTableLoaded(name: string): Promise<boolean> {
+    if (preloadedTables.has(name)) return true
+    const parquetPath = await GetTableDataPath(name)
+    if (!parquetPath) return false
+    await ImportFromPath(parquetPath, name)
+    return true
+  }
+
   // Restores a flat array of node entries into the currently active canvas.
   // Returns the number of physical tables/data nodes actually loaded.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -138,9 +152,7 @@ function useDesktopPersistence() {
       const kind: string = entry.kind ?? 'table'
       try {
         if (kind === 'table') {
-          const parquetPath = await GetTableDataPath(entry.name)
-          if (!parquetPath) continue
-          await ImportFromPath(parquetPath, entry.name)
+          if (!(await ensureTableLoaded(entry.name))) continue
           const safeTable = entry.name.replace(/"/g, '""')
           const [columns, countResult] = await Promise.all([
             getTableInfo(entry.name),
@@ -204,9 +216,7 @@ function useDesktopPersistence() {
         } else if (kind === 'section') {
           schemaStore.addSection({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color, w: entry.w ?? 400, h: entry.h ?? 300 })
         } else if (kind === 'data') {
-          const parquetPath = await GetTableDataPath(entry.name)
-          if (!parquetPath) continue
-          await ImportFromPath(parquetPath, entry.name)
+          if (!(await ensureTableLoaded(entry.name))) continue
           const safeTable = entry.name.replace(/"/g, '""')
           if (entry.columnCasts && Object.keys(entry.columnCasts).length > 0) {
             for (const [colName, cast] of Object.entries(entry.columnCasts as Record<string, { type: string; expr: string }>)) {
@@ -240,6 +250,16 @@ function useDesktopPersistence() {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let saved: any
     try { saved = JSON.parse(raw) } catch { return false }
+
+    // Load every saved table before any node is restored. Samples and MCP's
+    // materialize tools save tables that no table/data node refers to, and
+    // query/chart nodes start running as soon as they are added.
+    try {
+      preloadedTables = new Set((await RestoreSavedTables()) ?? [])
+    } catch (e) {
+      console.warn('Restoring saved tables failed:', e)
+      preloadedTables = new Set()
+    }
 
     // ── v2 format: { version: 2, activeCanvasId, canvases: [{id, name, nodes}] }
     if (saved && typeof saved === 'object' && !Array.isArray(saved) && saved.version === 2) {
