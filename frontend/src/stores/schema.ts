@@ -24,6 +24,8 @@ export interface TableNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
 }
 
 export interface SqlHistoryEntry {
@@ -44,6 +46,8 @@ export interface QueryNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
   sqlHistory?: SqlHistoryEntry[]
 }
 
@@ -102,6 +106,8 @@ export interface ChartNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
 }
 
 export interface MarkdownNode {
@@ -115,6 +121,8 @@ export interface MarkdownNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
 }
 
 export interface SectionNode {
@@ -143,6 +151,8 @@ export interface DataNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
   columnCasts?: Record<string, { type: string; expr: string }>
 }
 
@@ -156,6 +166,8 @@ export interface IngestNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
   mode: 'generator' | 'ingestion'
   sql: string           // generator: DML to run on schedule
   url: string           // ingestion: URL to fetch
@@ -209,6 +221,8 @@ export interface ExerciseNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
   sql: string              // student's starter SQL (edited in-card)
   prompt: string           // markdown shown to student
   successText?: string     // shown to student after all checks pass
@@ -230,6 +244,8 @@ export interface TestNode {
   w?: number
   h?: number
   viewMode?: ViewMode
+  /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
+  autoSize?: boolean
   sql: string                      // query to run
   assertionMode: TestAssertionMode // how to evaluate the result
   expectedValue?: number           // scalar_equals / row_count: the target value
@@ -541,11 +557,22 @@ export const useSchemaStore = defineStore('schema', () => {
     if (idx >= 0) nodes.value.splice(idx, 1, { ...nodes.value[idx], viewMode: mode })
   }
 
+  /** Explicit size (manual resize, MCP resize_node, sections): turns auto-fit off. */
   function updateNodeSize(id: string, w: number, h: number) {
     const n = nodes.value.find((n) => n.id === id)
     if (!n) return
     n.w = w
     n.h = h
+    if (n.kind !== 'section') delete n.autoSize
+  }
+
+  /** Size written by auto-fit: keeps the node auto-sized. No undo snapshot (derived from content). */
+  function setAutoSize(id: string, size: { w?: number; h?: number }) {
+    const n = nodes.value.find((n) => n.id === id)
+    if (!n || n.kind === 'section') return
+    if (size.w !== undefined) n.w = Math.round(size.w)
+    if (size.h !== undefined) n.h = Math.round(size.h)
+    n.autoSize = true
   }
 
   function setNodeColor(id: string, color: string) {
@@ -636,7 +663,7 @@ export const useSchemaStore = defineStore('schema', () => {
     canvases, activeCanvasId,
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
-    updatePosition, updatePositions, updateNodeSize, updateViewMode, removeNode, renameNode,
+    updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, renameNode,
     moveNodeToIndex, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,

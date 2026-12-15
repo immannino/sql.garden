@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, watch } from 'vue'
+import { ref, computed, nextTick, watch, onMounted } from 'vue'
 import { marked } from 'marked'
 import type { MarkdownNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import NodeColorPicker from './NodeColorPicker.vue'
+import { useAutoSize } from '../composables/useAutoSize'
+import { measureContentHeight } from '../lib/autoSize'
 import { useContextMenu } from '../composables/useContextMenu'
 
 const { openNodeMenu } = useContextMenu()
@@ -26,6 +28,17 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null)
 watch(() => props.node.content, (v) => { if (v !== localContent.value) localContent.value = v })
 
 const rendered = computed(() => String(marked.parse(localContent.value || '')))
+
+// Auto-size: once rendered, report the content height so an auto-sized note
+// fits its text (grows into free space, shrinks freely).
+const renderedRef = ref<HTMLElement | null>(null)
+const autoSize = useAutoSize()
+function reportHeight() {
+  if (isEditing.value || !renderedRef.value) return
+  autoSize.fitMeasured(props.node.id, measureContentHeight(renderedRef.value))
+}
+onMounted(() => nextTick(reportHeight))
+watch([rendered, isEditing, () => props.node.w], () => nextTick(reportHeight), { flush: 'post' })
 
 let contentTimer: ReturnType<typeof setTimeout> | null = null
 function onContentInput() {
@@ -189,6 +202,7 @@ function startResize(e: MouseEvent, direction: 'e' | 's' | 'se') {
       />
       <div
         v-else
+        ref="renderedRef"
         class="md-rendered"
         v-html="rendered || '<p class=\'md-empty\'>Double-click to edit…</p>'"
         @dblclick="enterEdit"

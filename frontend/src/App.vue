@@ -29,6 +29,8 @@ import { useSelection } from './composables/useSelection'
 import { IS_DESKTOP } from './lib/env'
 import { usePendingFullscreen } from './composables/usePendingFullscreen'
 import { useExerciseResults } from './composables/useExerciseResults'
+import { useAutoSize, installAutoSize } from './composables/useAutoSize'
+import { getNodeCanvasBounds } from './lib/canvasGeometry'
 import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
@@ -385,6 +387,10 @@ function contextMenuSections(): MenuSection[] {
   if (multiNonSection) {
     items.push({ label: 'Wrap in Section', action: wrapInSection })
     items.push({ divider: true })
+  }
+
+  if (!isSection && node.viewMode !== 'collapsed' && ['query', 'markdown', 'table', 'data', 'chart'].includes(node.kind)) {
+    items.push({ label: 'Fit to Content', action: () => autoSize.fitToContent(id) })
   }
 
   if (!isSection) {
@@ -811,6 +817,8 @@ let aiPlacementIndex = 0
 let aiOriginX: number | null = null  // null = needs anchoring
 let aiOriginY: number | null = null
 const AI_W = 340, AI_H = 300, AI_GAP_X = 25, AI_GAP_Y = 25, AI_COLS = 3
+let aiPlacedIds: string[] = []
+const aiRowY: number[] = []
 
 function nextAIPosition(): { x: number; y: number } {
   if (aiOriginX === null) {
@@ -831,14 +839,33 @@ function nextAIPosition(): { x: number; y: number } {
       aiOriginY = minY
     }
   }
+  // Rows of AI_COLS, spaced by the real (possibly auto-fitted) size of the
+  // nodes already placed in this session, so fitted nodes never collide.
+  if (aiPlacementIndex === 0) aiPlacedIds = []
   const col = aiPlacementIndex % AI_COLS
   const row = Math.floor(aiPlacementIndex / AI_COLS)
   aiPlacementIndex++
-  return {
-    x: aiOriginX + col * (AI_W + AI_GAP_X),
-    y: (aiOriginY ?? 80) + row * (AI_H + AI_GAP_Y),
+  const boundsOf = (nid: string) => {
+    const n = schemaStore.nodes.find((x) => x.id === nid)
+    return n ? getNodeCanvasBounds(n) : null
   }
+  let y = aiOriginY ?? 80
+  if (row > 0) {
+    const prevRow = aiPlacedIds.slice((row - 1) * AI_COLS, row * AI_COLS).map(boundsOf).filter(Boolean) as Array<{ y: number; h: number }>
+    const prevY = aiRowY[row - 1] ?? y
+    y = prevRow.length ? Math.max(...prevRow.map((b) => b.y + b.h)) + AI_GAP_Y : prevY + AI_H + AI_GAP_Y
+  }
+  aiRowY[row] = col === 0 ? y : (aiRowY[row] ?? y)
+  let x = aiOriginX
+  if (col > 0) {
+    const prev = boundsOf(aiPlacedIds[aiPlacementIndex - 2])
+    x = prev ? prev.x + prev.w + AI_GAP_X : aiOriginX + col * (AI_W + AI_GAP_X)
+  }
+  return { x, y: aiRowY[row] }
 }
+
+/** Record the node just placed by nextAIPosition (ids drive spacing of the next ones). */
+function noteAIPlaced(id: string) { aiPlacedIds.push(id) }
 
 async function exportNodeData(nodeId: string, fmt: ExportFormat) {
   const node = schemaStore.nodes.find((n) => n.id === nodeId)
@@ -976,6 +1003,7 @@ function handleCanvasAction(action: main.CanvasAction) {
   // ── Node creation — route to target canvas if specified ────────────────────
   const pos = action.hasPosition ? { x: action.x ?? 0, y: action.y ?? 0 } : nextAIPosition()
   const id = action.nodeId ?? `ai_${Date.now()}`
+  if (!action.hasPosition) noteAIPlaced(id)
   const targetCanvasId = (action as any).canvasId as string | undefined
 
   const withTarget = (fn: () => void) => {
@@ -1050,12 +1078,24 @@ function handleCanvasAction(action: main.CanvasAction) {
       nextId: action.nextId || undefined,
     }))
   }
+  if (!batchLoading && !targetCanvasId) autoSize.fitNewNode(id)
   if (!action.hasPosition) setTimeout(() => canvasRef.value?.fitView(), 120)
 }
 
 async function onImportCreated(_tableName: string) {
   await queryPanelRef.value?.refreshStats()
   setTimeout(() => canvasRef.value?.fitView(), 120)
+}
+
+// ── Auto-size ──────────────────────────────────────────────────────────────────
+const autoSize = useAutoSize()
+let batchLoading = false
+
+/** Create many nodes at once (samples, learn tracks), then lay them out with fitted sizes. */
+function applyBatch(create: () => void) {
+  batchLoading = true
+  try { create() } finally { batchLoading = false }
+  autoSize.settleBatch(schemaStore.nodes.map((n) => n.id))
 }
 
 // ── Sample datasets ───────────────────────────────────────────────────────────
@@ -1072,9 +1112,7 @@ async function loadDataset(id: string) {
     }
     schemaStore.clear()
     aiPlacementIndex = 0; aiOriginX = null; aiOriginY = null
-    for (const action of actions) {
-      handleCanvasAction(action)
-    }
+    applyBatch(() => { for (const action of actions) handleCanvasAction(action) })
     setTimeout(() => canvasRef.value?.fitView(), 200)
   } catch (e) {
     console.error('loadDataset failed', e)
@@ -1099,10 +1137,8 @@ async function loadLearnTrack(id: string) {
     }
     schemaStore.clear()
     aiPlacementIndex = 0; aiOriginX = null; aiOriginY = null
-    for (const action of actions) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      handleCanvasAction(action as any)
-    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    applyBatch(() => { for (const action of actions) handleCanvasAction(action as any) })
     setTimeout(() => canvasRef.value?.fitView(), 200)
   } catch (e) {
     console.error('loadLearnTrack failed', e)
@@ -1413,7 +1449,9 @@ watch(navigateRequest, (req) => {
   nextTick(() => canvasRef.value?.focusNode(req.id))
 })
 
+let stopAutoSize: (() => void) | null = null
 onMounted(async () => {
+  stopAutoSize = installAutoSize()
   if (IS_DESKTOP) {
     const { Events } = await import('@wailsio/runtime')
     const EventsOn = (name: string, cb: () => void) => { wailsUnsubs.push(Events.On(name, cb)) }
@@ -1499,6 +1537,7 @@ onMounted(async () => {
   }
 })
 onUnmounted(async () => {
+  stopAutoSize?.()
   if (IS_DESKTOP) {
     wailsUnsubs.splice(0).forEach((off) => off())
     mcpStream?.close()
