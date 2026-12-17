@@ -28,7 +28,7 @@ AI agents connected over [MCP](/mcp/overview) work in the window you used last. 
 ### What stays in the app
 
 Some things belong to you, not to a workspace, so they stay in the app wherever your canvases are stored:
-- saved connections, with their passwords in the OS credential store ([details](/guide/connections#where-secrets-are-stored));
+- saved connections, with their passwords in the OS credential store ([details](/guide/connections#where-secrets-are-stored)). The folder lists the ones its queries use, without secrets: see [`connections.yml`](#connections-yml);
 - settings, including S3 credentials and AI keys;
 - the list of recent workspaces.
 
@@ -59,6 +59,7 @@ If you change something in the app at the very moment the files change, sql.gard
 my-workspace/
 ├── garden.yml                       format version, name, canvases in tab order
 ├── AGENTS.md                        a short guide to this format for AI agents
+├── connections.yml                  connections the queries use, without secrets
 ├── canvases/main/canvas.yml         node order and one layout line per node
 ├── canvases/main/nodes/
 │   ├── daily-temperature.query.sql  SQL with -- id: / -- name: header lines
@@ -74,6 +75,30 @@ my-workspace/
 - Every node file has an `id` that never changes; other nodes refer to it (a chart's `source:`). Renaming a node renames its file, not its id.
 - To add a node, drop a new file into `nodes/` with a new unique `id`. Without a layout line, it's placed below the other nodes.
 - No secrets ever go in the folder. In `connections.yml`, secret fields take a reference: `{ keychain: ... }` or `{ env: ... }`.
+
+### `connections.yml`
+
+When a query in the folder starts using a saved connection, sql.garden adds that connection to `connections.yml`. A query uses a connection when it refers to `alias.schema.table`, or for S3 to `s3://bucket/...`. Teammates and agents reading the folder can then see what the queries depend on.
+
+```yaml
+connections:
+  - id: conn_1765900000
+    name: Prod replica
+    alias: prod_replica            # the name queries use
+    type: postgres
+    host: db.internal
+    port: 5432
+    database: trading
+    user: readonly
+    options: {sslmode: require}
+    password: {env: PROD_REPLICA_PASSWORD}
+    read_only: true
+```
+
+- **Secrets are never written.** A password, an S3 key or a token becomes an `{ env: ... }` reference named after the alias. A connection string the app can't take apart is written as `dsn: { env: ALIAS_DSN }` instead of being copied.
+- **The app only adds.** Entries already in the file are never changed or removed, so you can edit it by hand. Connections no query uses aren't listed.
+- **The app doesn't connect from this file yet.** Your saved connections still come from the app. The file records what the workspace needs.
+- [`sqlgarden import`](/guide/workspace-cli#sqlgarden-import-state-db-workspace) writes the same file. A connection string kept in the credential store becomes `dsn: { keychain: ... }`, pointing at the app's entry.
 
 ## Limits
 

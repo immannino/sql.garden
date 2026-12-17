@@ -38,7 +38,8 @@ Usage:
       (data/*.parquet) and views. Exit 0 if all pass, 1 if any fail.
 
   sqlgarden import <state.db> <workspace> [--name <name>] [--force]
-      Write the desktop app's saved canvases and table data
+      Write the desktop app's saved canvases, table data and the
+      connections its queries use (to connections.yml, without secrets)
       (~/Library/Application Support/sql.garden/state.db on macOS)
       into a workspace folder. The state.db is only read.
 
@@ -354,7 +355,7 @@ func cmdImport(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 
-	st, tables, err := readStateDB(src)
+	st, tables, conns, err := readStateDB(src)
 	if err != nil {
 		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
 		return exitBroken
@@ -376,43 +377,55 @@ func cmdImport(args []string, stdout, stderr io.Writer) int {
 		}
 		copied++
 	}
+	text := workspace.StateText(st)
+	var used []workspace.SavedConnection
+	for _, c := range conns {
+		if c.UsedBy(text) {
+			used = append(used, c)
+		}
+	}
+	listed, err := workspace.AddConnections(dir, used)
+	if err != nil {
+		fmt.Fprintf(stderr, "warning: %s: %v\n", workspace.ConnectionsFile, err)
+	}
 	nodes := 0
 	for _, c := range st.Canvases {
 		nodes += len(c.Nodes)
 	}
-	fmt.Fprintf(stdout, "imported %d canvas(es), %d node(s) and %d table(s) into %s\n", len(st.Canvases), nodes, copied, dir)
+	fmt.Fprintf(stdout, "imported %d canvas(es), %d node(s), %d table(s) and %d connection(s) into %s\n", len(st.Canvases), nodes, copied, len(listed), dir)
 	return exitOK
 }
 
-// readStateDB reads the app's saved canvases and table snapshot paths,
-// opening the database read-only.
-func readStateDB(path string) (workspace.State, map[string]string, error) {
+// readStateDB reads the app's saved canvases, table snapshot paths and saved
+// connections, opening the database read-only. A connection string kept in
+// the credential store isn't read: the connection refers to it instead.
+func readStateDB(path string) (workspace.State, map[string]string, []workspace.SavedConnection, error) {
 	if _, err := os.Stat(path); err != nil {
-		return workspace.State{}, nil, err
+		return workspace.State{}, nil, nil, err
 	}
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return workspace.State{}, nil, err
+		return workspace.State{}, nil, nil, err
 	}
 	db, err := sql.Open("sqlite", "file:"+abs+"?mode=ro")
 	if err != nil {
-		return workspace.State{}, nil, err
+		return workspace.State{}, nil, nil, err
 	}
 	defer db.Close()
 
 	var js string
 	if err := db.QueryRow(`SELECT nodes_json FROM canvas_state WHERE key = 'v1'`).Scan(&js); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return workspace.State{}, nil, fmt.Errorf("%s has no saved canvases", path)
+			return workspace.State{}, nil, nil, fmt.Errorf("%s has no saved canvases", path)
 		}
-		return workspace.State{}, nil, fmt.Errorf("%s: reading canvases: %w", path, err)
+		return workspace.State{}, nil, nil, fmt.Errorf("%s: reading canvases: %w", path, err)
 	}
 	var st workspace.State
 	if err := json.Unmarshal([]byte(js), &st); err != nil {
-		return workspace.State{}, nil, fmt.Errorf("%s: canvas JSON: %w", path, err)
+		return workspace.State{}, nil, nil, fmt.Errorf("%s: canvas JSON: %w", path, err)
 	}
 	if st.Version != 2 {
-		return workspace.State{}, nil, fmt.Errorf("%s: canvas state version %d isn't supported (expected 2); open it in the app once to upgrade", path, st.Version)
+		return workspace.State{}, nil, nil, fmt.Errorf("%s: canvas state version %d isn't supported (expected 2); open it in the app once to upgrade", path, st.Version)
 	}
 
 	tables := map[string]string{}
@@ -426,7 +439,34 @@ func readStateDB(path string) (workspace.State, map[string]string, error) {
 			}
 		}
 	}
-	return st, tables, nil
+	return st, tables, readConnections(db), nil
+}
+
+func readConnections(db *sql.DB) []workspace.SavedConnection {
+	q := `SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only FROM saved_connections`
+	rows, err := db.Query(q)
+	if err != nil { // older state.db, from before the credential store
+		rows, err = db.Query(`SELECT id, name, type, COALESCE(dsn, ''), 0, read_only FROM saved_connections`)
+		if err != nil {
+			return nil
+		}
+	}
+	defer rows.Close()
+	var out []workspace.SavedConnection
+	for rows.Next() {
+		var c workspace.SavedConnection
+		var inKeyring, readOnly int
+		if rows.Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly) != nil {
+			continue
+		}
+		c.ReadOnly = readOnly != 0
+		if inKeyring != 0 {
+			c.DSN = ""
+			c.DSNKeychain = "sql.garden/connection:" + c.ID // the app's credential-store entry
+		}
+		out = append(out, c)
+	}
+	return out
 }
 
 func copyFile(src, dst string) error {

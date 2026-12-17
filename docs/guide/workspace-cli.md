@@ -57,7 +57,7 @@ Prints the CLI's version and the workspace format it reads and writes.
 
 ### `sqlgarden import <state.db> <workspace>`
 
-Writes the desktop app's saved canvases and table data into a workspace folder. The database is only read. In the app, **File → Save as Workspace Folder** does the same for the canvases you have open.
+Writes the desktop app's saved canvases and table data into a workspace folder, and lists the saved connections its queries use in [`connections.yml`](/guide/workspaces#connections-yml), without secrets. The database is only read. A connection string kept in the credential store isn't read: its entry says `dsn: { keychain: sql.garden/connection:<id> }`. In the app, **File → Save as Workspace Folder** does the same for the canvases you have open.
 
 ```sh
 sqlgarden import "$HOME/Library/Application Support/sql.garden/state.db" ~/sql.garden/Default

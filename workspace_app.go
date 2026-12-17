@@ -10,6 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+
+	"sql.garden/internal/workspace"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -185,7 +188,7 @@ func (a *App) toolGetWorkspace(ctx context.Context) string {
 	if info.Kind != "folder" {
 		return "Storage: app (the canvases are in sql.garden's own database, not a folder). The user can move them into a folder with File → Save as Workspace Folder."
 	}
-	return fmt.Sprintf("Storage: folder\nName: %s\nPath: %s\nThe canvases are plain files in this folder; see AGENTS.md there for the layout. If you edit files directly, the app reloads them within a second or so (the files win; the user can undo back to the app's version), so prefer the canvas tools for changes the user should see as edits.", info.Name, info.Path)
+	return fmt.Sprintf("Storage: folder\nName: %s\nPath: %s\nThe canvases are plain files in this folder; see AGENTS.md there for the layout. If you edit files directly, the app reloads them within a second or so (the files win; the user can undo back to the app's version), so prefer the canvas tools for changes the user should see as edits. connections.yml lists the saved connections the queries use (by alias), with secrets as references only.", info.Name, info.Path)
 }
 
 // toolListWorkspaces is the list_workspaces MCP tool.
@@ -378,4 +381,74 @@ func copyFileAtomic(src, dst string) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), dst)
+}
+
+// ── connections.yml ──────────────────────────────────────────────────────────
+
+// connCache holds the saved connections between canvas saves, so autosave
+// doesn't read the credential store each time. SaveConnection and
+// DeleteConnection reset it.
+type connCache struct {
+	mu    sync.Mutex
+	conns []workspace.SavedConnection
+	ok    bool
+}
+
+func (c *connCache) reset() {
+	c.mu.Lock()
+	c.ok = false
+	c.conns = nil
+	c.mu.Unlock()
+}
+
+func (c *connCache) get(p *PersistenceDB) []workspace.SavedConnection {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.ok && p != nil {
+		recs, err := p.listConnections()
+		if err != nil {
+			log.Printf("sql.garden: listing connections for connections.yml: %v", err)
+			return nil
+		}
+		c.conns = c.conns[:0]
+		for _, r := range recs {
+			c.conns = append(c.conns, workspace.SavedConnection{ID: r.ID, Name: r.Name, Type: r.Type, DSN: r.DSN, ReadOnly: r.ReadOnly})
+		}
+		c.ok = true
+	}
+	return c.conns
+}
+
+// syncConnections lists, in the folder's connections.yml, any saved
+// connection the canvas's queries use that isn't listed yet. Secrets are
+// written as references only. Entries already there are never changed.
+func (a *App) syncConnections(s *session, nodesJSON string) {
+	fs, ok := s.store.(*folderStore)
+	if !ok {
+		return
+	}
+	conns := a.savedConns.get(a.persist)
+	if len(conns) == 0 {
+		return
+	}
+	var st workspace.State
+	if err := json.Unmarshal([]byte(nodesJSON), &st); err != nil {
+		return
+	}
+	text := workspace.StateText(st)
+	var used []workspace.SavedConnection
+	for _, c := range conns {
+		if c.UsedBy(text) {
+			used = append(used, c)
+		}
+	}
+	if len(used) == 0 {
+		return
+	}
+	added, err := workspace.AddConnections(fs.dir, used)
+	if err != nil {
+		log.Printf("sql.garden: updating %s: %v", workspace.ConnectionsFile, err)
+	} else if len(added) > 0 {
+		log.Printf("sql.garden: listed %d connection(s) in %s", len(added), filepath.Join(fs.dir, workspace.ConnectionsFile))
+	}
 }
