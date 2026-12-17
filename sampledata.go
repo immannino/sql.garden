@@ -212,13 +212,13 @@ ORDER BY wins DESC`
 
 	// Layout constants
 	const (
-		colA = 0.0    // query nodes
-		colB = 360.0  // sourced chart nodes
-		colC = 760.0  // inline chart nodes / markdown
-		tblY = 160.0  // schema strip
-		sec1 = 420.0  // first query/chart row
-		sec2 = 790.0  // second query/chart row
-		mdH  = 100.0  // markdown node height
+		colA = 0.0   // query nodes
+		colB = 360.0 // sourced chart nodes
+		colC = 760.0 // inline chart nodes / markdown
+		tblY = 160.0 // schema strip
+		sec1 = 420.0 // first query/chart row
+		sec2 = 790.0 // second query/chart row
+		mdH  = 100.0 // markdown node height
 	)
 
 	return []CanvasAction{

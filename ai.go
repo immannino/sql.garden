@@ -87,14 +87,14 @@ DuckDB supports the full SQL standard plus many extensions:
 
 type AISettings struct {
 	Enabled    bool   `json:"enabled"`
-	Provider   string `json:"provider"`   // "anthropic" | "openai"
+	Provider   string `json:"provider"` // "anthropic" | "openai"
 	APIKey     string `json:"apiKey"`
 	Model      string `json:"model"`
 	UserPrompt string `json:"userPrompt"`
 }
 
 type AIChatMessage struct {
-	Role    string `json:"role"`    // "user" | "assistant"
+	Role    string `json:"role"` // "user" | "assistant"
 	Content string `json:"content"`
 }
 
@@ -105,8 +105,8 @@ type CanvasColumn struct {
 }
 
 type CanvasAction struct {
-	Type        string         `json:"type"`             // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
-	NodeID      string         `json:"nodeId,omitempty"` // stable id returned to Claude so it can reference this node
+	Type        string         `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
+	NodeID      string         `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
 	CanvasID    string         `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
 	Name        string         `json:"name"`
 	SQL         string         `json:"sql,omitempty"`

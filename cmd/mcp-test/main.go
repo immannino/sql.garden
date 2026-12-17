@@ -200,7 +200,9 @@ func toolsList() ([]string, error) {
 	defer resp.Body.Close()
 	var r struct {
 		Result struct {
-			Tools []struct{ Name string `json:"name"` } `json:"tools"`
+			Tools []struct {
+				Name string `json:"name"`
+			} `json:"tools"`
 		} `json:"result"`
 	}
 	json.NewDecoder(resp.Body).Decode(&r) //nolint:errcheck
