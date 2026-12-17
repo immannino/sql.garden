@@ -186,7 +186,7 @@ func (p *PersistenceDB) getTableDataPath(tableName string) (string, error) {
 type ConnectionRecord struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
-	Type      string `json:"type"`      // "postgres" | "sqlite" | "duckdb" | "mysql"
+	Type      string `json:"type"` // "postgres" | "sqlite" | "duckdb" | "mysql"
 	DSN       string `json:"dsn"`
 	ReadOnly  bool   `json:"readOnly"`
 	CreatedAt int64  `json:"createdAt"` // Unix seconds
