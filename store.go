@@ -109,6 +109,12 @@ func openFolderStore(dir string) (*folderStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := os.MkdirAll(abs, 0o755); err != nil {
+		return nil, err
+	}
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		abs = real // one key per folder, however it was reached
+	}
 	fs := &folderStore{dir: abs, name: filepath.Base(abs)}
 	if _, err := os.Stat(filepath.Join(abs, "garden.yml")); errors.Is(err, os.ErrNotExist) {
 		empty := workspace.State{Version: 2, ActiveCanvasID: "tab_1", Canvases: []workspace.Canvas{{ID: "tab_1", Name: "Main", Nodes: []workspace.Node{}}}}

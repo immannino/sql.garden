@@ -8,14 +8,22 @@ All of these are in the **File** menu:
 
 | Command | What it does |
 |---|---|
-| **Open Workspace Folder…** (⌘O) | Opens a workspace folder. Choose an empty folder to start a new workspace there. If you choose a folder with other files in it, sql.garden asks before adding its files; it never changes the files already there. |
+| **New Window** (⇧⌘N) | Opens a new window with the app's own canvases. If another window already shows them, sql.garden asks for a workspace folder instead. |
+| **Open Workspace Folder…** (⌘O) | Opens a workspace folder in this window. Choose an empty folder to start a new workspace there. If you choose a folder with other files in it, sql.garden asks before adding its files; it never changes the files already there. |
 | **Open Recent** | The last few workspace folders you opened. |
 | **Save as Workspace Folder…** (⇧⌘S) | Copies your current canvases and saved tables into a new folder and switches to it. Your canvases in the app's database are left as they were. |
-| **Close Workspace Folder** | Switches back to the canvases in the app's database. The folder isn't changed. |
+| **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
+| **Close Workspace Folder** | Switches this window back to the canvases in the app's database. The folder isn't changed. If another window already shows the app's canvases, this window closes and that one comes to the front. |
 
-When a folder is open, its name shows in the toolbar. sql.garden reopens it the next time you start the app. If the folder has been moved or deleted, sql.garden opens its own database instead.
+When a folder is open, its name shows in the toolbar and in the window title. sql.garden reopens the last workspace you opened the next time you start the app. If the folder has been moved or deleted, sql.garden opens its own database instead.
 
 Switching workspace saves the current canvas first, then reloads the window. Each workspace has its own tables: the tables of the workspace you leave are closed, and the new workspace's `data/` folder is loaded.
+
+### Several windows
+
+Each window shows one workspace, with its own tables, and a workspace is open in only one window at a time. Opening a workspace that another window already shows brings that window to the front instead.
+
+AI agents connected over [MCP](/mcp/overview) work in the window you used last. They can see every open workspace with [`list_workspaces`](/mcp/tools#list-workspaces), and every tool takes an optional `workspace` argument to work in another one.
 
 ### What stays in the app
 
@@ -60,10 +68,10 @@ my-workspace/
 
 ## Limits
 
-- One workspace at a time. Opening a folder in a new window is coming.
+- At startup, sql.garden reopens only the last workspace you opened, not every window you had open.
 - The [browser sandbox](/guide/installation#browser-sandbox) can't open folders; it stores canvases in the browser.
 
 ## See also
 
 - [The `sqlgarden` CLI](/guide/workspace-cli): import, validate and check workspaces from the command line.
-- [`get_workspace`](/mcp/tools#get-workspace): lets AI agents see whether the canvases are in a folder.
+- [`get_workspace`](/mcp/tools#get-workspace) and [`list_workspaces`](/mcp/tools#list-workspaces): let AI agents see where the canvases are and which workspaces are open.

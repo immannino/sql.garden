@@ -201,17 +201,28 @@ func toolsList() ([]string, error) {
 	var r struct {
 		Result struct {
 			Tools []struct {
-				Name string `json:"name"`
+				Name        string `json:"name"`
+				InputSchema struct {
+					Properties map[string]any `json:"properties"`
+				} `json:"inputSchema"`
 			} `json:"tools"`
 		} `json:"result"`
 	}
 	json.NewDecoder(resp.Body).Decode(&r) //nolint:errcheck
 	var names []string
+	toolsWithoutWorkspace = nil
 	for _, t := range r.Result.Tools {
 		names = append(names, t.Name)
+		if _, ok := t.InputSchema.Properties["workspace"]; !ok && t.Name != "list_workspaces" {
+			toolsWithoutWorkspace = append(toolsWithoutWorkspace, t.Name)
+		}
 	}
 	return names, nil
 }
+
+// toolsWithoutWorkspace lists tools (from the last tools/list) that lack the
+// optional workspace parameter every tool must accept.
+var toolsWithoutWorkspace []string
 
 // ── Runner ────────────────────────────────────────────────────────────────────
 
@@ -303,7 +314,7 @@ func (r *runner) runAll() {
 			return err
 		}
 		required := []string{
-			"list_tables", "list_canvases", "list_canvas_nodes", "run_query", "get_workspace",
+			"list_tables", "list_canvases", "list_canvas_nodes", "run_query", "get_workspace", "list_workspaces",
 			"create_canvas", "rename_canvas", "switch_canvas", "remove_canvas",
 			"add_query_node", "add_chart_node", "add_markdown_node",
 			"materialize_query",
@@ -499,6 +510,25 @@ func (r *runner) runAll() {
 	})
 
 	// ── Canvas: markdown node ─────────────────────────────────────────────────
+
+	r.run("add_markdown_node: unnamed nodes get distinct ids", func() error {
+		var ids []string
+		for i := 0; i < 2; i++ {
+			_, actions, err := r.call("add_markdown_node", map[string]any{"content": "untitled"})
+			if err != nil {
+				return err
+			}
+			a := findAction(actions, "markdown")
+			if a == nil {
+				return fmt.Errorf("no markdown action")
+			}
+			ids = append(ids, a.NodeID)
+		}
+		if ids[0] == ids[1] || ids[0] == "mcp_" {
+			return fmt.Errorf("unnamed nodes got ids %q and %q", ids[0], ids[1])
+		}
+		return nil
+	})
 
 	r.run("add_markdown_node emits canvas action with content", func() error {
 		content := "# Analysis\n\nThis dashboard shows **revenue trends**."
@@ -1581,6 +1611,68 @@ func (r *runner) runAll() {
 		}
 		if !strings.Contains(resp, "[active]") {
 			return fmt.Errorf("expected [active] marker in list, got: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("tools/list: every tool accepts the optional workspace parameter", func() error {
+		if _, err := toolsList(); err != nil {
+			return err
+		}
+		if len(toolsWithoutWorkspace) > 0 {
+			return fmt.Errorf("tools without workspace: %v", toolsWithoutWorkspace)
+		}
+		return nil
+	})
+
+	r.run("list_workspaces: lists the open workspaces with one [active]", func() error {
+		resp, actions, err := r.call("list_workspaces", nil)
+		if err != nil {
+			return err
+		}
+		if len(actions) != 0 {
+			return fmt.Errorf("list_workspaces should not change the canvas")
+		}
+		if strings.Count(resp, "[active]") != 1 || !strings.HasPrefix(resp, "- ") {
+			return fmt.Errorf("unexpected list_workspaces response: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("workspace: naming the active workspace works like omitting it", func() error {
+		list, _, err := r.call("list_workspaces", nil)
+		if err != nil {
+			return err
+		}
+		first := strings.SplitN(list, "\n", 2)[0] // the active one is listed first
+		ref := "app"
+		if strings.Contains(first, "(folder: ") {
+			ref = first[strings.Index(first, "(folder: ")+len("(folder: ") : strings.LastIndex(first, ")")]
+		}
+		with, _, err := r.call("list_canvases", map[string]any{"workspace": ref})
+		if err != nil {
+			return err
+		}
+		without, _, err := r.call("list_canvases", nil)
+		if err != nil {
+			return err
+		}
+		if with != without {
+			return fmt.Errorf("workspace %q: got %q, want %q", ref, with, without)
+		}
+		return nil
+	})
+
+	r.run("workspace: an unknown workspace is an error and changes nothing", func() error {
+		resp, actions, err := r.call("add_markdown_node", map[string]any{"content": "# nope", "workspace": "no-such-workspace"})
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(resp, "Error:") || !strings.Contains(resp, "list_workspaces") {
+			return fmt.Errorf("expected an error naming list_workspaces, got %q", resp)
+		}
+		if len(actions) != 0 {
+			return fmt.Errorf("expected no canvas actions, got %d", len(actions))
 		}
 		return nil
 	})

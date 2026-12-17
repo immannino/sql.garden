@@ -96,9 +96,7 @@ func (a *App) handleDeepLink(rawURL string) {
 	a.deepLinkMu.Lock()
 	a.pendingDeepLink = packURL
 	a.deepLinkMu.Unlock()
-	if app := application.Get(); app != nil {
-		app.Event.Emit("deep-link:import")
-	}
+	emitToCurrent("deep-link:import")
 }
 
 // TakePendingDeepLink returns the most recent deep-linked pack URL and clears
@@ -140,7 +138,7 @@ func (a *App) FetchPackJSON(packURL string) (string, error) {
 
 // emit returns a menu click handler that forwards a named event to the frontend.
 func emit(event string) func(*application.Context) {
-	return func(*application.Context) { application.Get().Event.Emit(event) }
+	return func(*application.Context) { emitToCurrent(event) }
 }
 
 // tildePath shortens a path under the home folder to ~/….
@@ -181,14 +179,18 @@ func (a *App) buildMenu() *application.Menu {
 	file.AddSeparator()
 	item(file, "Import…", "CmdOrCtrl+I", "menu:import")
 	file.AddSeparator()
+	file.Add("New Window").SetAccelerator("CmdOrCtrl+Shift+N").
+		OnClick(func(*application.Context) { go a.menuNewWindow() })
 	item(file, "Open Workspace Folder…", "CmdOrCtrl+O", "menu:workspace-open")
+	file.Add("Open Workspace Folder in New Window…").SetAccelerator("CmdOrCtrl+OptionOrAlt+O").
+		OnClick(func(*application.Context) { go a.menuOpenFolderInNewWindow() })
 	recent := file.AddSubmenu("Open Recent")
 	recents := a.ListRecentWorkspaces()
 	for _, r := range recents {
 		path := r.Path
 		recent.Add(r.Name + " — " + tildePath(path)).
 			SetEnabled(r.Exists).
-			OnClick(func(*application.Context) { application.Get().Event.Emit("menu:workspace-open-recent", path) })
+			OnClick(func(*application.Context) { emitToCurrent("menu:workspace-open-recent", path) })
 	}
 	if len(recents) == 0 {
 		recent.Add("No Recent Workspaces").SetEnabled(false)
@@ -241,9 +243,9 @@ func (a *App) GetMCPPort() int { return MCPPort }
 func (a *App) SaveCanvasState(ctx context.Context, nodesJSON string) error {
 	err := a.sess(ctx).store.SaveCanvasState(nodesJSON)
 	if errors.Is(err, ErrChangedOnDisk) {
-		// Tell the window once per change, so it can offer to reload.
-		if app := application.Get(); app != nil {
-			app.Event.Emit("workspace:changed-on-disk", err.Error())
+		// Tell the window, so it can offer to reload.
+		if w := windowOf(ctx); w != nil {
+			w.EmitEvent("workspace:changed-on-disk", err.Error())
 		}
 	}
 	return err

@@ -53,10 +53,12 @@ export function ClipboardSet(text: string): $CancellablePromise<void> {
 }
 
 /**
- * CloseWorkspaceFolder switches this window back to the app's own storage.
- * The folder is left as it is. The frontend saves before calling and reloads after.
+ * CloseWorkspaceFolder switches this window back to the app's own canvases.
+ * The folder is left as it is. If another window already shows the app's
+ * canvases, that window is focused and this one closes (Kind ""). The
+ * frontend saves before calling and reloads after.
  */
-export function CloseWorkspaceFolder(): $CancellablePromise<void> {
+export function CloseWorkspaceFolder(): $CancellablePromise<$models.WorkspaceInfo> {
     return $Call.ByID(1092557172);
 }
 
@@ -352,7 +354,9 @@ export function OpenWorkspaceFolder(): $CancellablePromise<$models.WorkspaceInfo
 }
 
 /**
- * OpenWorkspacePath opens dir (e.g. from Open Recent) as this window's workspace.
+ * OpenWorkspacePath opens dir (e.g. from Open Recent) as this window's
+ * workspace. If another window already shows it, that window is focused
+ * instead and nothing changes here (Kind "").
  */
 export function OpenWorkspacePath(dir: string): $CancellablePromise<$models.WorkspaceInfo> {
     return $Call.ByID(3367719889, dir);

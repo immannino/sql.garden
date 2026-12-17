@@ -264,7 +264,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		n, _ := input["name"].(string)
 		s, _ := input["sql"].(string)
 		cid, _ := input["canvas_id"].(string)
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "query", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{Type: "query", NodeID: id, Name: n, SQL: s, CanvasID: cid})
 		return fmt.Sprintf("Added query node name=%q id=%q — use this id as source_id in add_chart_node", n, id)
@@ -278,7 +278,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		cc, _ := input["color_column"].(string)
 		lc, _ := input["label_column"].(string)
 		cid, _ := input["canvas_id"].(string)
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "chart", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{
 			Type: "chart", NodeID: id, Name: n, SQL: s, SourceID: sid,
@@ -290,7 +290,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		n, _ := input["name"].(string)
 		c, _ := input["content"].(string)
 		cid, _ := input["canvas_id"].(string)
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "markdown", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{Type: "markdown", NodeID: id, Name: n, Content: c, CanvasID: cid})
 		return fmt.Sprintf("Added markdown node name=%q id=%q", n, id)
@@ -394,7 +394,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		if conflictMode == "" {
 			conflictMode = "append"
 		}
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "ingest", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{
 			Type: "ingest", NodeID: id, Name: n, CanvasID: cid,
@@ -412,7 +412,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		if n == "" {
 			return "error: name is required"
 		}
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "exercise", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{
 			Type: "exercise", NodeID: id, Name: n, CanvasID: cid,
@@ -427,7 +427,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		if n == "" {
 			return "error: name is required"
 		}
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "test", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{
 			Type: "test", NodeID: id, Name: n, CanvasID: cid,
@@ -448,7 +448,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		if h <= 0 {
 			h = 300
 		}
-		id := "mcp_" + nodeSlug(n)
+		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "section", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{Type: "section", NodeID: id, Name: n, Width: w, Height: h, CanvasID: cid})
 		return fmt.Sprintf("Added section name=%q id=%q size=%gx%g", n, id, w, h)
@@ -493,7 +493,7 @@ func (a *App) toolMaterializeQuery(ctx context.Context, input map[string]any, ac
 	for i, c := range cols {
 		canvasCols[i] = CanvasColumn{Name: c.Name, Type: c.Type}
 	}
-	id := "mcp_" + nodeSlug(tableName)
+	id := mcpNodeID(tableName)
 	a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: tableName, Kind: "data", CanvasID: canvasID})
 	*actions = append(*actions, CanvasAction{
 		Type:     "data",
@@ -666,7 +666,7 @@ func (a *App) toolFinishImport(ctx context.Context, tableName, toolName, canvasI
 		canvasCols[i] = CanvasColumn{Name: c.Name, Type: c.Type}
 	}
 
-	id := "mcp_" + nodeSlug(tableName)
+	id := mcpNodeID(tableName)
 	a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: tableName, Kind: "table", CanvasID: canvasID})
 	*actions = append(*actions, CanvasAction{
 		Type:     "table",
@@ -680,6 +680,17 @@ func (a *App) toolFinishImport(ctx context.Context, tableName, toolName, canvasI
 }
 
 // nodeSlug turns an arbitrary name into a safe node id segment.
+// mcpNodeID is the id for a node added through MCP: "mcp_" and the name's
+// slug, so agents can predict it. A node without a usable name gets a random
+// suffix instead, so unnamed nodes never share an id (a workspace folder
+// refuses duplicate ids).
+func mcpNodeID(name string) string {
+	if slug := nodeSlug(name); slug != "" {
+		return "mcp_" + slug
+	}
+	return "mcp_node_" + randID()[:8]
+}
+
 func nodeSlug(name string) string {
 	var b []byte
 	for _, r := range strings.ToLower(name) {

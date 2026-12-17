@@ -6,6 +6,10 @@ All tools are available via the MCP server at `http://127.0.0.1:37421/mcp`.
 Most node-creation and import tools accept an optional `canvas_id` parameter. Omit it to target the active canvas, or pass an ID from `list_canvases` to write to a specific tab.
 :::
 
+::: tip Workspaces
+Every tool except `list_workspaces` accepts an optional `workspace` parameter: the name of an open workspace, its folder path, or `app` for the app's own canvases. Omit it to use the active workspace, the window the user worked in last. An unknown workspace returns an error and changes nothing. See [`list_workspaces`](#list-workspaces).
+:::
+
 ---
 
 ## Data tools
@@ -40,8 +44,21 @@ Run a SQL query and persist the results as a DuckDB table, then add it to the ca
 
 ## Canvas inspection
 
+### `list_workspaces`
+List the workspaces open in sql.garden, one per window. Each line gives the workspace name and folder path (or `app` for the app's own canvases). The active workspace is listed first and marked `[active]`.
+
+```
+- Sales (folder: /Users/me/Sales) [active]
+- app (sql.garden's own canvases)
+Pass a workspace's name, path or "app" as workspace to target it.
+```
+
+_No parameters._
+
+---
+
 ### `get_workspace`
-Report where the open canvases are stored. The response starts with `Storage: app` (sql.garden's own database) or `Storage: folder`, followed by the workspace `Name:` and absolute `Path:`. In a [workspace folder](/guide/workspaces) the canvases are plain files that an agent can also read and edit directly; see the folder's `AGENTS.md`.
+Report where the active workspace's canvases are stored (or those of the `workspace` you pass). The response starts with `Storage: app` (sql.garden's own database) or `Storage: folder`, followed by the workspace `Name:` and absolute `Path:`. In a [workspace folder](/guide/workspaces) the canvases are plain files that an agent can also read and edit directly; see the folder's `AGENTS.md`.
 
 _No parameters._
 
@@ -105,6 +122,8 @@ Delete a canvas tab and all its nodes.
 ---
 
 ## Node creation
+
+Node-creation tools return the new node's id. It's `mcp_` followed by the node's name in lower case, with other characters replaced by `_`: a node named `Daily Temps` gets `mcp_daily_temps`. A node without a name gets a unique random id such as `mcp_node_3f9a1c2e`.
 
 ### `add_query_node`
 Add a SQL query node to the canvas.
