@@ -1,4 +1,5 @@
-# Builds macOS and Windows desktop binaries on tag push and creates a GitHub release.
+# Builds macOS and Windows desktop binaries, and the sqlgarden CLI for macOS,
+# Windows and Linux, on tag push and creates a GitHub release.
 #
 # Tagging:
 #   git tag v0.1.0 && git push origin v0.1.0
@@ -45,6 +46,8 @@ on:
 
 env:
   NODE_OPTIONS: --max-old-space-size=4096
+  # Version stamped into the sqlgarden CLI: the tag, or dev-<sha> on manual runs.
+  CLI_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.sha) }}
 
 jobs:
   build-macos:
@@ -184,6 +187,58 @@ jobs:
           path: bin/sql.garden-macos-universal.zip
           if-no-files-found: error
 
+      # ── sqlgarden CLI (universal, signed and notarized like the app) ───────
+      # DuckDB needs cgo; clang builds both architectures on the macOS runner.
+      - name: Build CLI (universal)
+        run: |
+          mkdir -p bin/cli
+          for arch in arm64 amd64; do
+            CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -tags no_duckdb_arrow -trimpath \
+              -ldflags "-s -w -X main.version=$CLI_VERSION" \
+              -o bin/cli/sqlgarden-$arch ./cmd/sqlgarden
+          done
+          lipo -create -output bin/cli/sqlgarden bin/cli/sqlgarden-arm64 bin/cli/sqlgarden-amd64
+          lipo -info bin/cli/sqlgarden
+          bin/cli/sqlgarden version
+
+      - name: Sign CLI
+        if: env.APPLE_DEVELOPER_ID != ''
+        run: |
+          codesign --force --verbose --sign "$APPLE_DEVELOPER_ID" \
+            --options runtime --timestamp bin/cli/sqlgarden
+          codesign --verify --strict --verbose=2 bin/cli/sqlgarden
+
+      - name: Package CLI
+        run: ditto -c -k bin/cli/sqlgarden bin/sqlgarden-macos-universal.zip
+
+      # A bare binary can't be stapled; Gatekeeper checks the ticket online.
+      - name: Notarize CLI
+        if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
+        run: |
+          OUTPUT=$(xcrun notarytool submit bin/sqlgarden-macos-universal.zip \
+            --key "$RUNNER_TEMP/apple_api_key.p8" \
+            --key-id "$APPLE_API_KEY_ID" \
+            --issuer "$APPLE_API_ISSUER_ID" \
+            --wait \
+            --output-format json)
+          echo "$OUTPUT"
+          STATUS=$(echo "$OUTPUT" | jq -r '.status')
+          if [ "$STATUS" != "Accepted" ]; then
+            ID=$(echo "$OUTPUT" | jq -r '.id')
+            xcrun notarytool log "$ID" \
+              --key "$RUNNER_TEMP/apple_api_key.p8" \
+              --key-id "$APPLE_API_KEY_ID" \
+              --issuer "$APPLE_API_ISSUER_ID"
+            exit 1
+          fi
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sqlgarden-macos
+          path: bin/sqlgarden-macos-universal.zip
+          if-no-files-found: error
+
   build-windows:
     name: Build Windows (amd64)
     runs-on: windows-latest
@@ -223,9 +278,55 @@ jobs:
           path: bin/sql.garden.exe
           if-no-files-found: error
 
+      - name: Build CLI
+        shell: bash
+        run: |
+          mkdir -p bin/cli
+          CGO_ENABLED=1 go build -tags no_duckdb_arrow -trimpath \
+            -ldflags "-s -w -X main.version=$CLI_VERSION" \
+            -o bin/cli/sqlgarden.exe ./cmd/sqlgarden
+          bin/cli/sqlgarden.exe version
+          cd bin/cli && 7z a ../sqlgarden-windows-amd64.zip sqlgarden.exe
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sqlgarden-windows
+          path: bin/sqlgarden-windows-amd64.zip
+          if-no-files-found: error
+
+  build-cli-linux:
+    name: Build CLI (Linux amd64)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The CLI doesn't embed the frontend, so no Node or Wails needed.
+      - name: Build CLI
+        run: |
+          mkdir -p bin/cli
+          CGO_ENABLED=1 go build -tags no_duckdb_arrow -trimpath \
+            -ldflags "-s -w -X main.version=$CLI_VERSION" \
+            -o bin/cli/sqlgarden ./cmd/sqlgarden
+          bin/cli/sqlgarden version
+          tar -C bin/cli -czf bin/sqlgarden-linux-amd64.tar.gz sqlgarden
+
+      - name: Upload CLI artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sqlgarden-linux
+          path: bin/sqlgarden-linux-amd64.tar.gz
+          if-no-files-found: error
+
   release:
     name: Create Release
-    needs: [build-macos, build-windows]
+    needs: [build-macos, build-windows, build-cli-linux]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
@@ -246,6 +347,20 @@ jobs:
           name: sql.garden-windows
           path: dist/windows
 
+      - name: Download CLI artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: sqlgarden-*
+          path: dist/cli
+          merge-multiple: true
+
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum macos/sql.garden-macos-universal.zip windows/sql.garden.exe cli/* \
+            | sed 's#  [a-z]*/#  #' > SHA256SUMS
+          cat SHA256SUMS
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -255,3 +370,7 @@ jobs:
           files: |
             dist/macos/sql.garden-macos-universal.zip
             dist/windows/sql.garden.exe
+            dist/cli/sqlgarden-macos-universal.zip
+            dist/cli/sqlgarden-windows-amd64.zip
+            dist/cli/sqlgarden-linux-amd64.tar.gz
+            dist/SHA256SUMS

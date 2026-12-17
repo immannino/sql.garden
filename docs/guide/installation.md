@@ -2,7 +2,7 @@
 
 ## macOS
 
-Download the latest `.dmg` from the [releases page](https://github.com/immannino/sql.garden/releases/latest), open it, and drag sql.garden to your Applications folder.
+Download `sql.garden-macos-universal.zip` from the [releases page](https://github.com/immannino/sql.garden/releases/latest), unzip it, and drag sql.garden to your Applications folder.
 
 **Requirements:** macOS 13.0 (Ventura) or later, Apple Silicon or Intel.
 
@@ -10,9 +10,13 @@ The app is notarized by Apple. If macOS warns you on first launch, open **System
 
 ## Windows
 
-Download the latest `.exe` installer from the [releases page](https://github.com/immannino/sql.garden/releases/latest) and run it.
+Download `sql.garden.exe` from the [releases page](https://github.com/immannino/sql.garden/releases/latest) and run it. It's a single program, not an installer: keep it wherever you like.
 
 **Requirements:** Windows 10 or later, 64-bit.
+
+## The `sqlgarden` CLI
+
+The command-line tool for [workspace folders](/guide/workspaces) (validate a folder, run its tests in CI) is a separate download for macOS, Windows and Linux. See [installing the CLI](/guide/workspace-cli#install).
 
 ## Browser sandbox
 
