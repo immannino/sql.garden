@@ -7,7 +7,7 @@
 2. **Integration test** — Red/Green test scenarios in `cmd/mcp-test/main.go`: happy path, missing-required-field errors, and `tools/list` assertion updated to include the new tool name.
 3. **Docs** — `docs/mcp/tools.md` updated with parameter table and description before the task is considered done.
 
-Skipping any of the three means the feature is incomplete. Check TASKS.md for the working agreement and test status.
+Skipping any of the three means the feature is incomplete. The MCP suite must pass against a running app: `go run -tags no_duckdb_arrow ./cmd/mcp-test`.
 
 ### Parameter naming conventions (MCP ↔ Go ↔ Frontend)
 - MCP tool params use `snake_case` (e.g. `source_id`, `canvas_id`, `target_table`)

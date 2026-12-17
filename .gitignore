@@ -37,3 +37,6 @@ node_modules/
 /bin
 .task
 .wails
+
+# Task tracking lives outside the repo (maintainer notes)
+TASKS.md
