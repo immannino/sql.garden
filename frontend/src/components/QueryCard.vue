@@ -306,6 +306,12 @@ let sqlTimer: ReturnType<typeof setTimeout> | null = null
 
 watch(() => props.node.sql, (v) => { if (v !== localSql.value) localSql.value = v })
 
+// Reloaded from the workspace folder: the SQL or the data may have changed.
+watch(() => schemaStore.reloadGeneration, () => {
+  localSql.value = props.node.sql
+  if (localSql.value.trim()) run()
+})
+
 function onSqlChange(value: string) {
   localSql.value = value
   if (sqlTimer) clearTimeout(sqlTimer)

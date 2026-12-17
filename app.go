@@ -67,6 +67,7 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 		panic(fmt.Sprintf("failed to open DuckDB: %v", err))
 	}
 	a.setActive(s)
+	a.watchSession(s)
 
 	// Seed AWS env vars from stored credentials so DuckDB's httpfs extension
 	// finds the correct region when the app is launched from Finder/Dock (no
@@ -295,6 +296,10 @@ func (a *App) SaveTableData(ctx context.Context, tableName string) error {
 	path := st.ParquetPath(tableName)
 	if path == "" {
 		return nil // no storage (persistence unavailable)
+	}
+	if dw, ok := st.(dataWriter); ok {
+		dw.beginDataWrite()
+		defer dw.endDataWrite()
 	}
 	safeTable := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(path)
@@ -972,7 +977,8 @@ func isNewerVersion(candidate, current string) bool {
 // queries on the canvas still read them. A snapshot that is missing or fails
 // to load is skipped so one bad file doesn't block the rest.
 func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
-	saved, err := a.sess(ctx).store.ListTableData()
+	st := a.sess(ctx).store
+	saved, err := st.ListTableData()
 	if err != nil {
 		return nil, err
 	}
@@ -991,12 +997,25 @@ func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
 		}
 		restored = append(restored, t.name)
 	}
+	// Tables whose file was deleted from the workspace folder go too.
+	if g, ok := st.(interface{ GoneTables() []string }); ok {
+		for _, name := range g.GoneTables() {
+			if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, escapeDoubleQuote(name))); err != nil {
+				fmt.Printf("sql.garden: dropping table %q: %v\n", name, err)
+			}
+		}
+	}
 	return restored, nil
 }
 
 // DeleteTableData removes a table's parquet snapshot and its SQLite record.
 func (a *App) DeleteTableData(ctx context.Context, tableName string) error {
-	path, err := a.sess(ctx).store.RemoveTableData(tableName)
+	st := a.sess(ctx).store
+	if dw, ok := st.(dataWriter); ok {
+		dw.beginDataWrite()
+		defer dw.endDataWrite()
+	}
+	path, err := st.RemoveTableData(tableName)
 	if err != nil {
 		return err
 	}

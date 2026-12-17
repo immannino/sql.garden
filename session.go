@@ -26,6 +26,8 @@ type session struct {
 	// by sessions.mu.
 	winID   uint
 	winName string
+
+	stopWatch chan struct{} // stops the folder watcher (nil: not watching)
 }
 
 func newSession(st store) (*session, error) {
@@ -41,7 +43,14 @@ func newSession(st store) (*session, error) {
 }
 
 func (s *session) close() error {
-	if s == nil || s.duck == nil {
+	if s == nil {
+		return nil
+	}
+	if s.stopWatch != nil {
+		close(s.stopWatch)
+		s.stopWatch = nil
+	}
+	if s.duck == nil {
 		return nil
 	}
 	return s.duck.Close()

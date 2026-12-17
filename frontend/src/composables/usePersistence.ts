@@ -13,6 +13,7 @@ import {
   GetTableDataPath,
   ImportFromPath,
   RestoreSavedTables,
+  KeepUnsavedCanvas,
   // Legacy migration only — remove once all users are on SQLite persistence
   ImportFileFromBase64,
 } from '../../bindings/sql.garden/app'
@@ -276,6 +277,7 @@ function useDesktopPersistence() {
         totalNodes += entries.length
       }
       schemaStore.switchCanvas(saved.activeCanvasId ?? tabs[0].id)
+      schemaStore.resetHistory() // restoring isn't an edit: ⌘Z shouldn't remove restored nodes
       schemaStore.setColorCursor(totalNodes)
       return totalNodes > 0
     }
@@ -397,13 +399,48 @@ function useDesktopPersistence() {
     await SaveCanvasState(serializeCanvases())
   }
 
+  /**
+   * Replaces the canvases with the workspace folder's current files, in place
+   * (files changed outside the app; the folder wins). Keeps the active tab
+   * and each tab's view. The app's previous version is kept two ways: in
+   * .garden/unsaved-canvas.json, and as an undo step on the active tab.
+   */
+  async function reloadFromStore(): Promise<{ undoable: boolean }> {
+    _autosave?.stop()
+    _autosave = null
+    const before = serializeCanvases()
+    const activeId = schemaStore.activeCanvasId
+    const activeNodes = schemaStore.serializeNodes()
+    const views = new Map(schemaStore.canvases.map(c => [c.id, schemaStore.getViewport(c.id)]))
+    await KeepUnsavedCanvas(before).catch(console.warn)
+
+    let undoable = false
+    try {
+      const raw = await LoadCanvasState()
+      if (raw) await restoreFromSQLite(raw)
+      for (const [id, vp] of views) if (vp) schemaStore.saveViewport(id, vp)
+      if (schemaStore.canvases.some(c => c.id === activeId)) {
+        schemaStore.switchCanvas(activeId)
+        schemaStore.resetHistory()
+        if (schemaStore.serializeNodes() !== activeNodes) {
+          schemaStore.pushUndoState(activeNodes)
+          undoable = true
+        }
+      }
+    } finally {
+      startAutoSave() // the folder's version is the new baseline
+      schemaStore.markReloaded()
+    }
+    return { undoable }
+  }
+
   /** Stops autosaving without saving (before reloading files changed on disk). */
   function stopAutoSave(): void {
     _autosave?.stop()
     _autosave = null
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave }
+  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }
 
 export function usePersistence() {
