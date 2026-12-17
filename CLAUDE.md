@@ -3,11 +3,21 @@
 ## Working agreements
 
 ### Every new node type requires all three:
-1. **MCP tool** — `add_<kind>_node` in `ai.go` (`mcpToolDefs` + `execTool` switch case). Fields must be added to `CanvasAction` struct first. Return a stable node ID in the response text.
+1. **MCP tool** — `add_<kind>_node`: its definition in `mcpToolDefs` (`mcp.go`, the MCP server's list) and in `anthropicTools` (`ai.go`, the in-app assistant's list), plus an `execTool` case in `ai.go`. Fields must be added to `CanvasAction` struct first. Return a stable node ID in the response text.
 2. **Integration test** — Red/Green test scenarios in `cmd/mcp-test/main.go`: happy path, missing-required-field errors, and `tools/list` assertion updated to include the new tool name.
 3. **Docs** — `docs/mcp/tools.md` updated with parameter table and description before the task is considered done.
 
 Skipping any of the three means the feature is incomplete. The MCP suite must pass against a running app: `go run -tags no_duckdb_arrow ./cmd/mcp-test`.
+
+### Every change keeps every surface in sync
+The app, its MCP server, the docs site and the file format describe the same product, so a change isn't done until each of these matches it:
+- **MCP:** tool definitions in `mcp.go` and `ai.go`, `docs/mcp/tools.md` and `docs/mcp/overview.md`, plus `cmd/mcp-test` scenarios (the suite must pass).
+- **Docs site:** `docs/guide/*` and the sidebar in `docs/.vitepress/config.mts`.
+- **Web sandbox:** `usePersistence.web.ts`, web sample data, and `npm run build:web`. Say so in the docs when a feature is desktop-only.
+- **Workspace format:** `internal/workspace`, the generated `AGENTS.md` text, the `sqlgarden` CLI and `rfcs/0001-workspace-format.md`.
+- **Agent and contributor guides:** this file and `CONTRIBUTING.md`.
+
+Every PR description has a **Surfaces checked** table: what changed on each surface, or why it didn't need to.
 
 ### Parameter naming conventions (MCP ↔ Go ↔ Frontend)
 - MCP tool params use `snake_case` (e.g. `source_id`, `canvas_id`, `target_table`)

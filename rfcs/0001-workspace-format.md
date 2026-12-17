@@ -1,6 +1,7 @@
 # RFC 0001: Workspace format
 
 - **Status:** Accepted (2026-12-17). Open-question decisions are recorded below.
+- **Implementation:** the `sqlgarden` CLI (import, validate, check); the desktop app opens and saves workspace folders (opt-in). Folder watching (decision 6 below) is still to come: until then the app notices outside edits only when it next saves, stops saving, offers a reload (the file wins), and keeps its own version in `.garden/unsaved-canvas.json`.
 - **Created:** 2026-12-15
 - **Scope decisions this follows:** positioning as an agent-native data workspace; an open plain-file format (a commitment); local-first sync that users solve with their own tools; secrets never in the workspace.
 

@@ -286,6 +286,11 @@ var mcpToolDefs = []map[string]any{
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{
+		"name":        "get_workspace",
+		"description": "Report where the open canvases are stored: in the app's own storage, or in a workspace folder (plain files: SQL, Markdown, YAML and Parquet). When it's a folder, the response gives its path; you can also read and edit its files directly (see AGENTS.md in the folder).",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+	},
+	{
 		"name":        "list_canvases",
 		"description": "List all canvas tabs with their id, name, node count, and which is currently active. Call this before using canvas_id in other tools.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},

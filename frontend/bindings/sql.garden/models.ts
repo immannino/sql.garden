@@ -241,6 +241,15 @@ export interface QueryResult {
     "truncated": boolean;
 }
 
+/**
+ * RecentWorkspace is an entry in File → Open Recent.
+ */
+export interface RecentWorkspace {
+    "path": string;
+    "name": string;
+    "exists": boolean;
+}
+
 export interface S3Credentials {
     "key": string;
     "secret": string;
@@ -315,4 +324,24 @@ export interface UpdateInfo {
     "latestVersion": string;
     "hasUpdate": boolean;
     "releaseURL": string;
+}
+
+/**
+ * WorkspaceInfo describes where the calling window's canvases are stored.
+ */
+export interface WorkspaceInfo {
+    /**
+     * "app" (the app's own storage) or "folder"
+     */
+    "kind": string;
+
+    /**
+     * the folder, when Kind is "folder"
+     */
+    "path": string;
+
+    /**
+     * the folder's workspace name, when Kind is "folder"
+     */
+    "name": string;
 }

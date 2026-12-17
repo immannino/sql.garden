@@ -390,7 +390,20 @@ function useDesktopPersistence() {
     _autosave = startDirtyCheckAutosave(serializeCanvases, writeCanvas, 1000)
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave }
+  /** Saves the canvas now and stops autosaving (before switching workspace). */
+  async function saveAndStopAutoSave(): Promise<void> {
+    _autosave?.stop()
+    _autosave = null
+    await SaveCanvasState(serializeCanvases())
+  }
+
+  /** Stops autosaving without saving (before reloading files changed on disk). */
+  function stopAutoSave(): void {
+    _autosave?.stop()
+    _autosave = null
+  }
+
+  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave }
 }
 
 export function usePersistence() {

@@ -19,7 +19,7 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 	t.Cleanup(pdb.close)
 
 	before := newTestApp(t)
-	before.persist = pdb
+	useAppStore(before, pdb)
 	if _, err := before.sess(bg).duck.Exec(`CREATE TABLE wx_daily AS SELECT range AS d FROM range(5)`); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 
 	// Restart: a fresh in-memory DuckDB with the same persistence store.
 	after := newTestApp(t)
-	after.persist = pdb
+	useAppStore(after, pdb)
 	restored, err := after.RestoreSavedTables(bg)
 	if err != nil {
 		t.Fatal(err)
@@ -59,4 +59,10 @@ func TestRestoreSavedTablesWithoutPersistence(t *testing.T) {
 	if err != nil || len(restored) != 0 {
 		t.Fatalf("got %v, %v; want empty, nil", restored, err)
 	}
+}
+
+// useAppStore points a test app at persistence, as ServiceStartup does.
+func useAppStore(a *App, pdb *PersistenceDB) {
+	a.persist = pdb
+	a.sess(bg).store = appStore{pdb}
 }

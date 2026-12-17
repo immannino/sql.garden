@@ -53,6 +53,14 @@ export function ClipboardSet(text: string): $CancellablePromise<void> {
 }
 
 /**
+ * CloseWorkspaceFolder switches this window back to the app's own storage.
+ * The folder is left as it is. The frontend saves before calling and reloads after.
+ */
+export function CloseWorkspaceFolder(): $CancellablePromise<void> {
+    return $Call.ByID(1092557172);
+}
+
+/**
  * ConnectSaved loads any required extension and ATTACHes the saved connection.
  * Returns the alias used so the frontend can reference it in SQL.
  */
@@ -193,6 +201,14 @@ export function GetTableInfo(tableName: string): $CancellablePromise<$models.Col
     return $Call.ByID(2342821657, tableName);
 }
 
+/**
+ * GetWorkspaceInfo reports where this window's canvases are stored.
+ * The window asks when it loads, so this also sets its title.
+ */
+export function GetWorkspaceInfo(): $CancellablePromise<$models.WorkspaceInfo> {
+    return $Call.ByID(4142035048);
+}
+
 export function ImportFileFromBase64(b64data: string, origFilename: string, tableName: string): $CancellablePromise<void> {
     return $Call.ByID(4144840225, b64data, origFilename, tableName);
 }
@@ -266,6 +282,13 @@ export function ListLearnTracks(): $CancellablePromise<$models.LearnTrack[] | nu
 }
 
 /**
+ * ListRecentWorkspaces returns recently opened workspace folders, newest first.
+ */
+export function ListRecentWorkspaces(): $CancellablePromise<$models.RecentWorkspace[] | null> {
+    return $Call.ByID(3459539712);
+}
+
+/**
  * ListS3Objects lists importable files in an S3 connection's bucket using the
  * native AWS SDK. Listing is independent of DuckDB — pagination, credential
  * chain, and S3-compatible endpoints all work correctly.
@@ -318,6 +341,24 @@ export function OpenMultipleFilesDialog(): $CancellablePromise<string[] | null> 
 }
 
 /**
+ * OpenWorkspaceFolder asks for a folder and opens it as this window's
+ * workspace. A folder that isn't a workspace yet becomes one (after
+ * confirming, if it already has files in it). Returns the new workspace, or
+ * Kind "" when the user cancelled. The frontend saves before calling and
+ * reloads after.
+ */
+export function OpenWorkspaceFolder(): $CancellablePromise<$models.WorkspaceInfo> {
+    return $Call.ByID(1749633370);
+}
+
+/**
+ * OpenWorkspacePath opens dir (e.g. from Open Recent) as this window's workspace.
+ */
+export function OpenWorkspacePath(dir: string): $CancellablePromise<$models.WorkspaceInfo> {
+    return $Call.ByID(3367719889, dir);
+}
+
+/**
  * Query executes a SELECT and returns typed rows.
  */
 export function Query(query: string): $CancellablePromise<$models.QueryResult> {
@@ -361,6 +402,15 @@ export function SaveAISettings(s: $models.AISettings): $CancellablePromise<void>
 
 export function SaveAppSettings(s: $models.AppSettings): $CancellablePromise<void> {
     return $Call.ByID(1339700550, s);
+}
+
+/**
+ * SaveAsWorkspaceFolder writes this window's canvases and saved tables into a
+ * new workspace folder and switches to it. The frontend saves before calling
+ * and reloads after.
+ */
+export function SaveAsWorkspaceFolder(): $CancellablePromise<$models.WorkspaceInfo> {
+    return $Call.ByID(2306055141);
 }
 
 /**

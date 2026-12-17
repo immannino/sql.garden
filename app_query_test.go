@@ -12,7 +12,7 @@ var bg = context.Background()
 
 func newTestApp(t *testing.T) *App {
 	t.Helper()
-	s, err := newSession()
+	s, err := newSession(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

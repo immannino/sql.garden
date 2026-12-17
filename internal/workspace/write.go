@@ -60,6 +60,15 @@ func Write(dir string, st State, opts WriteOptions) error {
 		}
 	}
 
+	// Canvases that were removed: delete what we know of them.
+	for _, f := range existing {
+		if !used[f] {
+			if err := removeCanvasFolder(filepath.Join(dir, "canvases", f)); err != nil {
+				return err
+			}
+		}
+	}
+
 	active := ""
 	for i, c := range st.Canvases {
 		if c.ID == st.ActiveCanvasID {
@@ -440,6 +449,31 @@ func existingCanvasFolders(dir string) map[string]string {
 	return out
 }
 
+// removeCanvasFolder deletes a removed canvas: its canvas.yml and the node
+// files it listed. Files it didn't list (dropped in by hand or by an agent)
+// stay, and so does the folder, if anything is left in it.
+func removeCanvasFolder(dir string) error {
+	prevIDs := previousLayoutIDs(filepath.Join(dir, "canvas.yml"))
+	nodesDir := filepath.Join(dir, "nodes")
+	des, _ := os.ReadDir(nodesDir)
+	for _, de := range des {
+		if de.IsDir() {
+			continue
+		}
+		if id, ok := nodeFileID(filepath.Join(nodesDir, de.Name())); ok && prevIDs[id] {
+			if err := os.Remove(filepath.Join(nodesDir, de.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	if err := os.Remove(filepath.Join(dir, "canvas.yml")); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	_ = os.Remove(nodesDir) // only if empty
+	_ = os.Remove(dir)
+	return nil
+}
+
 func previousLayoutIDs(canvasYML string) map[string]bool {
 	out := map[string]bool{}
 	b, err := os.ReadFile(canvasYML)
@@ -540,4 +574,5 @@ Rules:
 - To add a node, drop a new file into ` + "`nodes/`" + ` with a new unique id. Without a layout line it's placed automatically.
 - Never write secrets (passwords, keys, tokens) anywhere in this folder. Connections refer to secrets with ` + "`{ keychain: ... }`" + ` or ` + "`{ env: ... }`" + `.
 - Check your edits with ` + "`sqlgarden validate <folder>`" + `.
+- If the folder is open in the sql.garden app, the app won't overwrite your edits: it stops saving and asks the user to reload, keeping its own unsaved version in ` + "`.garden/unsaved-canvas.json`" + `.
 `

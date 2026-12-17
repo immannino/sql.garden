@@ -16,7 +16,7 @@ Download the latest `.exe` installer from the [releases page](https://github.com
 
 ## Browser sandbox
 
-No installation needed — try the app at [sql.garden/sandbox](https://sql.garden/sandbox). The sandbox runs DuckDB Wasm in your browser. Some features (MCP server, S3 credentials, local file import) are desktop-only.
+No installation needed — try the app at [sql.garden/sandbox](https://sql.garden/sandbox). The sandbox runs DuckDB Wasm in your browser. Some features (MCP server, S3 credentials, local file import, workspace folders) are desktop-only.
 
 ## Building from source
 

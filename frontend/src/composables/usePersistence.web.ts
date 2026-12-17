@@ -179,5 +179,16 @@ export function usePersistenceWeb() {
     _autosave = startDirtyCheckAutosave(serializeCanvases, writeCanvas, 1000)
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave }
+  // Workspace folders are desktop-only; these keep the API the same as desktop.
+  async function saveAndStopAutoSave(): Promise<void> {
+    _autosave?.flush()
+    _autosave?.stop()
+    _autosave = null
+  }
+  function stopAutoSave(): void {
+    _autosave?.stop()
+    _autosave = null
+  }
+
+  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave }
 }
