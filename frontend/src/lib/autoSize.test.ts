@@ -68,7 +68,13 @@ describe('clampToFreeSpace (option B)', () => {
     expect(clampToFreeSpace(a, { w: 900, h: 100 }, [a, touching])).toEqual({ w: 400, h: 100 })
   })
 
-  it('ignores sections and nodes that already overlap', () => {
+  it('stops short of a section it is not in', () => {
+    const a = q('a', 0, 0)
+    const other: CanvasNode = { kind: 'section', id: 's2', name: 's2', x: 600, y: -50, w: 400, h: 400, color: '#000' }
+    expect(clampToFreeSpace(a, { w: 900, h: 200 }, [a, other]).w).toBe(600 - FIT_GAP)
+  })
+
+  it('ignores its own section and nodes that already overlap', () => {
     const a = q('a', 100, 100)
     const section: CanvasNode = { kind: 'section', id: 's', name: 's', x: 0, y: 0, w: 600, h: 600, color: '#000' }
     const overlapping = md('o', 200, 120)

@@ -173,9 +173,15 @@ export function clampToFreeSpace(node: CanvasNode, want: { w: number; h: number 
   const right = cur.x + cur.w
   const bottom = cur.y + cur.h
 
+  // A node may grow past the edge of a section it's in (the section grows too),
+  // but not into any other section.
+  const cx = cur.x + cur.w / 2, cy = cur.y + cur.h / 2
+  const blocks = (o: CanvasNode) =>
+    o.id !== node.id && (o.kind !== 'section' || !(cx >= o.x && cx <= o.x + o.w && cy >= o.y && cy <= o.y + o.h))
+
   let maxRight = Infinity
   for (const o of others) {
-    if (o.id === node.id || o.kind === 'section') continue
+    if (!blocks(o)) continue
     const b = getNodeCanvasBounds(o)
     if (b.x >= right - 1 && overlaps1D(b.y, b.y + b.h, cur.y, bottom)) maxRight = Math.min(maxRight, b.x - FIT_GAP)
   }
@@ -183,7 +189,7 @@ export function clampToFreeSpace(node: CanvasNode, want: { w: number; h: number 
 
   let maxBottom = Infinity
   for (const o of others) {
-    if (o.id === node.id || o.kind === 'section') continue
+    if (!blocks(o)) continue
     const b = getNodeCanvasBounds(o)
     if (b.y >= bottom - 1 && overlaps1D(b.x, b.x + b.w, cur.x, cur.x + w)) maxBottom = Math.min(maxBottom, b.y - FIT_GAP)
   }
