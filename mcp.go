@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -230,7 +231,8 @@ func (ms *mcpServer) handle(req rpcRequest) *rpcResponse {
 
 func (ms *mcpServer) callTool(name string, args map[string]any) string {
 	var actions []CanvasAction
-	result := ms.app.execTool(name, args, &actions)
+	// MCP calls don't come from a window, so they use the active session.
+	result := ms.app.execTool(context.Background(), name, args, &actions)
 	for _, ca := range actions {
 		ms.pushCanvas(ca)
 	}

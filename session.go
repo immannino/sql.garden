@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"sync"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// A session is one open workspace: its own DuckDB engine (tables, views,
+// attached databases, secrets). Each window will get its own session; for
+// now the app has exactly one, so every window and every MCP call share it.
+//
+// DuckDB connections aren't goroutine-safe: each session's engine is a
+// single connection (SetMaxOpenConns(1)), so its calls are serialized.
+type session struct {
+	duck *sql.DB
+}
+
+func newSession() (*session, error) {
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		return nil, fmt.Errorf("opening DuckDB: %w", err)
+	}
+	db.SetMaxOpenConns(1) // DuckDB is single-writer
+	return &session{duck: db}, nil
+}
+
+func (s *session) close() error {
+	if s == nil || s.duck == nil {
+		return nil
+	}
+	return s.duck.Close()
+}
+
+// sessions tracks which session each window uses, and which one is active
+// (used by calls that don't come from a window: MCP, startup work).
+type sessions struct {
+	mu       sync.Mutex
+	byWindow map[uint]*session
+	active   *session
+}
+
+// sess returns the session for the window that made this call, or the active
+// session when the call didn't come from a window.
+func (a *App) sess(ctx context.Context) *session {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	if ctx != nil {
+		// Any window value with an ID (application.Window has one).
+		if w, ok := ctx.Value(application.WindowKey).(interface{ ID() uint }); ok && w != nil {
+			if s, ok := a.sessions.byWindow[w.ID()]; ok {
+				return s
+			}
+			// A window we haven't seen: it shares the active session (one
+			// workspace for the whole app, as before).
+			if a.sessions.byWindow == nil {
+				a.sessions.byWindow = map[uint]*session{}
+			}
+			a.sessions.byWindow[w.ID()] = a.sessions.active
+			return a.sessions.active
+		}
+	}
+	return a.sessions.active
+}
+
+// setActive makes s the session used by calls that don't come from a window.
+func (a *App) setActive(s *session) {
+	a.sessions.mu.Lock()
+	a.sessions.active = s
+	a.sessions.mu.Unlock()
+}
+
+// allSessions returns every distinct open session.
+func (a *App) allSessions() []*session {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	seen := map[*session]bool{}
+	var out []*session
+	add := func(s *session) {
+		if s != nil && !seen[s] {
+			seen[s] = true
+			out = append(out, s)
+		}
+	}
+	add(a.sessions.active)
+	for _, s := range a.sessions.byWindow {
+		add(s)
+	}
+	return out
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
@@ -185,7 +186,7 @@ func defaultAISettings() AISettings {
 
 // ── Main entry point ──────────────────────────────────────────────────────────
 
-func (a *App) SendAIMessage(history []AIChatMessage) (AIResponse, error) {
+func (a *App) SendAIMessage(ctx context.Context, history []AIChatMessage) (AIResponse, error) {
 	settings, err := a.GetAISettings()
 	if err != nil {
 		return AIResponse{}, err
@@ -204,18 +205,18 @@ func (a *App) SendAIMessage(history []AIChatMessage) (AIResponse, error) {
 
 	switch strings.ToLower(settings.Provider) {
 	case "openai":
-		return a.runOpenAILoop(settings, sysPrompt, history)
+		return a.runOpenAILoop(ctx, settings, sysPrompt, history)
 	default:
-		return a.runAnthropicLoop(settings, sysPrompt, history)
+		return a.runAnthropicLoop(ctx, settings, sysPrompt, history)
 	}
 }
 
 // ── Tool execution ────────────────────────────────────────────────────────────
 
-func (a *App) execTool(name string, input map[string]any, actions *[]CanvasAction) string {
+func (a *App) execTool(ctx context.Context, name string, input map[string]any, actions *[]CanvasAction) string {
 	switch name {
 	case "list_tables":
-		return a.toolListTables()
+		return a.toolListTables(ctx)
 	case "list_canvases":
 		return a.toolListCanvases()
 	case "list_canvas_nodes":
@@ -223,7 +224,7 @@ func (a *App) execTool(name string, input map[string]any, actions *[]CanvasActio
 		return a.toolListCanvasNodes(filterCanvas)
 	case "run_query":
 		sql, _ := input["sql"].(string)
-		return a.toolRunQuery(sql)
+		return a.toolRunQuery(ctx, sql)
 	case "create_canvas":
 		n, _ := input["name"].(string)
 		id := "mcp_tab_" + randID()
@@ -292,15 +293,15 @@ func (a *App) execTool(name string, input map[string]any, actions *[]CanvasActio
 		*actions = append(*actions, CanvasAction{Type: "markdown", NodeID: id, Name: n, Content: c, CanvasID: cid})
 		return fmt.Sprintf("Added markdown node name=%q id=%q", n, id)
 	case "materialize_query":
-		return a.toolMaterializeQuery(input, actions)
+		return a.toolMaterializeQuery(ctx, input, actions)
 	case "import_file":
-		return a.toolImportFile(input, actions)
+		return a.toolImportFile(ctx, input, actions)
 	case "import_csv_data":
-		return a.toolImportCSVData(input, actions)
+		return a.toolImportCSVData(ctx, input, actions)
 	case "import_url":
-		return a.toolImportURL(input, actions)
+		return a.toolImportURL(ctx, input, actions)
 	case "import_s3":
-		return a.toolImportS3(input, actions)
+		return a.toolImportS3(ctx, input, actions)
 	case "clear_canvas":
 		cid, _ := input["canvas_id"].(string)
 		if cid == "" {
@@ -464,7 +465,7 @@ func (a *App) execTool(name string, input map[string]any, actions *[]CanvasActio
 	}
 }
 
-func (a *App) toolMaterializeQuery(input map[string]any, actions *[]CanvasAction) string {
+func (a *App) toolMaterializeQuery(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
 	tableName, _ := input["table_name"].(string)
 	sql, _ := input["sql"].(string)
 	sourceID, _ := input["source_id"].(string)
@@ -474,16 +475,16 @@ func (a *App) toolMaterializeQuery(input map[string]any, actions *[]CanvasAction
 	}
 	sql = strings.TrimRight(strings.TrimSpace(sql), ";")
 	safe := escapeDoubleQuote(tableName)
-	if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE OR REPLACE TABLE "%s" AS (%s)`, safe, sql)); err != nil {
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE OR REPLACE TABLE "%s" AS (%s)`, safe, sql)); err != nil {
 		return "error materializing query: " + err.Error()
 	}
-	cols, err := a.GetTableInfo(tableName)
+	cols, err := a.GetTableInfo(ctx, tableName)
 	if err != nil {
 		return fmt.Sprintf("materialized %q but couldn't read schema: %v", tableName, err)
 	}
 	var rowCount int64
-	a.duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, safe)).Scan(&rowCount) //nolint:errcheck
-	if err := a.SaveTableData(tableName); err != nil {
+	a.sess(ctx).duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, safe)).Scan(&rowCount) //nolint:errcheck
+	if err := a.SaveTableData(ctx, tableName); err != nil {
 		fmt.Printf("mcp materialize_query: SaveTableData failed: %v\n", err)
 	}
 	canvasCols := make([]CanvasColumn, len(cols))
@@ -505,7 +506,7 @@ func (a *App) toolMaterializeQuery(input map[string]any, actions *[]CanvasAction
 	return fmt.Sprintf("Materialized %q: %d rows, %d columns, id=%q — queryable as a DuckDB table", tableName, rowCount, len(cols), id)
 }
 
-func (a *App) toolImportFile(input map[string]any, actions *[]CanvasAction) string {
+func (a *App) toolImportFile(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
 	path, _ := input["path"].(string)
 	tableName, _ := input["table_name"].(string)
 	canvasID, _ := input["canvas_id"].(string)
@@ -513,11 +514,11 @@ func (a *App) toolImportFile(input map[string]any, actions *[]CanvasAction) stri
 		return "error: path and table_name are required"
 	}
 	safe := escapeDoubleQuote(tableName)
-	a.duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-	if err := a.ImportFromPath(path, tableName); err != nil {
+	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
+	if err := a.ImportFromPath(ctx, path, tableName); err != nil {
 		return "error importing file: " + err.Error()
 	}
-	return a.toolFinishImport(tableName, "import_file", canvasID, actions)
+	return a.toolFinishImport(ctx, tableName, "import_file", canvasID, actions)
 }
 
 // validateCSVColumns checks that every data row has the same number of fields
@@ -551,7 +552,7 @@ func validateCSVColumns(csvText string) string {
 	return ""
 }
 
-func (a *App) toolImportCSVData(input map[string]any, actions *[]CanvasAction) string {
+func (a *App) toolImportCSVData(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
 	csvText, _ := input["csv_text"].(string)
 	tableName, _ := input["table_name"].(string)
 	canvasID, _ := input["canvas_id"].(string)
@@ -585,18 +586,18 @@ func (a *App) toolImportCSVData(input map[string]any, actions *[]CanvasAction) s
 
 	safe := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(tmpPath)
-	a.duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
+	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
 
 	// Explicitly set delimiter and header to avoid auto-detect failures on
 	// small or uniform-looking generated CSV (where DuckDB may misidentify the
 	// delimiter or treat the header row as data).
-	_, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(
+	_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 		`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', header=true, delim=',')`,
 		safe, safePath,
 	))
 	if err != nil {
 		// Fallback: disable type inference (same pattern as ImportFromPath).
-		_, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', all_varchar=true)`,
 			safe, safePath,
 		))
@@ -604,10 +605,10 @@ func (a *App) toolImportCSVData(input map[string]any, actions *[]CanvasAction) s
 			return "error importing CSV: " + err.Error()
 		}
 	}
-	return a.toolFinishImport(tableName, "import_csv_data", canvasID, actions)
+	return a.toolFinishImport(ctx, tableName, "import_csv_data", canvasID, actions)
 }
 
-func (a *App) toolImportURL(input map[string]any, actions *[]CanvasAction) string {
+func (a *App) toolImportURL(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
 	rawURL, _ := input["url"].(string)
 	tableName, _ := input["table_name"].(string)
 	canvasID, _ := input["canvas_id"].(string)
@@ -616,14 +617,14 @@ func (a *App) toolImportURL(input map[string]any, actions *[]CanvasAction) strin
 	}
 
 	safe := escapeDoubleQuote(tableName)
-	a.duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-	if err := a.ImportFromUrl(rawURL, tableName); err != nil {
+	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
+	if err := a.ImportFromUrl(ctx, rawURL, tableName); err != nil {
 		return "error importing URL: " + err.Error()
 	}
-	return a.toolFinishImport(tableName, "import_url", canvasID, actions)
+	return a.toolFinishImport(ctx, tableName, "import_url", canvasID, actions)
 }
 
-func (a *App) toolImportS3(input map[string]any, actions *[]CanvasAction) string {
+func (a *App) toolImportS3(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
 	s3URL, _ := input["s3_url"].(string)
 	tableName, _ := input["table_name"].(string)
 	canvasID, _ := input["canvas_id"].(string)
@@ -635,28 +636,28 @@ func (a *App) toolImportS3(input map[string]any, actions *[]CanvasAction) string
 	}
 
 	safe := escapeDoubleQuote(tableName)
-	a.duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-	if err := a.ImportFromUrl(s3URL, tableName); err != nil {
+	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
+	if err := a.ImportFromUrl(ctx, s3URL, tableName); err != nil {
 		return "error importing from S3: " + err.Error()
 	}
-	return a.toolFinishImport(tableName, "import_s3", canvasID, actions)
+	return a.toolFinishImport(ctx, tableName, "import_s3", canvasID, actions)
 }
 
 // toolFinishImport handles the shared post-import steps: persist, read schema,
 // count rows, and emit a canvas table action.
-func (a *App) toolFinishImport(tableName, toolName, canvasID string, actions *[]CanvasAction) string {
-	if err := a.SaveTableData(tableName); err != nil {
+func (a *App) toolFinishImport(ctx context.Context, tableName, toolName, canvasID string, actions *[]CanvasAction) string {
+	if err := a.SaveTableData(ctx, tableName); err != nil {
 		fmt.Printf("mcp %s: SaveTableData failed: %v\n", toolName, err)
 	}
 
 	safe := escapeDoubleQuote(tableName)
-	cols, err := a.GetTableInfo(tableName)
+	cols, err := a.GetTableInfo(ctx, tableName)
 	if err != nil {
 		return fmt.Sprintf("imported %q but couldn't read schema: %v", tableName, err)
 	}
 
 	var rowCount int64
-	a.duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, safe)).Scan(&rowCount) //nolint:errcheck
+	a.sess(ctx).duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, safe)).Scan(&rowCount) //nolint:errcheck
 
 	canvasCols := make([]CanvasColumn, len(cols))
 	for i, c := range cols {
@@ -837,8 +838,8 @@ func (a *App) toolListCanvasNodes(filterCanvasID string) string {
 	return sb.String()
 }
 
-func (a *App) toolListTables() string {
-	rows, err := a.duck.QueryContext(a.ctx, `
+func (a *App) toolListTables(ctx context.Context) string {
+	rows, err := a.sess(ctx).duck.QueryContext(a.ctx, `
 		SELECT
 			database_name,
 			schema_name,
@@ -881,11 +882,11 @@ func (a *App) toolListTables() string {
 	return sb.String()
 }
 
-func (a *App) toolRunQuery(sql string) string {
+func (a *App) toolRunQuery(ctx context.Context, sql string) string {
 	if strings.TrimSpace(sql) == "" {
 		return "error: empty query"
 	}
-	result, err := a.Query(sql)
+	result, err := a.Query(ctx, sql)
 	if err != nil {
 		return "error: " + err.Error()
 	}
@@ -1250,7 +1251,7 @@ type anthropicResp struct {
 	} `json:"error"`
 }
 
-func (a *App) runAnthropicLoop(s AISettings, sysPrompt string, history []AIChatMessage) (AIResponse, error) {
+func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt string, history []AIChatMessage) (AIResponse, error) {
 	msgs := make([]anthropicMsg, len(history))
 	for i, m := range history {
 		msgs[i] = anthropicMsg{Role: m.Role, Content: m.Content}
@@ -1287,7 +1288,7 @@ func (a *App) runAnthropicLoop(s AISettings, sysPrompt string, history []AIChatM
 		for _, blk := range toolUseBlocks {
 			var input map[string]any
 			json.Unmarshal(blk.Input, &input)
-			result := a.execTool(blk.Name, input, &canvasActions)
+			result := a.execTool(ctx, blk.Name, input, &canvasActions)
 			results = append(results, anthropicBlock{
 				Type:      "tool_result",
 				ToolUseID: blk.ID,
@@ -1378,7 +1379,7 @@ type openAIResp struct {
 	} `json:"error"`
 }
 
-func (a *App) runOpenAILoop(s AISettings, sysPrompt string, history []AIChatMessage) (AIResponse, error) {
+func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string, history []AIChatMessage) (AIResponse, error) {
 	msgs := []openAIMsg{{Role: "system", Content: sysPrompt}}
 	for _, m := range history {
 		msgs = append(msgs, openAIMsg{Role: m.Role, Content: m.Content})
@@ -1409,7 +1410,7 @@ func (a *App) runOpenAILoop(s AISettings, sysPrompt string, history []AIChatMess
 		for _, tc := range choice.Message.ToolCalls {
 			var input map[string]any
 			json.Unmarshal([]byte(tc.Function.Arguments), &input)
-			result := a.execTool(tc.Function.Name, input, &canvasActions)
+			result := a.execTool(ctx, tc.Function.Name, input, &canvasActions)
 			msgs = append(msgs, openAIMsg{
 				Role:       "tool",
 				Content:    result,

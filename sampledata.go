@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"embed"
 	"fmt"
 	"os"
@@ -67,7 +68,7 @@ func (a *App) ListSampleDatasets() []SampleDataset {
 }
 
 // loadEmbeddedCSV writes an embedded CSV to a temp file and CREATE TABLE AS SELECTs it into DuckDB.
-func (a *App) loadEmbeddedCSV(fsPath, tableName string) error {
+func (a *App) loadEmbeddedCSV(ctx context.Context, fsPath, tableName string) error {
 	data, err := sampleDataFS.ReadFile(fsPath)
 	if err != nil {
 		return fmt.Errorf("reading %s: %w", fsPath, err)
@@ -83,8 +84,8 @@ func (a *App) loadEmbeddedCSV(fsPath, tableName string) error {
 	}
 	tmp.Close()
 
-	_, _ = a.duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, tableName))
-	_, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(
+	_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, tableName))
+	_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 		`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', header=true)`,
 		tableName, escapeSingleQuote(tmp.Name()),
 	))
@@ -101,15 +102,15 @@ func at(action CanvasAction, x, y float64) CanvasAction {
 
 // tableAction builds a positioned table CanvasAction with columns and row count
 // populated by querying the already-loaded DuckDB table.
-func (a *App) tableAction(nodeID, tableName string, x, y float64) CanvasAction {
-	cols, _ := a.GetTableInfo(tableName)
+func (a *App) tableAction(ctx context.Context, nodeID, tableName string, x, y float64) CanvasAction {
+	cols, _ := a.GetTableInfo(ctx, tableName)
 	var canvasCols []CanvasColumn
 	for _, c := range cols {
 		canvasCols = append(canvasCols, CanvasColumn{Name: c.Name, Type: c.Type})
 	}
 
 	var count int64
-	row := a.duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, tableName))
+	row := a.sess(ctx).duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, tableName))
 	_ = row.Scan(&count)
 
 	return CanvasAction{
@@ -125,18 +126,18 @@ func (a *App) tableAction(nodeID, tableName string, x, y float64) CanvasAction {
 }
 
 // LoadSampleDataset imports tables and returns pre-built canvas actions for the chosen dataset.
-func (a *App) LoadSampleDataset(id string) ([]CanvasAction, error) {
+func (a *App) LoadSampleDataset(ctx context.Context, id string) ([]CanvasAction, error) {
 	switch id {
 	case "f1":
-		return a.loadF1Dataset()
+		return a.loadF1Dataset(ctx)
 	case "markets":
-		return a.loadMarketsDataset()
+		return a.loadMarketsDataset(ctx)
 	case "economy":
-		return a.loadEconomyDataset()
+		return a.loadEconomyDataset(ctx)
 	case "ecommerce":
-		return a.loadEcommerceDataset()
+		return a.loadEcommerceDataset(ctx)
 	case "weather":
-		return a.loadWeatherDataset()
+		return a.loadWeatherDataset(ctx)
 	default:
 		return nil, fmt.Errorf("unknown dataset: %s", id)
 	}
@@ -144,7 +145,7 @@ func (a *App) LoadSampleDataset(id string) ([]CanvasAction, error) {
 
 // ── F1 ───────────────────────────────────────────────────────────────────────
 
-func (a *App) loadF1Dataset() ([]CanvasAction, error) {
+func (a *App) loadF1Dataset(ctx context.Context) ([]CanvasAction, error) {
 	tables := []struct{ file, name string }{
 		{"sampledata/f1/drivers.csv", "f1_drivers"},
 		{"sampledata/f1/teams.csv", "f1_teams"},
@@ -152,10 +153,10 @@ func (a *App) loadF1Dataset() ([]CanvasAction, error) {
 		{"sampledata/f1/results.csv", "f1_results"},
 	}
 	for _, t := range tables {
-		if err := a.loadEmbeddedCSV(t.file, t.name); err != nil {
+		if err := a.loadEmbeddedCSV(ctx, t.file, t.name); err != nil {
 			return nil, err
 		}
-		a.SaveTableData(t.name) //nolint:errcheck
+		a.SaveTableData(ctx, t.name) //nolint:errcheck
 	}
 
 	const (
@@ -229,10 +230,10 @@ ORDER BY wins DESC`
 		}, colA, 0),
 
 		// ── Schema strip ─────────────────────────────────────────────────────
-		a.tableAction("demo_f1_tbl_drivers", "f1_drivers", colA, tblY),
-		a.tableAction("demo_f1_tbl_teams", "f1_teams", 250, tblY),
-		a.tableAction("demo_f1_tbl_races", "f1_races", 500, tblY),
-		a.tableAction("demo_f1_tbl_results", "f1_results", 740, tblY),
+		a.tableAction(ctx, "demo_f1_tbl_drivers", "f1_drivers", colA, tblY),
+		a.tableAction(ctx, "demo_f1_tbl_teams", "f1_teams", 250, tblY),
+		a.tableAction(ctx, "demo_f1_tbl_races", "f1_races", 500, tblY),
+		a.tableAction(ctx, "demo_f1_tbl_results", "f1_results", 740, tblY),
 
 		// ── Pipeline label ───────────────────────────────────────────────────
 		at(CanvasAction{
@@ -284,16 +285,16 @@ ORDER BY wins DESC`
 
 // ── Markets ───────────────────────────────────────────────────────────────────
 
-func (a *App) loadMarketsDataset() ([]CanvasAction, error) {
+func (a *App) loadMarketsDataset(ctx context.Context) ([]CanvasAction, error) {
 	tables := []struct{ file, name string }{
 		{"sampledata/markets/companies.csv", "mkt_companies"},
 		{"sampledata/markets/prices.csv", "mkt_prices"},
 	}
 	for _, t := range tables {
-		if err := a.loadEmbeddedCSV(t.file, t.name); err != nil {
+		if err := a.loadEmbeddedCSV(ctx, t.file, t.name); err != nil {
 			return nil, err
 		}
-		a.SaveTableData(t.name) //nolint:errcheck
+		a.SaveTableData(ctx, t.name) //nolint:errcheck
 	}
 
 	const histID = "demo_mkt_history"
@@ -356,8 +357,8 @@ LIMIT 10`
 			Content: "# 📈 Stock Markets\n\nDaily OHLCV data for 10 tickers from January 2020 through December 2024. Explore price history, total returns, volatility, and trading volume with DuckDB's window functions.",
 		}, colA, 0),
 
-		a.tableAction("demo_mkt_tbl_co", "mkt_companies", colA, tblY),
-		a.tableAction("demo_mkt_tbl_px", "mkt_prices", 260, tblY),
+		a.tableAction(ctx, "demo_mkt_tbl_co", "mkt_companies", colA, tblY),
+		a.tableAction(ctx, "demo_mkt_tbl_px", "mkt_prices", 260, tblY),
 
 		at(CanvasAction{
 			Type: "markdown", NodeID: "demo_mkt_md1", Name: "mkt_pipeline_label",
@@ -404,11 +405,11 @@ LIMIT 10`
 
 // ── Economy ───────────────────────────────────────────────────────────────────
 
-func (a *App) loadEconomyDataset() ([]CanvasAction, error) {
-	if err := a.loadEmbeddedCSV("sampledata/economy/indicators.csv", "eco_indicators"); err != nil {
+func (a *App) loadEconomyDataset(ctx context.Context) ([]CanvasAction, error) {
+	if err := a.loadEmbeddedCSV(ctx, "sampledata/economy/indicators.csv", "eco_indicators"); err != nil {
 		return nil, err
 	}
-	a.SaveTableData("eco_indicators") //nolint:errcheck
+	a.SaveTableData(ctx, "eco_indicators") //nolint:errcheck
 
 	const ecoID = "demo_eco_all"
 
@@ -440,7 +441,7 @@ GROUP BY year ORDER BY year`
 			Content: "# 🏛️ US Macroeconomics\n\nMonthly indicators from 2014–2024. Watch how the Fed funds rate responded to the 2020 COVID shock and 2022 inflation surge. GDP, unemployment, CPI, and S&P 500 all in one table.",
 		}, colA, 0),
 
-		a.tableAction("demo_eco_tbl", "eco_indicators", colA, tblY),
+		a.tableAction(ctx, "demo_eco_tbl", "eco_indicators", colA, tblY),
 
 		at(CanvasAction{
 			Type: "markdown", NodeID: "demo_eco_md1", Name: "eco_pipeline_label",
@@ -485,7 +486,7 @@ GROUP BY year ORDER BY year`
 
 // ── E-commerce ────────────────────────────────────────────────────────────────
 
-func (a *App) loadEcommerceDataset() ([]CanvasAction, error) {
+func (a *App) loadEcommerceDataset(ctx context.Context) ([]CanvasAction, error) {
 	tables := []struct{ file, name string }{
 		{"sampledata/ecommerce/users.csv", "ec_users"},
 		{"sampledata/ecommerce/products.csv", "ec_products"},
@@ -493,10 +494,10 @@ func (a *App) loadEcommerceDataset() ([]CanvasAction, error) {
 		{"sampledata/ecommerce/items.csv", "ec_items"},
 	}
 	for _, t := range tables {
-		if err := a.loadEmbeddedCSV(t.file, t.name); err != nil {
+		if err := a.loadEmbeddedCSV(ctx, t.file, t.name); err != nil {
 			return nil, err
 		}
-		a.SaveTableData(t.name) //nolint:errcheck
+		a.SaveTableData(ctx, t.name) //nolint:errcheck
 	}
 
 	const revenueID = "demo_ec_revenue"
@@ -554,10 +555,10 @@ ORDER BY revenue DESC`
 			Content: "# 🛒 E-commerce\n\nA small online store with users, products, orders, and line items across 12 months. Great for practising multi-table JOINs, GROUP BY aggregations, and revenue analysis.",
 		}, colA, 0),
 
-		a.tableAction("demo_ec_tbl_u", "ec_users", colA, tblY),
-		a.tableAction("demo_ec_tbl_p", "ec_products", 240, tblY),
-		a.tableAction("demo_ec_tbl_o", "ec_orders", 480, tblY),
-		a.tableAction("demo_ec_tbl_i", "ec_items", 720, tblY),
+		a.tableAction(ctx, "demo_ec_tbl_u", "ec_users", colA, tblY),
+		a.tableAction(ctx, "demo_ec_tbl_p", "ec_products", 240, tblY),
+		a.tableAction(ctx, "demo_ec_tbl_o", "ec_orders", 480, tblY),
+		a.tableAction(ctx, "demo_ec_tbl_i", "ec_items", 720, tblY),
 
 		at(CanvasAction{
 			Type: "markdown", NodeID: "demo_ec_md1", Name: "ec_pipeline_label",
@@ -644,18 +645,18 @@ func (a *App) ListLearnTracks() []LearnTrack {
 	return learnTracks
 }
 
-func (a *App) LoadLearnTrack(id string) ([]CanvasAction, error) {
+func (a *App) LoadLearnTrack(ctx context.Context, id string) ([]CanvasAction, error) {
 	switch id {
 	case "ecommerce-sql":
-		return a.loadLearnEcommerceTrack()
+		return a.loadLearnEcommerceTrack(ctx)
 	case "sqlbolt-lesson1":
-		return a.loadLearnSQLBoltLesson1()
+		return a.loadLearnSQLBoltLesson1(ctx)
 	default:
 		return nil, fmt.Errorf("unknown learn track: %s", id)
 	}
 }
 
-func (a *App) loadLearnEcommerceTrack() ([]CanvasAction, error) {
+func (a *App) loadLearnEcommerceTrack(ctx context.Context) ([]CanvasAction, error) {
 	stmts := []string{
 		`DROP TABLE IF EXISTS lrn_order_items`,
 		`DROP TABLE IF EXISTS lrn_orders`,
@@ -777,12 +778,12 @@ ORDER BY order_id,item_num`,
 	}
 
 	for _, s := range stmts {
-		if _, err := a.duck.ExecContext(a.ctx, s); err != nil {
+		if _, err := a.sess(ctx).duck.ExecContext(a.ctx, s); err != nil {
 			return nil, fmt.Errorf("learn track setup: %w", err)
 		}
 	}
 	for _, tbl := range []string{"lrn_products", "lrn_customers", "lrn_orders", "lrn_order_items"} {
-		a.SaveTableData(tbl) //nolint:errcheck
+		a.SaveTableData(ctx, tbl) //nolint:errcheck
 	}
 
 	// ── Chapter positions ──────────────────────────────────────────────────────
@@ -808,10 +809,10 @@ ORDER BY order_id,item_num`,
 		}, ch0, 0),
 
 		// Schema strip
-		a.tableAction("lrn_tbl_customers", "lrn_customers", ch0, qY),
-		a.tableAction("lrn_tbl_products", "lrn_products", ch0+205, qY),
-		a.tableAction("lrn_tbl_orders", "lrn_orders", ch0+415, qY),
-		a.tableAction("lrn_tbl_items", "lrn_order_items", ch0+630, qY),
+		a.tableAction(ctx, "lrn_tbl_customers", "lrn_customers", ch0, qY),
+		a.tableAction(ctx, "lrn_tbl_products", "lrn_products", ch0+205, qY),
+		a.tableAction(ctx, "lrn_tbl_orders", "lrn_orders", ch0+415, qY),
+		a.tableAction(ctx, "lrn_tbl_items", "lrn_order_items", ch0+630, qY),
 
 		// Dataset summary
 		at(CanvasAction{
@@ -1004,11 +1005,11 @@ ORDER BY cs.total_spent DESC`,
 
 // ── Weather ───────────────────────────────────────────────────────────────────
 
-func (a *App) loadWeatherDataset() ([]CanvasAction, error) {
-	if err := a.loadEmbeddedCSV("sampledata/weather/daily.csv", "wx_daily"); err != nil {
+func (a *App) loadWeatherDataset(ctx context.Context) ([]CanvasAction, error) {
+	if err := a.loadEmbeddedCSV(ctx, "sampledata/weather/daily.csv", "wx_daily"); err != nil {
 		return nil, err
 	}
-	a.SaveTableData("wx_daily") //nolint:errcheck
+	a.SaveTableData(ctx, "wx_daily") //nolint:errcheck
 
 	const tempID = "demo_wx_temp"
 
@@ -1060,7 +1061,7 @@ LIMIT 10`
 			Content: "# 🌤️ Global Weather\n\nDaily high/low temperature, precipitation, and sky conditions for five cities from 2021–2023. Notice Sydney's inverted seasons and Cairo's consistently low rainfall.",
 		}, colA, 0),
 
-		a.tableAction("demo_wx_tbl", "wx_daily", colA, tblY),
+		a.tableAction(ctx, "demo_wx_tbl", "wx_daily", colA, tblY),
 
 		at(CanvasAction{
 			Type: "markdown", NodeID: "demo_wx_md1", Name: "wx_pipeline_label",
@@ -1115,7 +1116,7 @@ func setMatchCheck(id, label, referenceSql, feedbackOnFail, hint string) map[str
 	}
 }
 
-func (a *App) loadLearnSQLBoltLesson1() ([]CanvasAction, error) {
+func (a *App) loadLearnSQLBoltLesson1(ctx context.Context) ([]CanvasAction, error) {
 	stmts := []string{
 		`DROP TABLE IF EXISTS sb_movies`,
 		`CREATE TABLE sb_movies AS SELECT * FROM (VALUES
@@ -1136,11 +1137,11 @@ func (a *App) loadLearnSQLBoltLesson1() ([]CanvasAction, error) {
 ) t(id, title, director, year, length_minutes)`,
 	}
 	for _, s := range stmts {
-		if _, err := a.duck.ExecContext(a.ctx, s); err != nil {
+		if _, err := a.sess(ctx).duck.ExecContext(a.ctx, s); err != nil {
 			return nil, fmt.Errorf("sqlbolt-lesson1 setup: %w", err)
 		}
 	}
-	a.SaveTableData("sb_movies") //nolint:errcheck
+	a.SaveTableData(ctx, "sb_movies") //nolint:errcheck
 
 	const (
 		mdY  = 0.0   // intro markdown row
@@ -1237,7 +1238,7 @@ func (a *App) loadLearnSQLBoltLesson1() ([]CanvasAction, error) {
 			Type: "markdown", NodeID: "sb_intro_md", Name: "Lesson 1: SELECT 101",
 			Content: "# 🎬 SQLBolt Lesson 1 — SELECT Queries 101\n\nIn this lesson you'll practise the most fundamental SQL statement: **SELECT**.\n\nEach exercise is a single card with a **prompt**, a **SQL editor**, and **checks**. Edit the SQL, then click **Run** to check your answer.\n\nThe table you'll query is `sb_movies`, shown in the schema card to the right.\n\n> Exercises are chained left-to-right. Start with Exercise 1 and follow the **Next →** buttons.\n\n---\n\n> **Attribution** — These exercises are adapted from **[SQLBolt](https://sqlbolt.com)**, a free interactive SQL tutorial created by **Nick Ciubotariu**. The Movies dataset and exercise structure originate from SQLBolt and are reproduced here solely for educational demonstration within sql.garden.\n>\n> This sample is not affiliated with or endorsed by SQLBolt. For the full course — including `WHERE`, `JOIN`, aggregates, subqueries, and more — please visit **[sqlbolt.com](https://sqlbolt.com)**. It's excellent and completely free.",
 		}, 0, mdY),
-		a.tableAction("sb_movies_schema", "sb_movies", colW, mdY),
+		a.tableAction(ctx, "sb_movies_schema", "sb_movies", colW, mdY),
 	}
 
 	for i, ex := range exercises {

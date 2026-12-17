@@ -20,10 +20,10 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 
 	before := newTestApp(t)
 	before.persist = pdb
-	if _, err := before.duck.Exec(`CREATE TABLE wx_daily AS SELECT range AS d FROM range(5)`); err != nil {
+	if _, err := before.sess(bg).duck.Exec(`CREATE TABLE wx_daily AS SELECT range AS d FROM range(5)`); err != nil {
 		t.Fatal(err)
 	}
-	if err := before.SaveTableData("wx_daily"); err != nil {
+	if err := before.SaveTableData(bg, "wx_daily"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := pdb.db.Exec(
@@ -35,7 +35,7 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 	// Restart: a fresh in-memory DuckDB with the same persistence store.
 	after := newTestApp(t)
 	after.persist = pdb
-	restored, err := after.RestoreSavedTables()
+	restored, err := after.RestoreSavedTables(bg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,19 +43,19 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 		t.Fatalf("restored %v, want [wx_daily]", restored)
 	}
 	var n int
-	if err := after.duck.QueryRow(`SELECT COUNT(*) FROM wx_daily`).Scan(&n); err != nil || n != 5 {
+	if err := after.sess(bg).duck.QueryRow(`SELECT COUNT(*) FROM wx_daily`).Scan(&n); err != nil || n != 5 {
 		t.Fatalf("wx_daily count = %d, err %v; want 5", n, err)
 	}
 
 	// Restoring again (e.g. a second load) replaces rather than failing.
-	if _, err := after.RestoreSavedTables(); err != nil {
+	if _, err := after.RestoreSavedTables(bg); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestRestoreSavedTablesWithoutPersistence(t *testing.T) {
 	a := newTestApp(t)
-	restored, err := a.RestoreSavedTables()
+	restored, err := a.RestoreSavedTables(bg)
 	if err != nil || len(restored) != 0 {
 		t.Fatalf("got %v, %v; want empty, nil", restored, err)
 	}
