@@ -42,12 +42,12 @@ func TestSessionRouting(t *testing.T) {
 }
 
 func TestEachSessionHasItsOwnEngine(t *testing.T) {
-	s1, err := newSession()
+	s1, err := newSession(nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s1.close()
-	s2, err := newSession()
+	s2, err := newSession(nil)
 	if err != nil {
 		t.Fatal(err)
 	}

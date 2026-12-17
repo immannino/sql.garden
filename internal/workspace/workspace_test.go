@@ -446,3 +446,41 @@ func TestRealStateRoundTrip(t *testing.T) {
 	}
 	t.Logf("round trip identical: %d canvases, %d nodes", len(st.Canvases), nodes)
 }
+
+func TestRemovedCanvas(t *testing.T) {
+	st := loadFixture(t)
+	st.Canvases = append(st.Canvases,
+		Canvas{ID: "tab_2", Name: "Scratch", Nodes: []Node{{"kind": "markdown", "id": "m_s", "name": "Temp", "content": "x"}}},
+		Canvas{ID: "tab_3", Name: "Kept files", Nodes: []Node{{"kind": "markdown", "id": "m_k", "name": "Gone", "content": "y"}}},
+	)
+	dir := t.TempDir()
+	if err := Write(dir, st, WriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	// Someone adds a file of their own to the third canvas.
+	mine := filepath.Join(dir, "canvases", "kept-files", "nodes", "mine.note.md")
+	if err := os.WriteFile(mine, []byte("---\nid: m_mine\nname: mine\n---\nkeep me\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	st.Canvases = st.Canvases[:1] // remove both
+	if err := Write(dir, st, WriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "canvases", "scratch")); !os.IsNotExist(err) {
+		t.Error("removed canvas's folder left behind")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "canvases", "kept-files", "nodes", "gone.note.md")); !os.IsNotExist(err) {
+		t.Error("removed canvas's node file left behind")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "canvases", "kept-files", "canvas.yml")); !os.IsNotExist(err) {
+		t.Error("removed canvas's canvas.yml left behind")
+	}
+	if _, err := os.Stat(mine); err != nil {
+		t.Error("a file the writer didn't know about was deleted")
+	}
+	got, _, _, err := Read(dir)
+	if err != nil || len(got.Canvases) != 1 {
+		t.Fatalf("read: %v, %d canvases", err, len(got.Canvases))
+	}
+}

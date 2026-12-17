@@ -303,7 +303,7 @@ func (r *runner) runAll() {
 			return err
 		}
 		required := []string{
-			"list_tables", "list_canvases", "list_canvas_nodes", "run_query",
+			"list_tables", "list_canvases", "list_canvas_nodes", "run_query", "get_workspace",
 			"create_canvas", "rename_canvas", "switch_canvas", "remove_canvas",
 			"add_query_node", "add_chart_node", "add_markdown_node",
 			"materialize_query",
@@ -1581,6 +1581,34 @@ func (r *runner) runAll() {
 		}
 		if !strings.Contains(resp, "[active]") {
 			return fmt.Errorf("expected [active] marker in list, got: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("get_workspace: reports the storage kind", func() error {
+		resp, actions, err := r.call("get_workspace", nil)
+		if err != nil {
+			return err
+		}
+		if len(actions) != 0 {
+			return fmt.Errorf("get_workspace should not change the canvas, got %d actions", len(actions))
+		}
+		switch {
+		case strings.HasPrefix(resp, "Storage: app"):
+		case strings.HasPrefix(resp, "Storage: folder") && strings.Contains(resp, "\nPath: /"):
+		default:
+			return fmt.Errorf("unexpected get_workspace response: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("get_workspace: ignores unexpected arguments", func() error {
+		resp, _, err := r.call("get_workspace", map[string]any{"canvas_id": "nope"})
+		if err != nil {
+			return err
+		}
+		if !strings.HasPrefix(resp, "Storage: ") {
+			return fmt.Errorf("unexpected response: %q", resp)
 		}
 		return nil
 	})

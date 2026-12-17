@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,12 +54,6 @@ func NewApp() *App {
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 
-	s, err := newSession()
-	if err != nil {
-		panic(fmt.Sprintf("failed to open DuckDB: %v", err))
-	}
-	a.setActive(s)
-
 	pdb, err := newPersistenceDB()
 	if err != nil {
 		// Non-fatal: app runs fine without persistence (data won't survive restart).
@@ -66,6 +61,12 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 	} else {
 		a.persist = pdb
 	}
+
+	s, err := newSession(a.startupStore())
+	if err != nil {
+		panic(fmt.Sprintf("failed to open DuckDB: %v", err))
+	}
+	a.setActive(s)
 
 	// Seed AWS env vars from stored credentials so DuckDB's httpfs extension
 	// finds the correct region when the app is launched from Finder/Dock (no
@@ -142,6 +143,24 @@ func emit(event string) func(*application.Context) {
 	return func(*application.Context) { application.Get().Event.Emit(event) }
 }
 
+// tildePath shortens a path under the home folder to ~/….
+func tildePath(p string) string {
+	if home, err := os.UserHomeDir(); err == nil && home != "" && strings.HasPrefix(p, home+string(os.PathSeparator)) {
+		return "~" + p[len(home):]
+	}
+	return p
+}
+
+// activeFolder is the active session's workspace folder, or "".
+func (a *App) activeFolder() string {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	if a.sessions.active == nil || a.sessions.active.store == nil {
+		return ""
+	}
+	return a.sessions.active.store.Folder()
+}
+
 func (a *App) buildMenu() *application.Menu {
 	m := application.NewMenu()
 	// Standard roles: the macOS app menu (About/Hide/Quit) and Edit menu, which
@@ -161,6 +180,22 @@ func (a *App) buildMenu() *application.Menu {
 	item(file, "Add Section", "CmdOrCtrl+OptionOrAlt+S", "menu:add-section")
 	file.AddSeparator()
 	item(file, "Import…", "CmdOrCtrl+I", "menu:import")
+	file.AddSeparator()
+	item(file, "Open Workspace Folder…", "CmdOrCtrl+O", "menu:workspace-open")
+	recent := file.AddSubmenu("Open Recent")
+	recents := a.ListRecentWorkspaces()
+	for _, r := range recents {
+		path := r.Path
+		recent.Add(r.Name + " — " + tildePath(path)).
+			SetEnabled(r.Exists).
+			OnClick(func(*application.Context) { application.Get().Event.Emit("menu:workspace-open-recent", path) })
+	}
+	if len(recents) == 0 {
+		recent.Add("No Recent Workspaces").SetEnabled(false)
+	}
+	item(file, "Save as Workspace Folder…", "CmdOrCtrl+Shift+S", "menu:workspace-save-as")
+	closeItem := file.Add("Close Workspace Folder").OnClick(emit("menu:workspace-close"))
+	closeItem.SetEnabled(a.activeFolder() != "")
 
 	// ── View ──────────────────────────────────────────────────────────────────
 	view := m.AddSubmenu("View")
@@ -203,19 +238,20 @@ func (a *App) GetMCPPort() int { return MCPPort }
 // ── Persistence ───────────────────────────────────────────────────────────────
 
 // SaveCanvasState replaces the saved canvas node list with the given JSON blob.
-func (a *App) SaveCanvasState(nodesJSON string) error {
-	if a.persist == nil {
-		return nil
+func (a *App) SaveCanvasState(ctx context.Context, nodesJSON string) error {
+	err := a.sess(ctx).store.SaveCanvasState(nodesJSON)
+	if errors.Is(err, ErrChangedOnDisk) {
+		// Tell the window once per change, so it can offer to reload.
+		if app := application.Get(); app != nil {
+			app.Event.Emit("workspace:changed-on-disk", err.Error())
+		}
 	}
-	return a.persist.saveCanvasState(nodesJSON)
+	return err
 }
 
 // LoadCanvasState returns the previously saved canvas JSON, or "" on first run.
-func (a *App) LoadCanvasState() (string, error) {
-	if a.persist == nil {
-		return "", nil
-	}
-	return a.persist.loadCanvasState()
+func (a *App) LoadCanvasState(ctx context.Context) (string, error) {
+	return a.sess(ctx).store.LoadCanvasState()
 }
 
 // ReadTextFile reads a local file and returns its contents as a UTF-8 string.
@@ -253,10 +289,11 @@ func (a *App) ImportTableFromJSON(ctx context.Context, tableName, jsonRows strin
 
 // SaveTableData copies a DuckDB table to a parquet file and records its path.
 func (a *App) SaveTableData(ctx context.Context, tableName string) error {
-	if a.persist == nil {
-		return nil
+	st := a.sess(ctx).store
+	path := st.ParquetPath(tableName)
+	if path == "" {
+		return nil // no storage (persistence unavailable)
 	}
-	path := a.persist.parquetPath(tableName)
 	safeTable := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(path)
 	if _, err := a.sess(ctx).duck.ExecContext(a.ctx,
@@ -264,15 +301,12 @@ func (a *App) SaveTableData(ctx context.Context, tableName string) error {
 	); err != nil {
 		return err
 	}
-	return a.persist.recordTableData(tableName, path)
+	return st.RecordTableData(tableName, path)
 }
 
 // GetTableDataPath returns the parquet file path for a table, or "" if unknown.
-func (a *App) GetTableDataPath(tableName string) (string, error) {
-	if a.persist == nil {
-		return "", nil
-	}
-	return a.persist.getTableDataPath(tableName)
+func (a *App) GetTableDataPath(ctx context.Context, tableName string) (string, error) {
+	return a.sess(ctx).store.TableDataPath(tableName)
 }
 
 // ── Connection profiles ───────────────────────────────────────────────────────
@@ -936,10 +970,7 @@ func isNewerVersion(candidate, current string) bool {
 // queries on the canvas still read them. A snapshot that is missing or fails
 // to load is skipped so one bad file doesn't block the rest.
 func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
-	if a.persist == nil {
-		return []string{}, nil
-	}
-	saved, err := a.persist.listTableData()
+	saved, err := a.sess(ctx).store.ListTableData()
 	if err != nil {
 		return nil, err
 	}
@@ -962,11 +993,8 @@ func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
 }
 
 // DeleteTableData removes a table's parquet snapshot and its SQLite record.
-func (a *App) DeleteTableData(tableName string) error {
-	if a.persist == nil {
-		return nil
-	}
-	path, err := a.persist.removeTableData(tableName)
+func (a *App) DeleteTableData(ctx context.Context, tableName string) error {
+	path, err := a.sess(ctx).store.RemoveTableData(tableName)
 	if err != nil {
 		return err
 	}

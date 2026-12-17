@@ -218,10 +218,12 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 	case "list_tables":
 		return a.toolListTables(ctx)
 	case "list_canvases":
-		return a.toolListCanvases()
+		return a.toolListCanvases(ctx)
+	case "get_workspace":
+		return a.toolGetWorkspace(ctx)
 	case "list_canvas_nodes":
 		filterCanvas, _ := input["canvas_id"].(string)
-		return a.toolListCanvasNodes(filterCanvas)
+		return a.toolListCanvasNodes(ctx, filterCanvas)
 	case "run_query":
 		sql, _ := input["sql"].(string)
 		return a.toolRunQuery(ctx, sql)
@@ -690,7 +692,7 @@ func nodeSlug(name string) string {
 	return strings.Trim(string(b), "_")
 }
 
-func (a *App) toolListCanvases() string {
+func (a *App) toolListCanvases(ctx context.Context) string {
 	type canvasInfo struct {
 		ID        string
 		Name      string
@@ -702,7 +704,7 @@ func (a *App) toolListCanvases() string {
 	var activeID string
 
 	if a.persist != nil {
-		if raw, err := a.persist.loadCanvasState(); err == nil && raw != "" {
+		if raw, err := a.sess(ctx).store.LoadCanvasState(); err == nil && raw != "" {
 			// Try v2 format
 			var v2 struct {
 				Version  int    `json:"version"`
@@ -754,7 +756,7 @@ func (a *App) toolListCanvases() string {
 	return sb.String()
 }
 
-func (a *App) toolListCanvasNodes(filterCanvasID string) string {
+func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) string {
 	type entry struct {
 		name, kind, canvasID string
 	}
@@ -762,7 +764,7 @@ func (a *App) toolListCanvasNodes(filterCanvasID string) string {
 
 	// 1. Persisted canvas state (authoritative for nodes added before this session)
 	if a.persist != nil {
-		if raw, err := a.persist.loadCanvasState(); err == nil && raw != "" {
+		if raw, err := a.sess(ctx).store.LoadCanvasState(); err == nil && raw != "" {
 			// Try v2 multi-canvas format
 			var v2 struct {
 				Version  int    `json:"version"`
@@ -917,6 +919,13 @@ var anthropicTools = []map[string]any{
 	{
 		"name":        "list_tables",
 		"description": "List every table and its columns currently loaded in DuckDB (including attached databases).",
+		"input_schema": map[string]any{
+			"type": "object", "properties": map[string]any{},
+		},
+	},
+	{
+		"name":        "get_workspace",
+		"description": "Report where the open canvases are stored: in the app's own storage, or in a workspace folder (plain files: SQL, Markdown, YAML and Parquet). When it's a folder, you can also read and edit its files directly; see AGENTS.md in the folder.",
 		"input_schema": map[string]any{
 			"type": "object", "properties": map[string]any{},
 		},
