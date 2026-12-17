@@ -106,7 +106,7 @@ A few parts of the codebase need extra care:
 - **`persistence.go`** — SQLite schema migrations. Any column addition needs a `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration guard.
 - **`mcp.go`** — MCP tool registration. Adding a tool without a corresponding `cmd/mcp-test` test will be rejected.
 - **`app.go`** — `App` is a Wails service: all its exported methods become bindings callable from the frontend. The TypeScript bindings in `frontend/bindings/` are generated and committed (CI doesn't run the Wails CLI). After changing a method signature, regenerate them with `wails3 task common:generate:bindings` (a `wails3 dev` or `wails3 task` build also does this) and commit the result.
-- **`go-duckdb`** — DuckDB requires `SetMaxOpenConns(1)`. Do not open multiple connections. See known quirks in `TASKS.md`.
+- **`go-duckdb`** — DuckDB requires `SetMaxOpenConns(1)`. Do not open multiple connections, and serialize every call (see the DuckDB note in `CLAUDE.md`).
 
 ## Reporting security issues
 
