@@ -39,6 +39,7 @@ export default defineConfig({
           { text: 'Connections', link: '/guide/connections' },
           { text: 'Import Data', link: '/guide/import' },
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },
+          { text: 'Workspace Folders & CLI', link: '/guide/workspace-cli' },
         ],
       },
       {

@@ -1,0 +1,163 @@
+package main
+
+import (
+	"bytes"
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"sql.garden/internal/workspace"
+)
+
+// makeStateDB builds a state.db like the app's, with one saved table.
+func makeStateDB(t *testing.T, dir string, st workspace.State) string {
+	t.Helper()
+	parquet := filepath.Join(dir, "trades.parquet")
+	duck, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := duck.Exec(`COPY (SELECT * FROM (VALUES (1, 'AAPL', 100), (2, 'MSFT', 50), (3, 'AAPL', 25)) t(trade_id, ticker, qty)) TO '` + parquet + `' (FORMAT parquet)`); err != nil {
+		t.Fatal(err)
+	}
+	duck.Close()
+
+	path := filepath.Join(dir, "state.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	js, _ := json.Marshal(st)
+	for _, q := range []string{
+		`CREATE TABLE canvas_state (key TEXT PRIMARY KEY, nodes_json TEXT NOT NULL, updated_at INTEGER)`,
+		`CREATE TABLE table_data (table_name TEXT PRIMARY KEY, parquet_path TEXT NOT NULL, updated_at INTEGER)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(`INSERT INTO canvas_state (key, nodes_json) VALUES ('v1', ?)`, string(js)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO table_data (table_name, parquet_path) VALUES ('trades', ?)`, parquet); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func state(tests ...workspace.Node) workspace.State {
+	nodes := []workspace.Node{
+		{"kind": "table", "id": "t_1", "name": "trades", "x": 0, "y": 0, "color": "#000", "columns": []any{}},
+		// A view on a view: aapl depends on big_trades, listed first to exercise the retry.
+		{"kind": "query", "id": "q_2", "name": "aapl", "x": 0, "y": 300, "color": "#000", "sql": "SELECT * FROM big_trades WHERE ticker = 'AAPL';", "isView": true},
+		{"kind": "query", "id": "q_1", "name": "big_trades", "x": 0, "y": 600, "color": "#000", "sql": "SELECT * FROM trades WHERE qty >= 50", "isView": true},
+	}
+	nodes = append(nodes, tests...)
+	return workspace.State{Version: 2, ActiveCanvasID: "tab_1", Canvases: []workspace.Canvas{{ID: "tab_1", Name: "Recon", Nodes: nodes}}}
+}
+
+func test(id, name, sql, mode string, extra ...any) workspace.Node {
+	n := workspace.Node{"kind": "test", "id": id, "name": name, "x": 0, "y": 900, "color": "#000", "sql": sql, "assertionMode": mode, "interval": 0}
+	for i := 0; i+1 < len(extra); i += 2 {
+		n[extra[i].(string)] = extra[i+1]
+	}
+	return n
+}
+
+func runCLI(args ...string) (int, string, string) {
+	var out, errb bytes.Buffer
+	code := run(args, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+func TestImportValidateCheck(t *testing.T) {
+	tmp := t.TempDir()
+	src := makeStateDB(t, tmp, state(
+		test("t_a", "No negative quantities", "SELECT * FROM trades WHERE qty < 0", "no_rows"),
+		test("t_b", "Two big trades", "SELECT * FROM big_trades", "row_count", "expectedValue", 2, "operator", "=="),
+		test("t_c", "AAPL volume at least 100", "SELECT SUM(qty) FROM aapl", "scalar_equals", "expectedValue", 100, "operator", ">="),
+	))
+	ws := filepath.Join(tmp, "ws")
+
+	code, out, errOut := runCLI("import", src, ws, "--name", "Ops")
+	if code != exitOK || !strings.Contains(out, "imported 1 canvas(es), 6 node(s) and 1 table(s)") {
+		t.Fatalf("import: %d %q %q", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(ws, "data", "trades.parquet")); err != nil {
+		t.Fatal("parquet not copied:", err)
+	}
+	if code, _, errOut := runCLI("import", src, ws); code != exitUsage || !strings.Contains(errOut, "--force") {
+		t.Fatalf("second import without --force: %d %q", code, errOut)
+	}
+
+	if code, out, _ := runCLI("validate", ws); code != exitOK || !strings.Contains(out, "valid") {
+		t.Fatalf("validate: %d %q", code, out)
+	}
+
+	code, out, errOut = runCLI("check", ws)
+	if code != exitOK {
+		t.Fatalf("check: %d\n%s\n%s", code, out, errOut)
+	}
+	for _, want := range []string{"PASS  recon / No negative quantities", "PASS  recon / Two big trades", "PASS  recon / AAPL volume at least 100", "3 test(s): 3 passed, 0 failed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("check output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestCheckFailures(t *testing.T) {
+	tmp := t.TempDir()
+	src := makeStateDB(t, tmp, state(
+		test("t_a", "Expect no AAPL", "SELECT * FROM trades WHERE ticker = 'AAPL'", "no_rows"),
+		test("t_b", "Broken SQL", "SELECT * FROM nowhere", "no_rows"),
+		test("t_c", "Still fine", "SELECT 1 WHERE false", "no_rows"),
+	))
+	ws := filepath.Join(tmp, "ws")
+	if code, _, e := runCLI("import", src, ws); code != exitOK {
+		t.Fatal(e)
+	}
+	code, out, _ := runCLI("check", ws, "--json")
+	if code != exitFailed {
+		t.Fatalf("exit %d, want %d\n%s", code, exitFailed, out)
+	}
+	var res struct {
+		Passed, Failed int
+		Results        []testResult
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if res.Passed != 1 || res.Failed != 2 {
+		t.Fatalf("passed=%d failed=%d", res.Passed, res.Failed)
+	}
+	byID := map[string]testResult{}
+	for _, r := range res.Results {
+		byID[r.ID] = r
+	}
+	if r := byID["t_a"]; r.Status != "fail" || r.Detail != "returned 2 row(s), expected none" {
+		t.Errorf("t_a = %+v", r)
+	}
+	if r := byID["t_b"]; r.Status != "error" || !strings.Contains(r.Detail, "nowhere") {
+		t.Errorf("t_b = %+v", r)
+	}
+}
+
+func TestValidateReportsErrors(t *testing.T) {
+	tmp := t.TempDir()
+	src := makeStateDB(t, tmp, state(test("t_a", "Bad mode", "SELECT 1", "sometimes")))
+	ws := filepath.Join(tmp, "ws")
+	if code, _, e := runCLI("import", src, ws); code != exitOK {
+		t.Fatal(e)
+	}
+	code, out, _ := runCLI("validate", ws)
+	if code != exitFailed || !strings.Contains(out, `"sometimes"`) {
+		t.Fatalf("validate: %d\n%s", code, out)
+	}
+	if code, _, e := runCLI("check", filepath.Join(tmp, "not-a-workspace")); code != exitBroken || !strings.Contains(e, "garden.yml") {
+		t.Fatalf("check on a non-workspace: %d %q", code, e)
+	}
+}
