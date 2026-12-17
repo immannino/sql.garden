@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -39,7 +38,7 @@ type App struct {
 	ctx             context.Context
 	deepLinkMu      sync.Mutex
 	pendingDeepLink string // pack URL awaiting pickup by the frontend
-	duck            *sql.DB
+	sessions        sessions // workspaces open in this app; see session.go
 	persist         *PersistenceDB
 	mcpSrv          *mcpServer
 	mcpNodeRegistry sync.Map // id → mcpNodeEntry
@@ -54,12 +53,11 @@ func NewApp() *App {
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 
-	db, err := sql.Open("duckdb", "")
+	s, err := newSession()
 	if err != nil {
 		panic(fmt.Sprintf("failed to open DuckDB: %v", err))
 	}
-	db.SetMaxOpenConns(1) // DuckDB is single-writer
-	a.duck = db
+	a.setActive(s)
 
 	pdb, err := newPersistenceDB()
 	if err != nil {
@@ -194,8 +192,8 @@ func (a *App) ServiceShutdown() error {
 	if a.persist != nil {
 		a.persist.close()
 	}
-	if a.duck != nil {
-		a.duck.Close()
+	for _, s := range a.allSessions() {
+		s.close()
 	}
 	return nil
 }
@@ -232,7 +230,7 @@ func (a *App) ReadTextFile(path string) (string, error) {
 
 // ImportTableFromJSON creates a DuckDB table from a JSON array of row objects and
 // persists it as parquet. Used when restoring exported node bundles that embed data.
-func (a *App) ImportTableFromJSON(tableName, jsonRows string) error {
+func (a *App) ImportTableFromJSON(ctx context.Context, tableName, jsonRows string) error {
 	tmp, err := os.CreateTemp("", "sqg_import_*.json")
 	if err != nil {
 		return fmt.Errorf("creating temp file: %w", err)
@@ -245,23 +243,23 @@ func (a *App) ImportTableFromJSON(tableName, jsonRows string) error {
 	tmp.Close()
 	safeTable := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(tmp.Name())
-	if _, err := a.duck.ExecContext(a.ctx,
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx,
 		fmt.Sprintf(`CREATE OR REPLACE TABLE "%s" AS FROM read_json_auto('%s')`, safeTable, safePath),
 	); err != nil {
 		return fmt.Errorf("loading table from JSON: %w", err)
 	}
-	return a.SaveTableData(tableName)
+	return a.SaveTableData(ctx, tableName)
 }
 
 // SaveTableData copies a DuckDB table to a parquet file and records its path.
-func (a *App) SaveTableData(tableName string) error {
+func (a *App) SaveTableData(ctx context.Context, tableName string) error {
 	if a.persist == nil {
 		return nil
 	}
 	path := a.persist.parquetPath(tableName)
 	safeTable := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(path)
-	if _, err := a.duck.ExecContext(a.ctx,
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx,
 		fmt.Sprintf(`COPY "%s" TO '%s' (FORMAT PARQUET)`, safeTable, safePath),
 	); err != nil {
 		return err
@@ -313,7 +311,7 @@ type AutoConnectResult struct {
 
 // AutoConnectAll tries to connect every saved connection on startup.
 // Failures are reported per-entry rather than aborting the whole list.
-func (a *App) AutoConnectAll() []AutoConnectResult {
+func (a *App) AutoConnectAll(ctx context.Context) []AutoConnectResult {
 	if a.persist == nil {
 		return nil
 	}
@@ -323,7 +321,7 @@ func (a *App) AutoConnectAll() []AutoConnectResult {
 	}
 	results := make([]AutoConnectResult, 0, len(conns))
 	for _, conn := range conns {
-		alias, err := a.ConnectSaved(conn.ID)
+		alias, err := a.ConnectSaved(ctx, conn.ID)
 		r := AutoConnectResult{ID: conn.ID, Name: conn.Name, Alias: alias}
 		if err != nil {
 			r.Error = err.Error()
@@ -336,22 +334,22 @@ func (a *App) AutoConnectAll() []AutoConnectResult {
 // ── SQL Views ─────────────────────────────────────────────────────────────────
 
 // CreateView creates or replaces a named DuckDB VIEW over the given SQL.
-func (a *App) CreateView(name, sql string) error {
-	_, err := a.duck.ExecContext(a.ctx,
+func (a *App) CreateView(ctx context.Context, name, sql string) error {
+	_, err := a.sess(ctx).duck.ExecContext(a.ctx,
 		fmt.Sprintf(`CREATE OR REPLACE VIEW "%s" AS %s`, escapeDoubleQuote(name), sql))
 	return err
 }
 
 // DropView removes a named VIEW if it exists.
-func (a *App) DropView(name string) error {
-	_, err := a.duck.ExecContext(a.ctx,
+func (a *App) DropView(ctx context.Context, name string) error {
+	_, err := a.sess(ctx).duck.ExecContext(a.ctx,
 		fmt.Sprintf(`DROP VIEW IF EXISTS "%s"`, escapeDoubleQuote(name)))
 	return err
 }
 
 // ConnectSaved loads any required extension and ATTACHes the saved connection.
 // Returns the alias used so the frontend can reference it in SQL.
-func (a *App) ConnectSaved(id string) (string, error) {
+func (a *App) ConnectSaved(ctx context.Context, id string) (string, error) {
 	if a.persist == nil {
 		return "", fmt.Errorf("persistence not available")
 	}
@@ -367,7 +365,7 @@ func (a *App) ConnectSaved(id string) (string, error) {
 			return "", fmt.Errorf("invalid S3 connection config: %w", err)
 		}
 		secretName := "sqg_s3_" + sanitizeAlias(conn.Name)
-		if err := a.createS3Secret(secretName, cfg); err != nil {
+		if err := a.createS3Secret(ctx, secretName, cfg); err != nil {
 			return "", fmt.Errorf("setting up S3 connection: %w", err)
 		}
 		return sanitizeAlias(conn.Name), nil
@@ -375,11 +373,11 @@ func (a *App) ConnectSaved(id string) (string, error) {
 
 	switch strings.ToLower(conn.Type) {
 	case "postgres":
-		if err := a.LoadExtension("postgres"); err != nil {
+		if err := a.LoadExtension(ctx, "postgres"); err != nil {
 			return "", fmt.Errorf("loading postgres extension: %w", err)
 		}
 	case "mysql":
-		if err := a.LoadExtension("mysql"); err != nil {
+		if err := a.LoadExtension(ctx, "mysql"); err != nil {
 			return "", fmt.Errorf("loading mysql extension: %w", err)
 		}
 	}
@@ -397,9 +395,9 @@ func (a *App) ConnectSaved(id string) (string, error) {
 
 	// Best-effort detach before re-attaching. Ignore "not found" and "already
 	// exists" — AttachDatabase handles the latter if DETACH couldn't run.
-	_, _ = a.duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, escapeDoubleQuote(alias)))
+	_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, escapeDoubleQuote(alias)))
 
-	if err := a.AttachDatabase(AttachOptions{
+	if err := a.AttachDatabase(ctx, AttachOptions{
 		Alias:    alias,
 		DSN:      dsn,
 		Type:     dbType,
@@ -412,7 +410,7 @@ func (a *App) ConnectSaved(id string) (string, error) {
 
 // DisconnectSaved DETACHes a previously connected saved connection.
 // For S3 connections it drops the associated httpfs secret instead.
-func (a *App) DisconnectSaved(id string) error {
+func (a *App) DisconnectSaved(ctx context.Context, id string) error {
 	if a.persist == nil {
 		return nil
 	}
@@ -422,10 +420,10 @@ func (a *App) DisconnectSaved(id string) error {
 	}
 	if strings.EqualFold(conn.Type, "s3") {
 		secretName := "sqg_s3_" + sanitizeAlias(conn.Name)
-		_, _ = a.duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", sanitizeAlias(secretName)))
+		_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", sanitizeAlias(secretName)))
 		return nil
 	}
-	return a.DetachDatabase(sanitizeAlias(conn.Name))
+	return a.DetachDatabase(ctx, sanitizeAlias(conn.Name))
 }
 
 // ── Schema explorer ───────────────────────────────────────────────────────────
@@ -445,8 +443,8 @@ type ColumnMeta struct {
 	Nullable bool   `json:"nullable"`
 }
 
-func (a *App) GetDatabaseSchemas(alias string) ([]SchemaInfo, error) {
-	rows, err := a.duck.QueryContext(a.ctx,
+func (a *App) GetDatabaseSchemas(ctx context.Context, alias string) ([]SchemaInfo, error) {
+	rows, err := a.sess(ctx).duck.QueryContext(a.ctx,
 		`SELECT schema_name FROM duckdb_schemas()
 		 WHERE database_name = ? AND internal = false
 		 ORDER BY schema_name`,
@@ -467,7 +465,7 @@ func (a *App) GetDatabaseSchemas(alias string) ([]SchemaInfo, error) {
 	return out, rows.Err()
 }
 
-func (a *App) GetSchemaTables(alias, schema string) ([]TableInfo, error) {
+func (a *App) GetSchemaTables(ctx context.Context, alias, schema string) ([]TableInfo, error) {
 	q := fmt.Sprintf(
 		`SELECT table_name AS name,
 		        CASE table_type WHEN 'VIEW' THEN 'view' ELSE 'table' END AS kind
@@ -476,7 +474,7 @@ func (a *App) GetSchemaTables(alias, schema string) ([]TableInfo, error) {
 		 ORDER BY kind, name`,
 		escapeDoubleQuote(alias),
 	)
-	rows, err := a.duck.QueryContext(a.ctx, q, schema)
+	rows, err := a.sess(ctx).duck.QueryContext(a.ctx, q, schema)
 	if err != nil {
 		return nil, err
 	}
@@ -492,8 +490,8 @@ func (a *App) GetSchemaTables(alias, schema string) ([]TableInfo, error) {
 	return out, rows.Err()
 }
 
-func (a *App) GetTableColumns(alias, schema, table string) ([]ColumnMeta, error) {
-	rows, err := a.duck.QueryContext(a.ctx,
+func (a *App) GetTableColumns(ctx context.Context, alias, schema, table string) ([]ColumnMeta, error) {
+	rows, err := a.sess(ctx).duck.QueryContext(a.ctx,
 		`SELECT column_name, data_type, is_nullable::BOOLEAN
 		 FROM duckdb_columns()
 		 WHERE database_name = ? AND schema_name = ? AND table_name = ?
@@ -600,8 +598,8 @@ var s3ImportableExts = map[string]bool{
 }
 
 // createS3Secret installs httpfs and creates a scoped DuckDB secret for one S3 connection.
-func (a *App) createS3Secret(secretName string, cfg S3ConnConfig) error {
-	if _, err := a.duck.ExecContext(a.ctx, `INSTALL httpfs; LOAD httpfs`); err != nil {
+func (a *App) createS3Secret(ctx context.Context, secretName string, cfg S3ConnConfig) error {
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, `INSTALL httpfs; LOAD httpfs`); err != nil {
 		return fmt.Errorf("loading httpfs: %w", err)
 	}
 	var parts []string
@@ -630,7 +628,7 @@ func (a *App) createS3Secret(secretName string, cfg S3ConnConfig) error {
 	if cfg.Bucket != "" {
 		parts = append(parts, fmt.Sprintf("SCOPE 's3://%s'", escapeSingleQuote(cfg.Bucket)))
 	}
-	_, err := a.duck.ExecContext(a.ctx,
+	_, err := a.sess(ctx).duck.ExecContext(a.ctx,
 		fmt.Sprintf("CREATE OR REPLACE SECRET %s (%s)", sanitizeAlias(secretName), strings.Join(parts, ", ")))
 	return err
 }
@@ -748,9 +746,9 @@ func (a *App) GetAppVersion() string { return appVersion }
 
 // GetDuckDBVersion returns the DuckDB version string (e.g. "v1.1.3") by
 // querying the runtime, so it always matches the bundled go-duckdb build.
-func (a *App) GetDuckDBVersion() (string, error) {
+func (a *App) GetDuckDBVersion(ctx context.Context) (string, error) {
 	var v string
-	if err := a.duck.QueryRow("SELECT version()").Scan(&v); err != nil {
+	if err := a.sess(ctx).duck.QueryRow("SELECT version()").Scan(&v); err != nil {
 		return "", err
 	}
 	return v, nil
@@ -937,7 +935,7 @@ func isNewerVersion(candidate, current string) bool {
 // MCP's materialize tools save tables that no table/data node refers to, and
 // queries on the canvas still read them. A snapshot that is missing or fails
 // to load is skipped so one bad file doesn't block the rest.
-func (a *App) RestoreSavedTables() ([]string, error) {
+func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
 	if a.persist == nil {
 		return []string{}, nil
 	}
@@ -951,7 +949,7 @@ func (a *App) RestoreSavedTables() ([]string, error) {
 			fmt.Printf("sql.garden: skipping saved table %q: %v\n", t.name, err)
 			continue
 		}
-		if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE OR REPLACE TABLE "%s" AS SELECT * FROM read_parquet('%s')`,
 			escapeDoubleQuote(t.name), escapeSingleQuote(t.path),
 		)); err != nil {
@@ -1001,8 +999,8 @@ type ColumnInfo struct {
 // ── Core query methods ────────────────────────────────────────────────────────
 
 // Query executes a SELECT and returns typed rows.
-func (a *App) Query(query string) (QueryResult, error) {
-	return a.runQuery(query, 0)
+func (a *App) Query(ctx context.Context, query string) (QueryResult, error) {
+	return a.runQuery(ctx, query, 0)
 }
 
 // QueryPreview executes a SELECT but returns at most maxRows rows, with
@@ -1010,17 +1008,17 @@ func (a *App) Query(query string) (QueryResult, error) {
 // remaining rows are still counted, but never scanned, normalized or sent to
 // the frontend: large results otherwise cross the bridge as one JSON object
 // per row and are parsed on the UI thread.
-func (a *App) QueryPreview(query string, maxRows int) (QueryResult, error) {
+func (a *App) QueryPreview(ctx context.Context, query string, maxRows int) (QueryResult, error) {
 	if maxRows <= 0 {
 		return QueryResult{}, fmt.Errorf("maxRows must be positive, got %d", maxRows)
 	}
-	return a.runQuery(query, maxRows)
+	return a.runQuery(ctx, query, maxRows)
 }
 
 // runQuery backs Query and QueryPreview. maxRows <= 0 means no limit.
-func (a *App) runQuery(query string, maxRows int) (QueryResult, error) {
+func (a *App) runQuery(ctx context.Context, query string, maxRows int) (QueryResult, error) {
 	start := time.Now()
-	rows, err := a.duck.QueryContext(a.ctx, query)
+	rows, err := a.sess(ctx).duck.QueryContext(a.ctx, query)
 	if err != nil {
 		return QueryResult{}, err
 	}
@@ -1086,14 +1084,14 @@ func (a *App) ClipboardSet(text string) {
 }
 
 // Exec runs a statement that returns no rows (CREATE, INSERT, DROP, etc.).
-func (a *App) Exec(query string) error {
-	_, err := a.duck.ExecContext(a.ctx, query)
+func (a *App) Exec(ctx context.Context, query string) error {
+	_, err := a.sess(ctx).duck.ExecContext(a.ctx, query)
 	return err
 }
 
 // GetTableInfo returns column metadata for a table (mirrors PRAGMA table_info).
-func (a *App) GetTableInfo(tableName string) ([]ColumnInfo, error) {
-	rows, err := a.duck.QueryContext(a.ctx,
+func (a *App) GetTableInfo(ctx context.Context, tableName string) ([]ColumnInfo, error) {
+	rows, err := a.sess(ctx).duck.QueryContext(a.ctx,
 		fmt.Sprintf("PRAGMA table_info('%s')", escapeSingleQuote(tableName)),
 	)
 	if err != nil {
@@ -1122,12 +1120,12 @@ func (a *App) GetTableInfo(tableName string) ([]ColumnInfo, error) {
 }
 
 // LoadExtension installs and loads a DuckDB extension by name.
-func (a *App) LoadExtension(name string) error {
-	if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", name)); err != nil {
-		if _, err2 := a.duck.ExecContext(a.ctx, fmt.Sprintf("INSTALL '%s'", name)); err2 != nil {
+func (a *App) LoadExtension(ctx context.Context, name string) error {
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", name)); err != nil {
+		if _, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("INSTALL '%s'", name)); err2 != nil {
 			return err2
 		}
-		if _, err2 := a.duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", name)); err2 != nil {
+		if _, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", name)); err2 != nil {
 			return err2
 		}
 	}
@@ -1197,7 +1195,7 @@ type AttachOptions struct {
 
 // AttachDatabase ATTACHes an external database into DuckDB so its tables are
 // queryable alongside local DuckDB tables.
-func (a *App) AttachDatabase(opts AttachOptions) error {
+func (a *App) AttachDatabase(ctx context.Context, opts AttachOptions) error {
 	// Build options clause — DuckDB requires all options inside one (…) block.
 	var optParts []string
 	if opts.Type != "" {
@@ -1216,7 +1214,7 @@ func (a *App) AttachDatabase(opts AttachOptions) error {
 		escapeDoubleQuote(opts.Alias),
 		optClause,
 	)
-	_, err := a.duck.ExecContext(a.ctx, stmt)
+	_, err := a.sess(ctx).duck.ExecContext(a.ctx, stmt)
 	if err != nil && strings.Contains(err.Error(), "already exists") {
 		// The alias is already attached (e.g. DETACH couldn't run because of open
 		// pool connections, or AutoConnectAll ran twice on hot-reload). The database
@@ -1228,8 +1226,8 @@ func (a *App) AttachDatabase(opts AttachOptions) error {
 
 // DetachDatabase removes an attached database. Returns nil if the alias was
 // never attached — DETACH IF EXISTS is not supported in this DuckDB version.
-func (a *App) DetachDatabase(alias string) error {
-	_, err := a.duck.ExecContext(a.ctx,
+func (a *App) DetachDatabase(ctx context.Context, alias string) error {
+	_, err := a.sess(ctx).duck.ExecContext(a.ctx,
 		fmt.Sprintf(`DETACH "%s"`, escapeDoubleQuote(alias)),
 	)
 	if err != nil && (strings.Contains(err.Error(), "not found") ||
@@ -1241,15 +1239,15 @@ func (a *App) DetachDatabase(alias string) error {
 }
 
 // ListAttachedDatabases returns the databases currently attached to DuckDB.
-func (a *App) ListAttachedDatabases() (QueryResult, error) {
-	return a.Query("SELECT database_name, path, type FROM duckdb_databases() WHERE database_name != 'memory' ORDER BY database_name")
+func (a *App) ListAttachedDatabases(ctx context.Context) (QueryResult, error) {
+	return a.Query(ctx, "SELECT database_name, path, type FROM duckdb_databases() WHERE database_name != 'memory' ORDER BY database_name")
 }
 
 // ── File import ──────────────────────────────────────────────────────────────
 // The browser can read a File's bytes; we receive them as base64, write to a
 // temp file on the real filesystem, and let DuckDB read it natively.
 
-func (a *App) ImportFileFromBase64(b64data, origFilename, tableName string) error {
+func (a *App) ImportFileFromBase64(ctx context.Context, b64data, origFilename, tableName string) error {
 	data, err := base64.StdEncoding.DecodeString(b64data)
 	if err != nil {
 		return fmt.Errorf("decoding file data: %w", err)
@@ -1271,22 +1269,22 @@ func (a *App) ImportFileFromBase64(b64data, origFilename, tableName string) erro
 
 	readFn := readFnForPath(tmpPath, origFilename)
 	safeTable := escapeDoubleQuote(tableName)
-	_, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE TABLE "%s" AS SELECT * FROM %s`, safeTable, readFn))
+	_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE TABLE "%s" AS SELECT * FROM %s`, safeTable, readFn))
 	return err
 }
 
 // ImportFromPath reads a file already on the local filesystem directly into DuckDB.
-func (a *App) ImportFromPath(filePath, tableName string) error {
+func (a *App) ImportFromPath(ctx context.Context, filePath, tableName string) error {
 	readFn := readFnForPath(filePath, filePath)
 	safeTable := escapeDoubleQuote(tableName)
-	if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 		`CREATE TABLE "%s" AS SELECT * FROM %s`, safeTable, readFn,
 	)); err != nil {
 		if !isCsvPath(filePath) {
 			return err
 		}
 		// Retry with all_varchar=true for the same DuckDB POINT-type false-positive.
-		_, err2 := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		_, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', all_varchar=true)`,
 			safeTable, escapeSingleQuote(filePath),
 		))
@@ -1298,9 +1296,9 @@ func (a *App) ImportFromPath(filePath, tableName string) error {
 // ImportFromUrl downloads a file over HTTP/HTTPS into a temp file and imports it.
 // The file extension is inferred from the URL path; Content-Type is used as a
 // fallback. This avoids the DuckDB httpfs extension entirely for plain HTTP URLs.
-func (a *App) ImportFromUrl(rawURL, tableName string) error {
+func (a *App) ImportFromUrl(ctx context.Context, rawURL, tableName string) error {
 	if strings.HasPrefix(rawURL, "s3://") {
-		return a.importFromS3(rawURL, tableName)
+		return a.importFromS3(ctx, rawURL, tableName)
 	}
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -1357,13 +1355,13 @@ func (a *App) ImportFromUrl(rawURL, tableName string) error {
 
 	readFn := readFnForPath(tmpPath, tmpPath)
 	safeTable := escapeDoubleQuote(tableName)
-	if _, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(
+	if _, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 		`CREATE TABLE "%s" AS SELECT * FROM %s`, safeTable, readFn,
 	)); err != nil && isCsvPath(tmpPath) {
 		// DuckDB's auto_detect sometimes misidentifies "(lat, lon)" coordinate
 		// strings as PostgreSQL POINT types, which require the postgres extension.
 		// Retry with all_varchar=true to skip type inference entirely.
-		_, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', all_varchar=true)`,
 			safeTable, escapeSingleQuote(tmpPath),
 		))
@@ -1373,7 +1371,7 @@ func (a *App) ImportFromUrl(rawURL, tableName string) error {
 
 // IngestFromUrl fetches a URL and appends or replaces a target DuckDB table.
 // conflictMode: "append" inserts new rows, "replace" recreates the table.
-func (a *App) IngestFromUrl(rawURL, tableName, conflictMode string) (int64, error) {
+func (a *App) IngestFromUrl(ctx context.Context, rawURL, tableName, conflictMode string) (int64, error) {
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, fmt.Errorf("building request: %w", err)
@@ -1426,21 +1424,21 @@ func (a *App) IngestFromUrl(rawURL, tableName, conflictMode string) (int64, erro
 
 	// Check if the target table already exists.
 	var exists int
-	_ = a.duck.QueryRowContext(a.ctx,
+	_ = a.sess(ctx).duck.QueryRowContext(a.ctx,
 		`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?`, tableName,
 	).Scan(&exists)
 
 	var rowsAdded int64
 	if conflictMode == "replace" || exists == 0 {
-		if _, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		if _, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE OR REPLACE TABLE "%s" AS SELECT * FROM %s`, safeTable, readFn,
 		)); err != nil {
 			return 0, err
 		}
-		_ = a.duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, safeTable)).Scan(&rowsAdded)
+		_ = a.sess(ctx).duck.QueryRowContext(a.ctx, fmt.Sprintf(`SELECT COUNT(*) FROM "%s"`, safeTable)).Scan(&rowsAdded)
 	} else {
 		// Append mode: insert rows from the fetched file into the existing table.
-		res, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		res, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`INSERT INTO "%s" SELECT * FROM %s`, safeTable, readFn,
 		))
 		if err != nil {
@@ -1452,14 +1450,14 @@ func (a *App) IngestFromUrl(rawURL, tableName, conflictMode string) (int64, erro
 }
 
 // importFromS3 imports a file from an S3-compatible store using DuckDB's httpfs extension.
-func (a *App) importFromS3(rawURL, tableName string) error {
+func (a *App) importFromS3(ctx context.Context, rawURL, tableName string) error {
 	creds, err := a.GetS3Credentials()
 	if err != nil {
 		return fmt.Errorf("loading S3 credentials: %w", err)
 	}
 
 	// Install and load httpfs (idempotent).
-	if _, err := a.duck.ExecContext(a.ctx, `INSTALL httpfs; LOAD httpfs`); err != nil {
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, `INSTALL httpfs; LOAD httpfs`); err != nil {
 		return fmt.Errorf("loading httpfs extension: %w", err)
 	}
 
@@ -1484,7 +1482,7 @@ func (a *App) importFromS3(rawURL, tableName string) error {
 		secretParts = append(secretParts, "URL_STYLE 'path'")
 	}
 	secretSQL := fmt.Sprintf("CREATE OR REPLACE SECRET sqg_s3 (%s)", strings.Join(secretParts, ", "))
-	if _, err := a.duck.ExecContext(a.ctx, secretSQL); err != nil {
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, secretSQL); err != nil {
 		return fmt.Errorf("configuring S3 secret: %w", err)
 	}
 
@@ -1508,26 +1506,26 @@ func (a *App) importFromS3(rawURL, tableName string) error {
 		readExpr = fmt.Sprintf("read_csv_auto('%s')", safeURL)
 	}
 
-	_, err = a.duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE TABLE "%s" AS SELECT * FROM %s`, safeTable, readExpr))
+	_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE TABLE "%s" AS SELECT * FROM %s`, safeTable, readExpr))
 	return err
 }
 
 // ImportSqliteFromPath imports all user tables from a SQLite file already on disk.
 // prefix is prepended to each table name (e.g. "crm_" → "crm_users"). Empty = no prefix.
 // Returns the DuckDB table names created.
-func (a *App) ImportSqliteFromPath(filePath, prefix string) ([]string, error) {
+func (a *App) ImportSqliteFromPath(ctx context.Context, filePath, prefix string) ([]string, error) {
 	alias := fmt.Sprintf("_sqg_%d", time.Now().UnixNano())
 	safePath := escapeSingleQuote(filePath)
 	safeAlias := escapeDoubleQuote(alias)
 
-	if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 		`ATTACH '%s' AS "%s" (TYPE SQLITE, READ_ONLY)`, safePath, safeAlias,
 	)); err != nil {
 		return nil, fmt.Errorf("attaching SQLite DB: %w", err)
 	}
-	defer a.duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, safeAlias)) //nolint:errcheck
+	defer a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, safeAlias)) //nolint:errcheck
 
-	tableRows, err := a.duck.QueryContext(a.ctx, fmt.Sprintf(
+	tableRows, err := a.sess(ctx).duck.QueryContext(a.ctx, fmt.Sprintf(
 		`SELECT table_name FROM information_schema.tables WHERE table_catalog = '%s' AND table_schema = 'main' ORDER BY table_name`,
 		escapeSingleQuote(alias),
 	))
@@ -1554,12 +1552,12 @@ func (a *App) ImportSqliteFromPath(filePath, prefix string) ([]string, error) {
 		if prefix != "" {
 			base = prefix + tbl
 		}
-		target, err := a.uniqueTableName(base)
+		target, err := a.uniqueTableName(ctx, base)
 		if err != nil {
 			continue
 		}
 		src := fmt.Sprintf(`"%s"."%s"`, safeAlias, escapeDoubleQuote(tbl))
-		if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE TABLE "%s" AS SELECT * FROM %s`, escapeDoubleQuote(target), src,
 		)); err != nil {
 			continue
@@ -1661,7 +1659,7 @@ func (a *App) SaveImageFileWithDialog(suggestedName, dataURL string) (string, er
 // ImportSqliteFromBase64 imports all user tables from a SQLite database file.
 // Native DuckDB (non-WASM) can ATTACH SQLite files directly.
 // Returns the DuckDB table names that were created.
-func (a *App) ImportSqliteFromBase64(b64data, origFilename string) ([]string, error) {
+func (a *App) ImportSqliteFromBase64(ctx context.Context, b64data, origFilename string) ([]string, error) {
 	data, err := base64.StdEncoding.DecodeString(b64data)
 	if err != nil {
 		return nil, fmt.Errorf("decoding file data: %w", err)
@@ -1685,15 +1683,15 @@ func (a *App) ImportSqliteFromBase64(b64data, origFilename string) ([]string, er
 	safePath := escapeSingleQuote(tmpPath)
 	safeAlias := escapeDoubleQuote(alias)
 
-	if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 		`ATTACH '%s' AS "%s" (TYPE SQLITE, READ_ONLY)`, safePath, safeAlias,
 	)); err != nil {
 		return nil, fmt.Errorf("attaching SQLite DB: %w", err)
 	}
-	defer a.duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, safeAlias)) //nolint:errcheck
+	defer a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, safeAlias)) //nolint:errcheck
 
 	// List user tables from the attached database
-	tableRows, err := a.duck.QueryContext(a.ctx, fmt.Sprintf(
+	tableRows, err := a.sess(ctx).duck.QueryContext(a.ctx, fmt.Sprintf(
 		`SELECT table_name FROM information_schema.tables WHERE table_catalog = '%s' AND table_schema = 'main' ORDER BY table_name`,
 		escapeSingleQuote(alias),
 	))
@@ -1716,12 +1714,12 @@ func (a *App) ImportSqliteFromBase64(b64data, origFilename string) ([]string, er
 
 	var created []string
 	for _, tbl := range srcTables {
-		target, err := a.uniqueTableName(tbl)
+		target, err := a.uniqueTableName(ctx, tbl)
 		if err != nil {
 			continue
 		}
 		src := fmt.Sprintf(`"%s"."%s"`, safeAlias, escapeDoubleQuote(tbl))
-		if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(
+		if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE TABLE "%s" AS SELECT * FROM %s`, escapeDoubleQuote(target), src,
 		)); err != nil {
 			continue
@@ -1732,10 +1730,10 @@ func (a *App) ImportSqliteFromBase64(b64data, origFilename string) ([]string, er
 }
 
 // uniqueTableName returns a name not already used in the main DuckDB schema.
-func (a *App) uniqueTableName(base string) (string, error) {
+func (a *App) uniqueTableName(ctx context.Context, base string) (string, error) {
 	name := base
 	for i := 1; i <= 100; i++ {
-		rows, err := a.duck.QueryContext(a.ctx, fmt.Sprintf(
+		rows, err := a.sess(ctx).duck.QueryContext(a.ctx, fmt.Sprintf(
 			`SELECT 1 FROM information_schema.tables WHERE table_schema = 'main' AND table_name = '%s' LIMIT 1`,
 			escapeSingleQuote(name),
 		))
@@ -1755,7 +1753,7 @@ func (a *App) uniqueTableName(base string) (string, error) {
 // CopyTableToParquet serialises a DuckDB table to Parquet and returns it
 // base64-encoded. Used by usePersistence to save table data to IndexedDB
 // (same as the web version) until the SQLite persistence layer is wired up.
-func (a *App) CopyTableToParquet(tableName string) (string, error) {
+func (a *App) CopyTableToParquet(ctx context.Context, tableName string) (string, error) {
 	tmp, err := os.CreateTemp("", "sqgarden_export_*.parquet")
 	if err != nil {
 		return "", err
@@ -1766,7 +1764,7 @@ func (a *App) CopyTableToParquet(tableName string) (string, error) {
 
 	safeTable := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(tmpPath)
-	if _, err := a.duck.ExecContext(a.ctx, fmt.Sprintf(`COPY "%s" TO '%s' (FORMAT PARQUET)`, safeTable, safePath)); err != nil {
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`COPY "%s" TO '%s' (FORMAT PARQUET)`, safeTable, safePath)); err != nil {
 		return "", err
 	}
 

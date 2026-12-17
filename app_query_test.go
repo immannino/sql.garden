@@ -2,26 +2,29 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"testing"
 
 	_ "github.com/marcboeker/go-duckdb"
 )
 
+// bg is a call that doesn't come from a window (like MCP): it uses the active session.
+var bg = context.Background()
+
 func newTestApp(t *testing.T) *App {
 	t.Helper()
-	db, err := sql.Open("duckdb", "")
+	s, err := newSession()
 	if err != nil {
 		t.Fatal(err)
 	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
-	return &App{ctx: context.Background(), duck: db}
+	t.Cleanup(func() { s.close() })
+	a := &App{ctx: context.Background()}
+	a.setActive(s)
+	return a
 }
 
 func TestQueryReturnsAllRows(t *testing.T) {
 	a := newTestApp(t)
-	r, err := a.Query("SELECT range AS n FROM range(10)")
+	r, err := a.Query(bg, "SELECT range AS n FROM range(10)")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +35,7 @@ func TestQueryReturnsAllRows(t *testing.T) {
 
 func TestQueryPreviewTruncatesButCountsAll(t *testing.T) {
 	a := newTestApp(t)
-	r, err := a.QueryPreview("SELECT range AS n, 'x' AS s FROM range(10)", 3)
+	r, err := a.QueryPreview(bg, "SELECT range AS n, 'x' AS s FROM range(10)", 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +52,7 @@ func TestQueryPreviewTruncatesButCountsAll(t *testing.T) {
 
 func TestQueryPreviewUnderLimitIsNotTruncated(t *testing.T) {
 	a := newTestApp(t)
-	r, err := a.QueryPreview("SELECT range AS n FROM range(3)", 3)
+	r, err := a.QueryPreview(bg, "SELECT range AS n FROM range(3)", 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,14 +63,14 @@ func TestQueryPreviewUnderLimitIsNotTruncated(t *testing.T) {
 
 func TestQueryPreviewRejectsNonPositiveLimit(t *testing.T) {
 	a := newTestApp(t)
-	if _, err := a.QueryPreview("SELECT 1", 0); err == nil {
+	if _, err := a.QueryPreview(bg, "SELECT 1", 0); err == nil {
 		t.Fatal("expected error for maxRows = 0")
 	}
 }
 
 func TestQueryReturnsColumnTypes(t *testing.T) {
 	a := newTestApp(t)
-	r, err := a.Query("SELECT 1::INTEGER AS i, 'a'::VARCHAR AS s")
+	r, err := a.Query(bg, "SELECT 1::INTEGER AS i, 'a'::VARCHAR AS s")
 	if err != nil {
 		t.Fatal(err)
 	}
