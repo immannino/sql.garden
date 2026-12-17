@@ -8,6 +8,7 @@
 //   fitMeasured    — a card reports its rendered content height (markdown).
 //   fitToContent   — explicit "Fit to content": exact size, pushes neighbours, undoable.
 
+import { sectionMembership, growSections } from '../lib/sectionGrow'
 import { useSchemaStore, type CanvasNode } from '../stores/schema'
 import { onQueryResult, useQueryResults, type NodeQueryResult } from './useQueryResults'
 import {
@@ -55,8 +56,29 @@ export function useAutoSize() {
   const store = useSchemaStore()
   const find = (id: string) => store.nodes.find((n) => n.id === id)
 
+  /**
+   * Run a size change, then grow any section whose members no longer fit
+   * (pushing sections it runs into). Membership is taken before the change.
+   * Sample loads with a section layout own their sections, so they're skipped.
+   */
+  function keepInSections<T>(change: () => T): T {
+    if (freshRelayout && Date.now() < freshUntil) return change()
+    const membership = sectionMembership(store.nodes)
+    const out = change()
+    if (membership.size) {
+      const { sizes, positions } = growSections(store.nodes, membership)
+      if (positions.size) store.updatePositions(positions)
+      for (const [id, { w, h }] of sizes) store.updateNodeSize(id, w, h)
+    }
+    return out
+  }
+
   /** Apply `size` to a node; fresh-load nodes push their batch-mates, others stay in free space. */
   function grow(node: CanvasNode, want: { w: number; h: number }, mode: 'free' | 'fresh') {
+    keepInSections(() => growNode(node, want, mode))
+  }
+
+  function growNode(node: CanvasNode, want: { w: number; h: number }, mode: 'free' | 'fresh') {
     const cur = bodySize(node)
     const target = { w: Math.max(cur.w, want.w), h: Math.max(cur.h, want.h) }
     if (!differs(target, cur)) return
@@ -136,7 +158,7 @@ export function useAutoSize() {
     const h = Math.min(640, Math.max(60, Math.ceil(contentH)))
     if (Math.abs(h - cur.h) <= EPS) return
     if (h < cur.h) {
-      store.setAutoSize(id, { h })
+      store.setAutoSize(id, { h }) // shrinking never needs a section to grow
       if (isFresh(id)) scheduleRelayout()
     } else grow(node, { w: cur.w, h }, isFresh(id) ? 'fresh' : 'free')
   }
@@ -181,13 +203,16 @@ export function useAutoSize() {
     }
     if (!size) return false
     store.snapshot()
-    const moves = pushNeighbors(node, size, store.nodes)
-    if (moves.size) store.updatePositions(moves)
-    store.setAutoSize(id, size)
+    const fitted = size
+    keepInSections(() => {
+      const moves = pushNeighbors(node, fitted, store.nodes)
+      if (moves.size) store.updatePositions(moves)
+      store.setAutoSize(id, fitted)
+    })
     return true
   }
 
-  return { fitNewNode, settleBatch, fitMeasured, fitToContent, onResult, fitToData, registerContentFitter }
+  return { fitNewNode, settleBatch, fitMeasured, fitToContent, onResult, fitToData, registerContentFitter, keepInSections }
 }
 
 /** Install the query-result listener once (App setup). Returns the unsubscribe function. */

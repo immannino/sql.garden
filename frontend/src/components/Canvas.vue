@@ -23,6 +23,7 @@ import { useCanvasPins } from '../composables/useCanvasPins'
 import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
 import { useAutoSize } from '../composables/useAutoSize'
+import { sectionMembership, growSections } from '../lib/sectionGrow'
 import { createFrameScheduler } from '../lib/frameScheduler'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
@@ -346,6 +347,8 @@ function onMouseDown(e: MouseEvent) {
 let lastResizeDown: { id: string; t: number; x: number; y: number } | null = null
 const DOUBLE_CLICK_MS = 350
 
+let resizeMembership: Map<string, string[]> | null = null
+
 function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }) {
   const now = performance.now()
   const prev = lastResizeDown
@@ -358,6 +361,9 @@ function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number
   schemaStore.snapshot()
   visibilityFrozen.value = true
   setGesturing(true)
+  // Which section holds what, before the resize: on release, sections grow to keep their members inside.
+  const resized = schemaStore.nodes.find((n) => n.id === payload.id)
+  resizeMembership = resized && resized.kind !== 'section' ? sectionMembership(schemaStore.nodes) : null
   resize.value = {
     id: payload.id,
     startMouse: { x: payload.mouseX, y: payload.mouseY },
@@ -473,7 +479,15 @@ function onMouseUp() {
   pointerFrame.flush()
   isPanning.value = false
   endDrag()
-  if (resize.value) visibilityFrozen.value = false
+  if (resize.value) {
+    visibilityFrozen.value = false
+    if (resizeMembership?.size) {
+      const { sizes, positions } = growSections(schemaStore.nodes, resizeMembership)
+      if (positions.size) schemaStore.updatePositions(positions)
+      for (const [id, { w, h }] of sizes) schemaStore.updateNodeSize(id, w, h)
+    }
+    resizeMembership = null
+  }
   resize.value = null
   marquee.value = null
   setGesturing(false)

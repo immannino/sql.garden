@@ -62,6 +62,8 @@ A freeform text/notes node. Supports standard Markdown including headings, lists
 
 A resizable container that groups related nodes together. Sections sit behind nodes on the canvas — drag nodes into a section to associate them visually.
 
+A node belongs to the section its centre sits in. When a node in a section gets bigger (a query's results come in, you resize it, or you use **Fit to Content**), the section grows to keep it inside. Sections only grow, never shrink. If a growing section would run into another section, that section moves out of the way along with its nodes. Undo reverts the whole change in one step.
+
 ## Node actions
 
 Right-click any node for context menu options:
