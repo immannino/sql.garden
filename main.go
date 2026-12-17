@@ -29,6 +29,11 @@ func main() {
 	})
 
 	app.Menu.Set(svc.buildMenu())
+	// Rebuild once the app has started: by then the workspace is open, so
+	// Open Recent and Close Workspace Folder can reflect it.
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		app.Menu.Set(svc.buildMenu())
+	})
 
 	// sqlgarden:// deep links. macOS delivers them as Apple Events; Windows
 	// passes them as argv[1] on launch. Wails v3 surfaces both as this event.

@@ -40,6 +40,13 @@ Run a SQL query and persist the results as a DuckDB table, then add it to the ca
 
 ## Canvas inspection
 
+### `get_workspace`
+Report where the open canvases are stored. The response starts with `Storage: app` (sql.garden's own database) or `Storage: folder`, followed by the workspace `Name:` and absolute `Path:`. In a [workspace folder](/guide/workspaces) the canvases are plain files that an agent can also read and edit directly; see the folder's `AGENTS.md`.
+
+_No parameters._
+
+---
+
 ### `list_canvases`
 Return all canvas tabs with their IDs and names. The active tab is marked `[active]`.
 

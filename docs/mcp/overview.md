@@ -10,6 +10,7 @@ sql.garden runs a local [Model Context Protocol](https://modelcontextprotocol.io
 - Move, resize, and color nodes
 - Materialize query results as persistent tables
 - Clear the canvas or fit the view
+- See whether the canvases are in a [workspace folder](/guide/workspaces), where the agent can also edit the files directly
 
 ## Supported clients
 

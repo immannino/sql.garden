@@ -21,10 +21,12 @@ export type {
     LearnTrack,
     MCPConfigStatus,
     QueryResult,
+    RecentWorkspace,
     S3Credentials,
     S3Object,
     SampleDataset,
     SchemaInfo,
     TableInfo,
-    UpdateInfo
+    UpdateInfo,
+    WorkspaceInfo
 } from "./models.js";

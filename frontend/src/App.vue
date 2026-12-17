@@ -36,7 +36,7 @@ import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
 const schemaStore = useSchemaStore()
-const { loadAll, startAutoSave } = usePersistence()
+const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave } = usePersistence()
 const { markAppReady } = useAppReady()
 const { loadTheme } = useTheme()
 const { selectedIds } = useSelection()
@@ -52,6 +52,42 @@ const settingsInitialTab = ref<'appearance' | 'mcp' | 'updates' | undefined>(und
 const showDatasetPicker = ref(false)
 const showHelp = ref(false)
 const updateBanner = ref(false)
+
+// ── Workspace folders (desktop) ──────────────────────────────────────────────
+// Where this window's canvases are stored: the app's own storage, or a folder.
+const workspace = ref<{ kind: string; path: string; name: string } | null>(null)
+// Set when files in the open folder changed outside the app; saving is paused.
+const changedOnDisk = ref('')
+
+async function refreshWorkspace() {
+  const { GetWorkspaceInfo } = await import('../bindings/sql.garden/app')
+  workspace.value = await GetWorkspaceInfo()
+}
+
+// Saves, switches this window's workspace (the Go call shows any dialogs),
+// then reloads the window onto it. A cancelled dialog changes nothing.
+async function switchWorkspace(run: () => Promise<{ kind: string } | void>) {
+  try {
+    await saveAndStopAutoSave()
+  } catch (e) {
+    startAutoSave()
+    window.alert(`The canvas couldn't be saved, so the workspace wasn't changed.\n\n${e}`)
+    return
+  }
+  try {
+    const res = await run()
+    if (res && !res.kind) { startAutoSave(); return } // cancelled
+    window.location.reload()
+  } catch (e) {
+    startAutoSave()
+    window.alert(String(e))
+  }
+}
+
+function reloadFromDisk() {
+  stopAutoSave() // the folder wins; the app's version is in .garden/unsaved-canvas.json
+  window.location.reload()
+}
 const loadError = ref<string | null>(null)
 const pendingPackUrl = ref<string | null>(null)
 const packImporting = ref(false)
@@ -1505,6 +1541,17 @@ onMounted(async () => {
       if (packURL) pendingPackUrl.value = packURL
     }
     EventsOn('deep-link:import', () => { takeDeepLink() })
+    // Workspace folders
+    const ws = await import('../bindings/sql.garden/app')
+    EventsOn('menu:workspace-open',    () => switchWorkspace(() => ws.OpenWorkspaceFolder()))
+    EventsOn('menu:workspace-save-as', () => switchWorkspace(() => ws.SaveAsWorkspaceFolder()))
+    EventsOn('menu:workspace-close',   () => switchWorkspace(() => ws.CloseWorkspaceFolder()))
+    wailsUnsubs.push(Events.On('menu:workspace-open-recent', (e) => {
+      const path = e.data as string
+      if (path) switchWorkspace(() => ws.OpenWorkspacePath(path))
+    }))
+    wailsUnsubs.push(Events.On('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') }))
+    refreshWorkspace().catch(console.warn)
     takeDeepLink()
   }
   // Web sandbox: check for ?import=<url> query param (deep-link equivalent for browser)
@@ -1570,13 +1617,6 @@ onUnmounted(async () => {
 
 <template>
   <div class="app-shell">
-    <!-- Update available banner -->
-    <div v-if="updateBanner" class="update-banner">
-      <span>A new version of sql.garden is available.</span>
-      <button class="update-banner-settings" @click="settingsInitialTab = 'updates'; showSettings = true">View in Settings</button>
-      <button class="update-banner-close" @click="updateBanner = false">✕</button>
-    </div>
-
     <!-- Toolbar -->
     <header class="toolbar" @dblclick="onToolbarDblClick">
       <!-- macOS traffic-light spacer (TitleBarHiddenInset — desktop only) -->
@@ -1588,6 +1628,14 @@ onUnmounted(async () => {
           <span class="status-text">
             {{ initError ? 'DuckDB error' : isLoading ? 'Initializing DuckDB…' : 'DuckDB ready' }}
           </span>
+        </div>
+        <div
+          v-if="workspace?.kind === 'folder'"
+          class="workspace-chip"
+          :title="`Workspace folder: ${workspace.path}`"
+        >
+          <svg viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7z" stroke="currentColor" stroke-width="1.3"/></svg>
+          <span>{{ workspace.name }}</span>
         </div>
       </div>
 
@@ -1784,6 +1832,18 @@ onUnmounted(async () => {
         </button>
       </div>
     </header>
+    <!-- Update available banner -->
+    <div v-if="updateBanner" class="update-banner">
+      <span>A new version of sql.garden is available.</span>
+      <button class="update-banner-settings" @click="settingsInitialTab = 'updates'; showSettings = true">View in Settings</button>
+      <button class="update-banner-close" @click="updateBanner = false">✕</button>
+    </div>
+    <!-- Workspace folder changed outside the app: saving is paused until reload -->
+    <div v-if="changedOnDisk" class="update-banner disk-banner" :title="changedOnDisk">
+      <span>Files in this workspace changed outside sql.garden. Changes made here aren't being saved.</span>
+      <button class="update-banner-settings" @click="reloadFromDisk">Reload from folder</button>
+    </div>
+
 
     <!-- Canvas tabs -->
     <CanvasTabs
@@ -2046,6 +2106,25 @@ onUnmounted(async () => {
   padding: 0 4px;
 }
 .update-banner-close:hover { color: var(--text-primary); }
+.disk-banner {
+  background: rgba(220, 80, 60, 0.12);
+  border-bottom-color: rgba(220, 80, 60, 0.35);
+}
+.workspace-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  max-width: 220px;
+  white-space: nowrap;
+}
+.workspace-chip svg { width: 12px; height: 12px; flex-shrink: 0; }
+.workspace-chip span { overflow: hidden; text-overflow: ellipsis; }
 
 .toolbar {
   height: 44px;
