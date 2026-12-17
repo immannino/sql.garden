@@ -153,7 +153,7 @@ func (a *App) GetAISettings() (AISettings, error) {
 	if a.persist == nil {
 		return defaultAISettings(), nil
 	}
-	raw, err := a.persist.getSetting(aiSettingsKey)
+	raw, err := a.persist.getSecretSetting(aiSettingsKey)
 	if err != nil || raw == "" {
 		return defaultAISettings(), nil
 	}
@@ -172,7 +172,7 @@ func (a *App) SaveAISettings(s AISettings) error {
 	if err != nil {
 		return err
 	}
-	return a.persist.saveSetting(aiSettingsKey, string(raw))
+	return a.persist.saveSecretSetting(aiSettingsKey, string(raw))
 }
 
 func defaultAISettings() AISettings {

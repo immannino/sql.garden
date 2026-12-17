@@ -32,3 +32,17 @@ S3 credentials are separate from database connections. Configure them in **Setti
 | Region | Required for AWS SigV4 signing (e.g. `us-east-1`) |
 
 Once configured, you can import files via the `s3://` URI scheme or browse your buckets in the S3 panel.
+
+## Where secrets are stored
+
+On the desktop app, secrets never sit in sql.garden's own files:
+
+- **Connection strings** (which can include passwords and keys)
+- **S3 access key and secret** from Settings → S3 Storage
+- **AI provider API key**
+
+They are kept in your operating system's credential store: the **macOS Keychain**, **Windows Credential Manager**, or the **Secret Service** on Linux, under the service name `sql.garden`. The app's database (`state.db`) only records that a secret exists.
+
+When you upgrade from a version that stored them in plain text, they're moved on first launch, and `state.db` is rewritten so the old values don't remain in the file.
+
+If no credential store is available (for example a Linux machine without a Secret Service), secrets stay in `state.db` as before and the app logs a warning.

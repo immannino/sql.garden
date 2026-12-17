@@ -3,6 +3,7 @@ package main
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,6 +16,9 @@ import (
 type PersistenceDB struct {
 	db      *sql.DB
 	dataDir string // directory where parquet snapshots are written
+
+	secrets       secretStore // OS credential store for connection strings; nil = keep in SQLite
+	keyringWarned bool
 }
 
 func newPersistenceDB() (*PersistenceDB, error) {
@@ -22,7 +26,11 @@ func newPersistenceDB() (*PersistenceDB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("finding config dir: %w", err)
 	}
-	appDir := filepath.Join(configDir, "sql.garden")
+	return openPersistenceDB(filepath.Join(configDir, "sql.garden"), osKeyring{service: keyringService})
+}
+
+// openPersistenceDB opens (creating if needed) the state database in appDir.
+func openPersistenceDB(appDir string, secrets secretStore) (*PersistenceDB, error) {
 	dataDir := filepath.Join(appDir, "data")
 
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -41,7 +49,11 @@ func newPersistenceDB() (*PersistenceDB, error) {
 		return nil, fmt.Errorf("migrating schema: %w", err)
 	}
 
-	return &PersistenceDB{db: db, dataDir: dataDir}, nil
+	p := &PersistenceDB{db: db, dataDir: dataDir, secrets: secrets}
+	if err := p.migrateConnectionSecrets(); err != nil {
+		log.Printf("sql.garden: moving connection strings to the credential store: %v", err)
+	}
+	return p, nil
 }
 
 func migrateSchema(db *sql.DB) error {
@@ -73,7 +85,14 @@ func migrateSchema(db *sql.DB) error {
 			updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now'))
 		);
 	`)
-	return err
+	if err != nil {
+		return err
+	}
+	// Freed pages are zeroed, so removed connection strings don't linger in the file.
+	if _, err := db.Exec(`PRAGMA secure_delete = ON`); err != nil {
+		return err
+	}
+	return addColumnIfMissing(db, "saved_connections", "dsn_in_keyring", "INTEGER NOT NULL DEFAULT 0")
 }
 
 // ── App settings ──────────────────────────────────────────────────────────────
@@ -199,10 +218,15 @@ func (p *PersistenceDB) saveConnection(conn ConnectionRecord) (ConnectionRecord,
 	if conn.CreatedAt == 0 {
 		conn.CreatedAt = time.Now().Unix()
 	}
+	dsnColumn, inKeyring := p.storeDSN(conn.ID, conn.DSN)
+	if inKeyring == 0 && p.secrets != nil {
+		// Empty DSN, or the store failed: make sure no stale secret is left behind.
+		_ = p.secrets.Delete(keyringAccount(conn.ID))
+	}
 	_, err := p.db.Exec(
-		`INSERT OR REPLACE INTO saved_connections (id, name, type, dsn, read_only, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
-		conn.ID, conn.Name, conn.Type, conn.DSN, boolToInt(conn.ReadOnly), conn.CreatedAt,
+		`INSERT OR REPLACE INTO saved_connections (id, name, type, dsn, dsn_in_keyring, read_only, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		conn.ID, conn.Name, conn.Type, dsnColumn, inKeyring, boolToInt(conn.ReadOnly), conn.CreatedAt,
 	)
 	return conn, err
 }
@@ -216,7 +240,7 @@ func boolToInt(b bool) int {
 
 func (p *PersistenceDB) listConnections() ([]ConnectionRecord, error) {
 	rows, err := p.db.Query(
-		`SELECT id, name, type, dsn, read_only, created_at
+		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at
 		 FROM saved_connections ORDER BY created_at`,
 	)
 	if err != nil {
@@ -227,11 +251,12 @@ func (p *PersistenceDB) listConnections() ([]ConnectionRecord, error) {
 	var conns []ConnectionRecord
 	for rows.Next() {
 		var c ConnectionRecord
-		var readOnly int
-		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &readOnly, &c.CreatedAt); err != nil {
+		var readOnly, inKeyring int
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt); err != nil {
 			return nil, err
 		}
 		c.ReadOnly = readOnly != 0
+		c.DSN = p.loadDSN(c.ID, c.DSN, inKeyring)
 		conns = append(conns, c)
 	}
 	return conns, rows.Err()
@@ -239,21 +264,32 @@ func (p *PersistenceDB) listConnections() ([]ConnectionRecord, error) {
 
 func (p *PersistenceDB) getConnection(id string) (ConnectionRecord, error) {
 	var c ConnectionRecord
-	var readOnly int
+	var readOnly, inKeyring int
 	err := p.db.QueryRow(
-		`SELECT id, name, type, dsn, read_only, created_at
+		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at
 		 FROM saved_connections WHERE id = ?`, id,
-	).Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &readOnly, &c.CreatedAt)
+	).Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt)
 	if err == sql.ErrNoRows {
 		return ConnectionRecord{}, fmt.Errorf("connection %q not found", id)
 	}
+	if err != nil {
+		return ConnectionRecord{}, err
+	}
 	c.ReadOnly = readOnly != 0
-	return c, err
+	c.DSN = p.loadDSN(c.ID, c.DSN, inKeyring)
+	return c, nil
 }
 
 func (p *PersistenceDB) deleteConnection(id string) error {
-	_, err := p.db.Exec(`DELETE FROM saved_connections WHERE id = ?`, id)
-	return err
+	if _, err := p.db.Exec(`DELETE FROM saved_connections WHERE id = ?`, id); err != nil {
+		return err
+	}
+	if p.secrets != nil {
+		if err := p.secrets.Delete(keyringAccount(id)); err != nil {
+			log.Printf("sql.garden: connection %s: removing its connection string from the credential store: %v", id, err)
+		}
+	}
+	return nil
 }
 
 // removeTableData deletes the SQLite record and returns the parquet path so the
