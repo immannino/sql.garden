@@ -188,7 +188,7 @@ func TestSaveAsWorkspace(t *testing.T) {
 	}
 
 	// Closing returns to app storage, which still has the old canvas.
-	if err := a.CloseWorkspaceFolder(bg); err != nil {
+	if _, err := a.CloseWorkspaceFolder(bg); err != nil {
 		t.Fatal(err)
 	}
 	if a.GetWorkspaceInfo(bg).Kind != "app" {

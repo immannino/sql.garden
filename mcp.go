@@ -40,7 +40,7 @@ type rpcError struct {
 type mcpServer struct {
 	app      *App
 	sessions sync.Map // sessionID → chan rpcResponse (legacy SSE transport)
-	subs     sync.Map // subID → chan CanvasAction (canvas stream)
+	subs     sync.Map // subID → canvasSub (canvas stream, one per window)
 	srv      *http.Server
 }
 
@@ -230,11 +230,25 @@ func (ms *mcpServer) handle(req rpcRequest) *rpcResponse {
 }
 
 func (ms *mcpServer) callTool(name string, args map[string]any) string {
+	// MCP calls don't come from a window: they use the workspace named by the
+	// optional workspace argument, else the active one (the last-focused window's).
+	ctx := context.Background()
+	if ref, _ := args["workspace"].(string); ref != "" {
+		s, err := ms.app.sessionByWorkspace(ref)
+		if err != nil {
+			return "Error: " + err.Error()
+		}
+		ctx = withSession(ctx, s)
+	}
+	if name == "list_workspaces" {
+		return ms.app.toolListWorkspaces()
+	}
 	var actions []CanvasAction
-	// MCP calls don't come from a window, so they use the active session.
-	result := ms.app.execTool(context.Background(), name, args, &actions)
+	result := ms.app.execTool(ctx, name, args, &actions)
+	// Canvas changes go to the window showing that workspace.
+	target := ms.app.windowNameOf(ms.app.sess(ctx))
 	for _, ca := range actions {
-		ms.pushCanvas(ca)
+		ms.pushCanvas(ca, target)
 	}
 	return result
 }
@@ -248,7 +262,7 @@ func (ms *mcpServer) handleCanvasStream(w http.ResponseWriter, r *http.Request) 
 
 	id := randID()
 	ch := make(chan CanvasAction, 32)
-	ms.subs.Store(id, ch)
+	ms.subs.Store(id, canvasSub{ch: ch, window: r.URL.Query().Get("window")})
 	defer ms.subs.Delete(id)
 
 	fmt.Fprintf(w, ": connected\n\n")
@@ -266,11 +280,22 @@ func (ms *mcpServer) handleCanvasStream(w http.ResponseWriter, r *http.Request) 
 	}
 }
 
-func (ms *mcpServer) pushCanvas(ca CanvasAction) {
+// canvasSub is one window's subscription to canvas actions.
+type canvasSub struct {
+	ch     chan CanvasAction
+	window string // the window's name; "" for clients that don't say
+}
+
+// pushCanvas sends a canvas action to the window named target (and to
+// subscribers that didn't name a window); with target "", to every window.
+func (ms *mcpServer) pushCanvas(ca CanvasAction, target string) {
 	ms.subs.Range(func(_, v any) bool {
-		ch := v.(chan CanvasAction)
+		sub := v.(canvasSub)
+		if target != "" && sub.window != "" && sub.window != target {
+			return true
+		}
 		select {
-		case ch <- ca:
+		case sub.ch <- ca:
 		default:
 		}
 		return true
@@ -279,10 +304,35 @@ func (ms *mcpServer) pushCanvas(ca CanvasAction) {
 
 // ── MCP tool definitions ──────────────────────────────────────────────────────
 
+// Every tool takes an optional workspace argument: which open workspace
+// (window) it acts on. Added here so no tool can miss it.
+func init() {
+	for _, t := range mcpToolDefs {
+		if t["name"] == "list_workspaces" {
+			continue
+		}
+		schema := t["inputSchema"].(map[string]any)
+		props, _ := schema["properties"].(map[string]any)
+		if props == nil {
+			props = map[string]any{}
+			schema["properties"] = props
+		}
+		props["workspace"] = map[string]any{
+			"type":        "string",
+			"description": "Which open workspace to act on: its name, its folder path, or \"app\" for the app's own canvases (see list_workspaces). Omit to use the active one.",
+		}
+	}
+}
+
 var mcpToolDefs = []map[string]any{
 	{
 		"name":        "list_tables",
 		"description": "List every table and its columns in sql.garden's DuckDB instance (including attached databases).",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+	},
+	{
+		"name":        "list_workspaces",
+		"description": "List the workspaces open in sql.garden, one per window: the app's own canvases (\"app\") and workspace folders (name and path). The active one, the window the user last worked in, is marked [active]; tools use it unless you pass workspace.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{

@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"sort"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -11,14 +13,19 @@ import (
 
 // A session is one open workspace: its own DuckDB engine (tables, views,
 // attached databases, secrets) and its store (the app's own storage, or a
-// workspace folder). Each window will get its own session; for now windows
-// and MCP calls share the active one.
+// workspace folder). Each window shows one session, and a workspace is open
+// in at most one window.
 //
 // DuckDB connections aren't goroutine-safe: each session's engine is a
 // single connection (SetMaxOpenConns(1)), so its calls are serialized.
 type session struct {
 	duck  *sql.DB
 	store store
+
+	// The window showing this session (0 and "" until it's shown). Guarded
+	// by sessions.mu.
+	winID   uint
+	winName string
 }
 
 func newSession(st store) (*session, error) {
@@ -40,35 +47,93 @@ func (s *session) close() error {
 	return s.duck.Close()
 }
 
-// sessions tracks which session each window uses, and which one is active
-// (used by calls that don't come from a window: MCP, startup work).
+// storeKey identifies a workspace: its folder, or "app" for app storage.
+func storeKey(st store) string {
+	if st == nil || st.Folder() == "" {
+		return "app"
+	}
+	return st.Folder()
+}
+
+// sessions tracks which session each window shows, and which one is active:
+// the last-focused window's. Calls that don't come from a window (MCP,
+// startup work) use the active session.
 type sessions struct {
 	mu       sync.Mutex
 	byWindow map[uint]*session
 	active   *session
+	// closed remembers the session of each closed window: a closing window
+	// can still make a last call (its final save), which must reach its own
+	// workspace, never another window's.
+	closed map[uint]*session
 }
 
-// sess returns the session for the window that made this call, or the active
-// session when the call didn't come from a window.
+// sessionCtxKey carries a session chosen explicitly (MCP's workspace argument).
+type sessionCtxKey struct{}
+
+func withSession(ctx context.Context, s *session) context.Context {
+	return context.WithValue(ctx, sessionCtxKey{}, s)
+}
+
+// callerWindow returns the ID and name of the window that made the call.
+func callerWindow(ctx context.Context) (id uint, name string, ok bool) {
+	if ctx == nil {
+		return 0, "", false
+	}
+	w, ok := ctx.Value(application.WindowKey).(interface{ ID() uint })
+	if !ok || w == nil {
+		return 0, "", false
+	}
+	if n, ok := w.(interface{ Name() string }); ok {
+		name = n.Name()
+	}
+	return w.ID(), name, true
+}
+
+// windowOf returns the window that made the call, or nil.
+func windowOf(ctx context.Context) application.Window {
+	if ctx == nil {
+		return nil
+	}
+	w, _ := ctx.Value(application.WindowKey).(application.Window)
+	return w
+}
+
+// sess returns the session for this call: one chosen explicitly, else the
+// calling window's, else the active session.
 func (a *App) sess(ctx context.Context) *session {
-	a.sessions.mu.Lock()
-	defer a.sessions.mu.Unlock()
 	if ctx != nil {
-		// Any window value with an ID (application.Window has one).
-		if w, ok := ctx.Value(application.WindowKey).(interface{ ID() uint }); ok && w != nil {
-			if s, ok := a.sessions.byWindow[w.ID()]; ok {
-				return s
-			}
-			// A window we haven't seen: it shares the active session (one
-			// workspace for the whole app, as before).
-			if a.sessions.byWindow == nil {
-				a.sessions.byWindow = map[uint]*session{}
-			}
-			a.sessions.byWindow[w.ID()] = a.sessions.active
-			return a.sessions.active
+		if s, ok := ctx.Value(sessionCtxKey{}).(*session); ok && s != nil {
+			return s
 		}
 	}
-	return a.sessions.active
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	id, name, ok := callerWindow(ctx)
+	if !ok {
+		return a.sessions.active
+	}
+	if s, ok := a.sessions.byWindow[id]; ok {
+		return s
+	}
+	if s, ok := a.sessions.closed[id]; ok {
+		return s
+	}
+	// A window we haven't seen: the first window, created before startup
+	// opened its workspace. It shows the active session.
+	s := a.sessions.active
+	a.bindLocked(id, name, s)
+	return s
+}
+
+func (a *App) bindLocked(id uint, name string, s *session) {
+	if a.sessions.byWindow == nil {
+		a.sessions.byWindow = map[uint]*session{}
+	}
+	a.sessions.byWindow[id] = s
+	if s != nil && s.winID == 0 {
+		s.winID, s.winName = id, name
+	}
 }
 
 // setActive makes s the session used by calls that don't come from a window.
@@ -84,19 +149,62 @@ func (a *App) bindSession(ctx context.Context, s *session) *session {
 	a.sessions.mu.Lock()
 	defer a.sessions.mu.Unlock()
 	old := a.sessions.active
-	if ctx != nil {
-		if w, ok := ctx.Value(application.WindowKey).(interface{ ID() uint }); ok && w != nil {
-			if a.sessions.byWindow == nil {
-				a.sessions.byWindow = map[uint]*session{}
-			}
-			if prev, ok := a.sessions.byWindow[w.ID()]; ok {
-				old = prev
-			}
-			a.sessions.byWindow[w.ID()] = s
+	if id, name, ok := callerWindow(ctx); ok {
+		if prev, ok := a.sessions.byWindow[id]; ok {
+			old = prev
 		}
+		s.winID, s.winName = id, name
+		a.bindLocked(id, name, s)
 	}
 	a.sessions.active = s
 	return old
+}
+
+// bindWindow shows s in a new window and makes it active.
+func (a *App) bindWindow(id uint, name string, s *session) {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	s.winID, s.winName = id, name
+	a.bindLocked(id, name, s)
+	a.sessions.active = s
+}
+
+// windowFocused makes the window's session the active one, so MCP follows
+// the window the user last worked in.
+func (a *App) windowFocused(id uint) {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	if s, ok := a.sessions.byWindow[id]; ok && s != nil {
+		a.sessions.active = s
+	}
+}
+
+// windowClosed forgets the window and closes its session's engine, unless
+// it's the last one (the app is quitting; shutdown closes it).
+func (a *App) windowClosed(id uint) {
+	a.sessions.mu.Lock()
+	s := a.sessions.byWindow[id]
+	delete(a.sessions.byWindow, id)
+	if a.sessions.closed == nil {
+		a.sessions.closed = map[uint]*session{}
+	}
+	a.sessions.closed[id] = s
+	if a.sessions.active == s {
+		for _, other := range a.sessions.byWindow {
+			if other != nil {
+				a.sessions.active = other
+				break
+			}
+		}
+	}
+	inUse := a.sessions.active == s
+	for _, x := range a.sessions.byWindow {
+		inUse = inUse || x == s
+	}
+	a.sessions.mu.Unlock()
+	if s != nil && !inUse {
+		s.close()
+	}
 }
 
 // sessionInUse reports whether any window, or the active slot, still uses s.
@@ -112,6 +220,19 @@ func (a *App) sessionInUse(s *session) bool {
 		}
 	}
 	return false
+}
+
+// windowShowing returns the ID of the window showing the workspace with
+// this store key, if any.
+func (a *App) windowShowing(key string) (uint, bool) {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	for id, s := range a.sessions.byWindow {
+		if s != nil && storeKey(s.store) == key {
+			return id, true
+		}
+	}
+	return 0, false
 }
 
 // allSessions returns every distinct open session.
@@ -131,4 +252,50 @@ func (a *App) allSessions() []*session {
 		add(s)
 	}
 	return out
+}
+
+// openWorkspace describes a session for list_workspaces.
+type openWorkspace struct {
+	WorkspaceInfo
+	Active bool
+	s      *session
+}
+
+// openWorkspaces lists the open workspaces, the active one first.
+func (a *App) openWorkspaces() []openWorkspace {
+	a.sessions.mu.Lock()
+	active := a.sessions.active
+	a.sessions.mu.Unlock()
+	var out []openWorkspace
+	for _, s := range a.allSessions() {
+		out = append(out, openWorkspace{WorkspaceInfo: infoOf(s.store), Active: s == active, s: s})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Active != out[j].Active {
+			return out[i].Active
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+// sessionByWorkspace finds an open workspace by name, folder path or "app".
+func (a *App) sessionByWorkspace(ref string) (*session, error) {
+	ref = strings.TrimSpace(ref)
+	var matches []*session
+	for _, w := range a.openWorkspaces() {
+		switch {
+		case w.Kind == "app" && strings.EqualFold(ref, "app"),
+			w.Kind == "folder" && (ref == w.Path || strings.EqualFold(ref, w.Name)):
+			matches = append(matches, w.s)
+		}
+	}
+	switch len(matches) {
+	case 1:
+		return matches[0], nil
+	case 0:
+		return nil, fmt.Errorf("no open workspace %q; call list_workspaces to see the open ones", ref)
+	default:
+		return nil, fmt.Errorf("more than one open workspace is called %q; pass its path instead", ref)
+	}
 }

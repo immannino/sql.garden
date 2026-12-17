@@ -1210,8 +1210,9 @@ let mcpStream: EventSource | null = null
 // Unsubscribe functions for Wails runtime event listeners (desktop only).
 const wailsUnsubs: Array<() => void> = []
 
-function connectMCPStream() {
-  mcpStream = new EventSource('http://localhost:37421/canvas-stream')
+function connectMCPStream(windowName: string) {
+  // Naming the window means this window only gets MCP changes for its own workspace.
+  mcpStream = new EventSource(`http://localhost:37421/canvas-stream?window=${encodeURIComponent(windowName)}`)
   mcpStream.addEventListener('canvas-action', (e) => {
     try { handleCanvasAction(JSON.parse(e.data)) } catch { /* ignore malformed */ }
   })
@@ -1511,13 +1512,19 @@ let stopAutoSize: (() => void) | null = null
 onMounted(async () => {
   stopAutoSize = installAutoSize()
   if (IS_DESKTOP) {
-    const { Events } = await import('@wailsio/runtime')
-    const EventsOn = (name: string, cb: () => void) => { wailsUnsubs.push(Events.On(name, cb)) }
-    wailsUnsubs.push(Events.On('files-dropped', (e) => {
+    const { Events, Window } = await import('@wailsio/runtime')
+    // Wails sends events to every window. Events meant for one window carry its
+    // name as the sender; ignore those addressed to another window.
+    const myWindow = await Window.Name()
+    const onEvent = (name: string, cb: (e: { data: unknown }) => void) => {
+      wailsUnsubs.push(Events.On(name, (e) => { if (!e.sender || e.sender === myWindow) cb(e) }))
+    }
+    const EventsOn = (name: string, cb: () => void) => onEvent(name, () => cb())
+    onEvent('files-dropped', (e) => {
       const { paths, x, y } = e.data as { paths: string[] | null; x: number; y: number }
       handleFileDrop(x, y, paths ?? [])
-    }))
-    connectMCPStream()
+    })
+    connectMCPStream(myWindow)
     // Native menu → frontend bridge
     EventsOn('menu:add-query',      () => addQueryNode())
     EventsOn('menu:add-chart',      () => addChartNode())
@@ -1546,11 +1553,11 @@ onMounted(async () => {
     EventsOn('menu:workspace-open',    () => switchWorkspace(() => ws.OpenWorkspaceFolder()))
     EventsOn('menu:workspace-save-as', () => switchWorkspace(() => ws.SaveAsWorkspaceFolder()))
     EventsOn('menu:workspace-close',   () => switchWorkspace(() => ws.CloseWorkspaceFolder()))
-    wailsUnsubs.push(Events.On('menu:workspace-open-recent', (e) => {
+    onEvent('menu:workspace-open-recent', (e) => {
       const path = e.data as string
       if (path) switchWorkspace(() => ws.OpenWorkspacePath(path))
-    }))
-    wailsUnsubs.push(Events.On('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') }))
+    })
+    onEvent('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') })
     refreshWorkspace().catch(console.warn)
     takeDeepLink()
   }

@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -41,7 +42,7 @@ func infoOf(st store) WorkspaceInfo {
 // The window asks when it loads, so this also sets its title.
 func (a *App) GetWorkspaceInfo(ctx context.Context) WorkspaceInfo {
 	st := a.sess(ctx).store
-	if w, ok := ctx.Value(application.WindowKey).(application.Window); ok && w != nil {
+	if w := windowOf(ctx); w != nil {
 		w.SetTitle(windowTitle(st))
 	}
 	return infoOf(st)
@@ -53,31 +54,47 @@ func (a *App) GetWorkspaceInfo(ctx context.Context) WorkspaceInfo {
 // Kind "" when the user cancelled. The frontend saves before calling and
 // reloads after.
 func (a *App) OpenWorkspaceFolder(ctx context.Context) (WorkspaceInfo, error) {
-	dir, err := application.Get().Dialog.OpenFile().
-		SetTitle("Open Workspace Folder").
-		SetMessage("Choose a workspace folder, or an empty folder to start one").
-		CanChooseDirectories(true).
-		CanChooseFiles(false).
-		CanCreateDirectories(true).
-		PromptForSingleSelection()
+	dir, err := pickWorkspaceFolder("Open Workspace Folder")
 	if err != nil || dir == "" {
 		return WorkspaceInfo{}, err
 	}
 	return a.OpenWorkspacePath(ctx, dir)
 }
 
-// OpenWorkspacePath opens dir (e.g. from Open Recent) as this window's workspace.
+func pickWorkspaceFolder(title string) (string, error) {
+	return application.Get().Dialog.OpenFile().
+		SetTitle(title).
+		SetMessage("Choose a workspace folder, or an empty folder to start one").
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		PromptForSingleSelection()
+}
+
+// confirmMakeWorkspace asks before turning a folder with other files in it
+// into a workspace. Workspaces and empty folders need no question.
+func confirmMakeWorkspace(dir string) bool {
+	if isWorkspace(dir) || isEmptyDir(dir) {
+		return true
+	}
+	return confirm("Make this folder a workspace?",
+		fmt.Sprintf("%s isn't a sql.garden workspace yet. sql.garden will add garden.yml, canvases/, data/, AGENTS.md and .gitignore to it. Existing files aren't touched.", dir),
+		"Make Workspace")
+}
+
+// OpenWorkspacePath opens dir (e.g. from Open Recent) as this window's
+// workspace. If another window already shows it, that window is focused
+// instead and nothing changes here (Kind "").
 func (a *App) OpenWorkspacePath(ctx context.Context, dir string) (WorkspaceInfo, error) {
-	if !isWorkspace(dir) && !isEmptyDir(dir) {
-		if !confirm("Make this folder a workspace?",
-			fmt.Sprintf("%s isn't a sql.garden workspace yet. sql.garden will add garden.yml, canvases/, data/, AGENTS.md and .gitignore to it. Existing files aren't touched.", dir),
-			"Make Workspace") {
-			return WorkspaceInfo{}, nil
-		}
+	if !confirmMakeWorkspace(dir) {
+		return WorkspaceInfo{}, nil
 	}
 	fs, err := openFolderStore(dir)
 	if err != nil {
 		return WorkspaceInfo{}, err
+	}
+	if storeKey(a.sess(ctx).store) == storeKey(fs) || focusWindowShowing(a, storeKey(fs)) {
+		return WorkspaceInfo{}, nil
 	}
 	if err := a.switchStore(ctx, fs); err != nil {
 		return WorkspaceInfo{}, err
@@ -141,10 +158,25 @@ func (a *App) saveAsWorkspace(ctx context.Context, dir string) (WorkspaceInfo, e
 	return infoOf(fs), nil
 }
 
-// CloseWorkspaceFolder switches this window back to the app's own storage.
-// The folder is left as it is. The frontend saves before calling and reloads after.
-func (a *App) CloseWorkspaceFolder(ctx context.Context) error {
-	return a.switchStore(ctx, appStore{a.persist})
+// CloseWorkspaceFolder switches this window back to the app's own canvases.
+// The folder is left as it is. If another window already shows the app's
+// canvases, that window is focused and this one closes (Kind ""). The
+// frontend saves before calling and reloads after.
+func (a *App) CloseWorkspaceFolder(ctx context.Context) (WorkspaceInfo, error) {
+	if storeKey(a.sess(ctx).store) == "app" {
+		return WorkspaceInfo{}, nil
+	}
+	if focusWindowShowing(a, "app") {
+		if w := windowOf(ctx); w != nil {
+			w.Close()
+		}
+		return WorkspaceInfo{}, nil
+	}
+	st := appStore{a.persist}
+	if err := a.switchStore(ctx, st); err != nil {
+		return WorkspaceInfo{}, err
+	}
+	return infoOf(st), nil
 }
 
 // toolGetWorkspace is the get_workspace MCP tool.
@@ -154,6 +186,38 @@ func (a *App) toolGetWorkspace(ctx context.Context) string {
 		return "Storage: app (the canvases are in sql.garden's own database, not a folder). The user can move them into a folder with File → Save as Workspace Folder."
 	}
 	return fmt.Sprintf("Storage: folder\nName: %s\nPath: %s\nThe canvases are plain files in this folder; see AGENTS.md there for the layout. If you edit files directly, the app stops saving and asks the user to reload, so prefer the canvas tools while the user is working in the app.", info.Name, info.Path)
+}
+
+// toolListWorkspaces is the list_workspaces MCP tool.
+func (a *App) toolListWorkspaces() string {
+	ws := a.openWorkspaces()
+	if len(ws) == 0 {
+		return "No workspaces are open."
+	}
+	var b strings.Builder
+	for _, w := range ws {
+		mark := ""
+		if w.Active {
+			mark = " [active]"
+		}
+		if w.Kind == "folder" {
+			fmt.Fprintf(&b, "- %s (folder: %s)%s\n", w.Name, w.Path, mark)
+		} else {
+			fmt.Fprintf(&b, "- app (sql.garden's own canvases)%s\n", mark)
+		}
+	}
+	b.WriteString("Pass a workspace's name, path or \"app\" as workspace to target it.")
+	return b.String()
+}
+
+// windowNameOf returns the name of the window showing s, or "".
+func (a *App) windowNameOf(s *session) string {
+	if s == nil {
+		return ""
+	}
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	return s.winName
 }
 
 // RecentWorkspace is an entry in File → Open Recent.
@@ -184,12 +248,10 @@ func (a *App) switchStore(ctx context.Context, st store) error {
 		old.close()
 	}
 	a.rememberWorkspace(st.Folder())
-	if w, ok := ctx.Value(application.WindowKey).(application.Window); ok && w != nil {
+	if w := windowOf(ctx); w != nil {
 		w.SetTitle(windowTitle(st))
 	}
-	if app := application.Get(); app != nil {
-		app.Menu.Set(a.buildMenu()) // refresh Open Recent
-	}
+	a.refreshMenu() // Open Recent, Close Workspace Folder
 	return nil
 }
 
