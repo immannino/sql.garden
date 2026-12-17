@@ -266,6 +266,15 @@ export function IngestFromUrl(rawURL: string, tableName: string, conflictMode: s
 }
 
 /**
+ * KeepUnsavedCanvas stores the window's canvas (as the app had it) in the
+ * workspace folder's .garden/unsaved-canvas.json, before the window replaces
+ * it with the folder's version. Does nothing for app storage.
+ */
+export function KeepUnsavedCanvas(nodesJSON: string): $CancellablePromise<void> {
+    return $Call.ByID(1103238626, nodesJSON);
+}
+
+/**
  * ListAttachedDatabases returns the databases currently attached to DuckDB.
  */
 export function ListAttachedDatabases(): $CancellablePromise<$models.QueryResult> {

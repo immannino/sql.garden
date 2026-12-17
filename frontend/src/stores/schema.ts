@@ -381,6 +381,27 @@ export const useSchemaStore = defineStore('schema', () => {
     nodes.value = JSON.parse(next)
   }
 
+  /**
+   * Bumped after the canvas is reloaded from a workspace folder's files.
+   * Query nodes re-run when it changes: their SQL or the data may be new,
+   * and Vue keeps the same components (same node ids) across a reload.
+   */
+  const reloadGeneration = ref(0)
+  function markReloaded() { reloadGeneration.value++ }
+
+  /** Forgets undo/redo history (after restoring a saved canvas: restoring isn't an edit). */
+  function resetHistory() {
+    _undoStack.value = []
+    _redoStack.value = []
+  }
+
+  /** Makes `nodesJson` (a serializeNodes() result) the next undo step. */
+  function pushUndoState(nodesJson: string) {
+    _undoStack.value.push(nodesJson)
+    if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
+    _redoStack.value = []
+  }
+
   const canUndo = computed(() => _undoStack.value.length > 0)
   const canRedo = computed(() => _redoStack.value.length > 0)
 
@@ -667,6 +688,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, undo, redo, canUndo, canRedo,
+    snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

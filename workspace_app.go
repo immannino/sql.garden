@@ -185,7 +185,7 @@ func (a *App) toolGetWorkspace(ctx context.Context) string {
 	if info.Kind != "folder" {
 		return "Storage: app (the canvases are in sql.garden's own database, not a folder). The user can move them into a folder with File → Save as Workspace Folder."
 	}
-	return fmt.Sprintf("Storage: folder\nName: %s\nPath: %s\nThe canvases are plain files in this folder; see AGENTS.md there for the layout. If you edit files directly, the app stops saving and asks the user to reload, so prefer the canvas tools while the user is working in the app.", info.Name, info.Path)
+	return fmt.Sprintf("Storage: folder\nName: %s\nPath: %s\nThe canvases are plain files in this folder; see AGENTS.md there for the layout. If you edit files directly, the app reloads them within a second or so (the files win; the user can undo back to the app's version), so prefer the canvas tools for changes the user should see as edits.", info.Name, info.Path)
 }
 
 // toolListWorkspaces is the list_workspaces MCP tool.
@@ -220,6 +220,15 @@ func (a *App) windowNameOf(s *session) string {
 	return s.winName
 }
 
+// KeepUnsavedCanvas stores the window's canvas (as the app had it) in the
+// workspace folder's .garden/unsaved-canvas.json, before the window replaces
+// it with the folder's version. Does nothing for app storage.
+func (a *App) KeepUnsavedCanvas(ctx context.Context, nodesJSON string) {
+	if fs, ok := a.sess(ctx).store.(*folderStore); ok {
+		fs.KeepUnsaved(nodesJSON)
+	}
+}
+
 // RecentWorkspace is an entry in File → Open Recent.
 type RecentWorkspace struct {
 	Path   string `json:"path"`
@@ -244,6 +253,7 @@ func (a *App) switchStore(ctx context.Context, st store) error {
 		return err
 	}
 	old := a.bindSession(ctx, s)
+	a.watchSession(s)
 	if old != nil && !a.sessionInUse(old) {
 		old.close()
 	}

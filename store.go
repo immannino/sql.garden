@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"sql.garden/internal/workspace"
 )
@@ -100,6 +101,11 @@ type folderStore struct {
 
 	mu    sync.Mutex
 	known map[string][32]byte // content files as last read or written by the app
+
+	knownData  fingerprint     // data/*.parquet as the app last left it
+	dataWrites atomic.Int32    // table writes in progress
+	listed     map[string]bool // tables in data/ at the last ListTableData
+	gone       []string        // tables whose file disappeared since then
 }
 
 // openFolderStore opens dir as a workspace, creating one there when it isn't
@@ -146,6 +152,7 @@ func (s *folderStore) LoadCanvasState() (string, error) {
 		log.Printf("sql.garden: workspace %s: %s", s.dir, p)
 	}
 	s.known = snapshotContent(s.dir)
+	s.knownData = dataPart(watchFingerprint(s.dir))
 	if len(st.Canvases) == 0 {
 		return "", nil
 	}
@@ -206,11 +213,35 @@ func (s *folderStore) ListTableData() ([]savedTable, error) {
 	}
 	sort.Strings(files)
 	out := make([]savedTable, 0, len(files))
+	listed := map[string]bool{}
 	for _, f := range files {
-		out = append(out, savedTable{name: strings.TrimSuffix(filepath.Base(f), ".parquet"), path: f})
+		name := strings.TrimSuffix(filepath.Base(f), ".parquet")
+		out = append(out, savedTable{name: name, path: f})
+		listed[name] = true
 	}
+	s.mu.Lock()
+	s.gone = nil
+	for name := range s.listed {
+		if !listed[name] {
+			s.gone = append(s.gone, name)
+		}
+	}
+	s.listed = listed
+	s.mu.Unlock()
 	return out, nil
 }
+
+// GoneTables lists tables whose parquet file was in data/ at the previous
+// ListTableData and isn't any more (deleted outside the app).
+func (s *folderStore) GoneTables() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gone
+}
+
+// KeepUnsaved stores the app's canvas as an undo point before it's replaced
+// by the folder's version.
+func (s *folderStore) KeepUnsaved(js string) { s.keepUnsaved(js) }
 
 func (s *folderStore) RemoveTableData(table string) (string, error) {
 	return s.TableDataPath(table)

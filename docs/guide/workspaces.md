@@ -34,14 +34,23 @@ Some things belong to you, not to a workspace, so they stay in the app wherever 
 
 ## Editing outside the app
 
-You can edit a workspace's files while it's open in sql.garden, in an editor, with git, or through an AI agent. sql.garden never overwrites those edits. If the files change, sql.garden stops saving and shows a banner. Click **Reload from folder** to load the edited files; the folder's version wins.
+You can edit a workspace's files while it's open in sql.garden, in an editor, with git, or through an AI agent. sql.garden watches the folder and reloads within a second or so of the files changing. **The folder's version wins**, and sql.garden never overwrites your edits.
 
-The canvas as sql.garden had it is kept in `.garden/unsaved-canvas.json`, so nothing you did in the app is lost.
+When it reloads, a notice says what changed. Nothing you did in the app is lost:
+- On the tab you're looking at, **⌘Z** brings back the canvas as sql.garden had it.
+- The whole canvas as sql.garden had it, every tab, is kept in `.garden/unsaved-canvas.json`.
 
-sql.garden doesn't watch the folder yet: it notices edits the next time it saves, after you change something in the app. To see an outside edit straight away, close and reopen the folder.
+Your tab and view stay where they were. Queries run again on the reloaded canvas.
 
-::: tip
-Tables are files in `data/`. Drop a Parquet file there and it's loaded as a table the next time the workspace opens; the table is named after the file.
+Tables are files in `data/`:
+- Drop a Parquet file there and it's loaded as a table, named after the file.
+- Replace a file and the table is reloaded.
+- Delete a file and the table goes.
+
+Files sql.garden writes itself, such as a table you import, don't trigger a reload.
+
+::: details If saving and an outside edit collide
+If you change something in the app at the very moment the files change, sql.garden doesn't overwrite the folder. It stops saving and shows a banner; click **Reload from folder** to load the folder's version. Your version is in `.garden/unsaved-canvas.json`.
 :::
 
 ## Layout

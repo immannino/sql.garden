@@ -154,6 +154,7 @@ export function usePersistenceWeb() {
         total += entries.length
       }
       schemaStore.switchCanvas(saved.activeCanvasId ?? tabs[0].id)
+      schemaStore.resetHistory() // restoring isn't an edit: ⌘Z shouldn't remove restored nodes
       schemaStore.setColorCursor(total)
       return total > 0
     }
@@ -190,5 +191,10 @@ export function usePersistenceWeb() {
     _autosave = null
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave }
+  // Folders aren't watched in the browser; kept so the API matches desktop.
+  async function reloadFromStore(): Promise<{ undoable: boolean }> {
+    return { undoable: false }
+  }
+
+  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }

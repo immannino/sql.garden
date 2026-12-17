@@ -14,6 +14,33 @@ describe('useSchemaStore', () => {
     expect(store.nodes[0].kind).toBe('query')
   })
 
+  it('resetHistory: restored nodes are not undoable one by one', () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'q1', name: 'q1', x: 0, y: 0, sql: 'SELECT 1' })
+    store.addQueryNode({ id: 'q2', name: 'q2', x: 0, y: 0, sql: 'SELECT 2' })
+    store.resetHistory()
+    expect(store.canUndo).toBe(false)
+    store.undo()
+    expect(store.nodes).toHaveLength(2)
+  })
+
+  it('pushUndoState: undo brings back the version the folder replaced', () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'q1', name: 'mine', x: 0, y: 0, sql: 'SELECT 1' })
+    const appVersion = store.serializeNodes()
+    // The folder's version replaces it (as a reload does), then the app's is pushed.
+    store.resetHistory()
+    store.nodes.splice(0, store.nodes.length)
+    store.addQueryNode({ id: 'q1', name: 'theirs', x: 0, y: 0, sql: 'SELECT 2' })
+    store.resetHistory()
+    store.pushUndoState(appVersion)
+    store.undo()
+    expect(store.nodes).toHaveLength(1)
+    expect(store.nodes[0].name).toBe('mine')
+    store.redo()
+    expect(store.nodes[0].name).toBe('theirs')
+  })
+
   it('addQueryNode is idempotent for same id', () => {
     const store = useSchemaStore()
     store.addQueryNode({ id: 'q1', name: 'q1', x: 0, y: 0, sql: 'SELECT 1' })

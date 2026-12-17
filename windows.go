@@ -71,6 +71,7 @@ func (a *App) openInNewWindow(st store) error {
 		return err
 	}
 	a.newWindow(application.Get(), s)
+	a.watchSession(s)
 	a.rememberWorkspace(st.Folder())
 	a.refreshMenu()
 	return nil

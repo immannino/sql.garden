@@ -574,5 +574,5 @@ Rules:
 - To add a node, drop a new file into ` + "`nodes/`" + ` with a new unique id. Without a layout line it's placed automatically.
 - Never write secrets (passwords, keys, tokens) anywhere in this folder. Connections refer to secrets with ` + "`{ keychain: ... }`" + ` or ` + "`{ env: ... }`" + `.
 - Check your edits with ` + "`sqlgarden validate <folder>`" + `.
-- If the folder is open in the sql.garden app, the app won't overwrite your edits: it stops saving and asks the user to reload, keeping its own unsaved version in ` + "`.garden/unsaved-canvas.json`" + `.
+- If the folder is open in the sql.garden app, the app reloads your edits within a second or so and never overwrites them. Its previous version is kept in ` + "`.garden/unsaved-canvas.json`" + ` (and the user can undo back to it).
 `

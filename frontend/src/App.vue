@@ -36,7 +36,7 @@ import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
 const schemaStore = useSchemaStore()
-const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave } = usePersistence()
+const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence()
 const { markAppReady } = useAppReady()
 const { loadTheme } = useTheme()
 const { selectedIds } = useSelection()
@@ -58,6 +58,30 @@ const updateBanner = ref(false)
 const workspace = ref<{ kind: string; path: string; name: string } | null>(null)
 // Set when files in the open folder changed outside the app; saving is paused.
 const changedOnDisk = ref('')
+// Shown for a few seconds after the canvas reloads files changed outside the app.
+const reloadNotice = ref('')
+let reloadNoticeTimer: ReturnType<typeof setTimeout> | undefined
+let reloading: Promise<void> | null = null
+let reloadAgain = false
+
+// Files in the open folder changed outside the app: the folder wins. Reload
+// in place (one reload at a time; a change during a reload triggers another).
+async function onFilesChanged(files: string[]) {
+  if (reloading) { reloadAgain = true; return }
+  reloading = (async () => {
+    do {
+      reloadAgain = false
+      const { undoable } = await reloadFromStore()
+      changedOnDisk.value = ''
+      const n = files.length
+      const what = n === 1 ? files[0].replace(/ \((new|changed|removed)\)$/, '') : `${n} files`
+      reloadNotice.value = `Reloaded from the folder: ${what} changed outside sql.garden.` +
+        (undoable ? ' ⌘Z brings back your version.' : '')
+      clearTimeout(reloadNoticeTimer)
+      reloadNoticeTimer = setTimeout(() => { reloadNotice.value = '' }, 8000)
+    } while (reloadAgain)
+  })().catch((e) => { console.warn('Reloading from the folder failed:', e) }).finally(() => { reloading = null })
+}
 
 async function refreshWorkspace() {
   const { GetWorkspaceInfo } = await import('../bindings/sql.garden/app')
@@ -1558,6 +1582,7 @@ onMounted(async () => {
       if (path) switchWorkspace(() => ws.OpenWorkspacePath(path))
     })
     onEvent('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') })
+    onEvent('workspace:files-changed', (e) => { onFilesChanged((e.data as { files?: string[] })?.files ?? []) })
     refreshWorkspace().catch(console.warn)
     takeDeepLink()
   }
@@ -1845,6 +1870,11 @@ onUnmounted(async () => {
       <button class="update-banner-settings" @click="settingsInitialTab = 'updates'; showSettings = true">View in Settings</button>
       <button class="update-banner-close" @click="updateBanner = false">✕</button>
     </div>
+    <!-- The canvas just reloaded files changed outside the app -->
+    <div v-if="reloadNotice" class="update-banner reload-banner" :title="reloadNotice">
+      <span>{{ reloadNotice }}</span>
+      <button class="update-banner-close" @click="reloadNotice = ''">✕</button>
+    </div>
     <!-- Workspace folder changed outside the app: saving is paused until reload -->
     <div v-if="changedOnDisk" class="update-banner disk-banner" :title="changedOnDisk">
       <span>Files in this workspace changed outside sql.garden. Changes made here aren't being saved.</span>
@@ -2113,6 +2143,10 @@ onUnmounted(async () => {
   padding: 0 4px;
 }
 .update-banner-close:hover { color: var(--text-primary); }
+.reload-banner {
+  background: rgba(56, 139, 253, 0.10);
+  border-bottom-color: rgba(56, 139, 253, 0.3);
+}
 .disk-banner {
   background: rgba(220, 80, 60, 0.12);
   border-bottom-color: rgba(220, 80, 60, 0.35);
