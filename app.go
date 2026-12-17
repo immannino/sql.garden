@@ -37,7 +37,7 @@ type mcpNodeEntry struct {
 type App struct {
 	ctx             context.Context
 	deepLinkMu      sync.Mutex
-	pendingDeepLink string // pack URL awaiting pickup by the frontend
+	pendingDeepLink string   // pack URL awaiting pickup by the frontend
 	sessions        sessions // workspaces open in this app; see session.go
 	persist         *PersistenceDB
 	mcpSrv          *mcpServer
