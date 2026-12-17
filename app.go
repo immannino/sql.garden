@@ -719,7 +719,7 @@ func (a *App) GetS3Credentials() (S3Credentials, error) {
 	if a.persist == nil {
 		return S3Credentials{Region: "us-east-1"}, nil
 	}
-	raw, err := a.persist.getSetting(s3CredentialsKey)
+	raw, err := a.persist.getSecretSetting(s3CredentialsKey)
 	if err != nil || raw == "" {
 		return S3Credentials{Region: "us-east-1"}, nil
 	}
@@ -738,7 +738,7 @@ func (a *App) SaveS3Credentials(creds S3Credentials) error {
 	if err != nil {
 		return err
 	}
-	return a.persist.saveSetting(s3CredentialsKey, string(raw))
+	return a.persist.saveSecretSetting(s3CredentialsKey, string(raw))
 }
 
 const appVersion = "v0.2.1"
