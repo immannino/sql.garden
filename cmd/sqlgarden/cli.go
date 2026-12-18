@@ -111,6 +111,7 @@ func newRoot() *cli.Command {
 			infoCommand(),
 			connectionCommand(),
 			configCommand(),
+			upgradeCommand(),
 			{
 				Name:      "import",
 				Usage:     "Copy the desktop app's saved canvases and tables into a workspace",

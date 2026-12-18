@@ -25,6 +25,12 @@ tar -xzf sqlgarden-linux-amd64.tar.gz && sudo mv sqlgarden /usr/local/bin/
 sqlgarden version
 ```
 
+### Updating
+
+`sqlgarden upgrade` replaces the CLI with the latest release. It downloads the file for your platform, checks it against the release's checksums file, and puts it in place of the old one. `sqlgarden upgrade --check` only says whether a newer version exists, and exits `1` if one does. `--version <tag>` installs a particular release.
+
+If `sqlgarden` is in a folder only an administrator can write to, such as `/usr/local/bin`, run `sudo sqlgarden upgrade`.
+
 ### Shell completion
 
 ```sh
