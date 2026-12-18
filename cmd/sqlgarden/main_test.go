@@ -161,3 +161,13 @@ func TestValidateReportsErrors(t *testing.T) {
 		t.Fatalf("check on a non-workspace: %d %q", code, e)
 	}
 }
+
+func TestVersion(t *testing.T) {
+	var out, errb strings.Builder
+	if code := run([]string{"version"}, &out, &errb); code != exitOK {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.HasPrefix(out.String(), "sqlgarden dev (workspace format 1)") {
+		t.Fatalf("got %q", out.String())
+	}
+}

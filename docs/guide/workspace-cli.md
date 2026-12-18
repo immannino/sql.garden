@@ -2,7 +2,46 @@
 
 `sqlgarden` works with [workspace folders](/guide/workspaces) from the command line: import the app's saved state into a folder, validate a folder, and run its tests (for example in CI). The format is specified in [RFC 0001](https://github.com/immannino/sql.garden/blob/main/rfcs/0001-workspace-format.md).
 
-## Build the CLI
+## Install
+
+Each [release](https://github.com/immannino/sql.garden/releases/latest) has the CLI for three platforms. `SHA256SUMS` lists the checksums.
+
+| Platform | File | Notes |
+|---|---|---|
+| macOS (Apple Silicon and Intel) | `sqlgarden-macos-universal.zip` | Signed and notarized |
+| Windows (64-bit) | `sqlgarden-windows-amd64.zip` | |
+| Linux (x86-64) | `sqlgarden-linux-amd64.tar.gz` | Built on Ubuntu; needs glibc |
+
+Unpack it and put `sqlgarden` somewhere on your `PATH`:
+
+```sh
+# macOS
+unzip sqlgarden-macos-universal.zip && sudo mv sqlgarden /usr/local/bin/
+# Linux
+tar -xzf sqlgarden-linux-amd64.tar.gz && sudo mv sqlgarden /usr/local/bin/
+
+sqlgarden version
+```
+
+### In CI
+
+Run a workspace's tests on every push. For example, in GitHub Actions:
+
+```yaml
+- name: Check the workspace
+  run: |
+    curl -sSL https://github.com/immannino/sql.garden/releases/latest/download/sqlgarden-linux-amd64.tar.gz | tar -xz
+    ./sqlgarden validate my-workspace
+    ./sqlgarden check my-workspace
+```
+
+`check` exits with 1 when a test fails, which fails the job.
+
+::: warning Tables in CI
+`check` runs tests against the tables in `data/`, and a new workspace's `.gitignore` leaves `data/` out of git. To run `check` in CI, commit the Parquet files the tests need: remove `data/` from `.gitignore`. Alternatively, create those files in an earlier CI step. `validate` needs no data.
+:::
+
+### From source
 
 From a checkout of the repository (DuckDB needs cgo):
 
@@ -11,6 +50,10 @@ go build -tags no_duckdb_arrow -o sqlgarden ./cmd/sqlgarden
 ```
 
 ## Commands
+
+### `sqlgarden version`
+
+Prints the CLI's version and the workspace format it reads and writes.
 
 ### `sqlgarden import <state.db> <workspace>`
 

@@ -41,7 +41,13 @@ Usage:
       Write the desktop app's saved canvases and table data
       (~/Library/Application Support/sql.garden/state.db on macOS)
       into a workspace folder. The state.db is only read.
+
+  sqlgarden version
+      Print the version.
 `
+
+// version is set at release build time (-ldflags "-X main.version=v1.2.3").
+var version = "dev"
 
 // Exit codes.
 const (
@@ -61,6 +67,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitOK
 	}
 	switch args[0] {
+	case "version", "--version", "-v":
+		fmt.Fprintf(stdout, "sqlgarden %s (workspace format %d)\n", version, workspace.FormatVersion)
+		return exitOK
 	case "validate":
 		return cmdValidate(args[1:], stdout, stderr)
 	case "check":
