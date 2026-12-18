@@ -26,12 +26,20 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		// Quitting closes every window; don't record those closes as the
+		// user closing windows (see reopen.go).
+		ShouldQuit: func() bool {
+			svc.beginQuit()
+			return true
+		},
+		OnShutdown: svc.beginQuit,
 	})
 
 	app.Menu.Set(svc.buildMenu())
 	// Rebuild once the app has started: by then the workspace is open, so
 	// Open Recent and Close Workspace Folder can reflect it.
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		svc.reopenWindows(app)
 		app.Menu.Set(svc.buildMenu())
 	})
 
@@ -41,7 +49,7 @@ func main() {
 		svc.handleDeepLink(e.Context().URL())
 	})
 
-	svc.newWindow(app, nil)
+	svc.firstWindow = svc.newWindow(app, nil)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

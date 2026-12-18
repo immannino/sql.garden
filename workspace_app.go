@@ -275,25 +275,6 @@ func windowTitle(st store) string {
 	return "sql.garden"
 }
 
-// startupStore is the store the first window opens with: the workspace folder
-// that was open at the last quit, if it still exists, else app storage.
-func (a *App) startupStore() store {
-	if a.persist != nil {
-		if dir, _ := a.persist.getSetting(settingLastWorkspace); dir != "" {
-			if isWorkspace(dir) {
-				fs, err := openFolderStore(dir)
-				if err == nil {
-					return fs
-				}
-				log.Printf("sql.garden: reopening workspace %s: %v", dir, err)
-			} else {
-				log.Printf("sql.garden: last workspace %s is gone; using app storage", dir)
-			}
-		}
-	}
-	return appStore{a.persist}
-}
-
 func (a *App) rememberWorkspace(dir string) {
 	if a.persist == nil {
 		return

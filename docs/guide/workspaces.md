@@ -15,13 +15,15 @@ All of these are in the **File** menu:
 | **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
 | **Close Workspace Folder** | Switches this window back to the canvases in the app's database. The folder isn't changed. If another window already shows the app's canvases, this window closes and that one comes to the front. |
 
-When a folder is open, its name shows in the toolbar and in the window title. sql.garden reopens the last workspace you opened the next time you start the app. If the folder has been moved or deleted, sql.garden opens its own database instead.
+When a folder is open, its name shows in the toolbar and in the window title. The next time you start the app, sql.garden reopens every window you had open, each on its workspace, with the one you used last in front. A folder that has been moved or deleted is skipped. If nothing is left, sql.garden opens its own database.
 
 Switching workspace saves the current canvas first, then reloads the window. Each workspace has its own tables: the tables of the workspace you leave are closed, and the new workspace's `data/` folder is loaded.
 
 ### Several windows
 
 Each window shows one workspace, with its own tables, and a workspace is open in only one window at a time. Opening a workspace that another window already shows brings that window to the front instead.
+
+Quitting keeps your windows for the next launch, and a window you close stays closed. Closing the last window quits the app and keeps that window.
 
 AI agents connected over [MCP](/mcp/overview) work in the window you used last. They can see every open workspace with [`list_workspaces`](/mcp/tools#list-workspaces), and every tool takes an optional `workspace` argument to work in another one.
 
@@ -102,7 +104,6 @@ connections:
 
 ## Limits
 
-- At startup, sql.garden reopens only the last workspace you opened, not every window you had open.
 - The [browser sandbox](/guide/installation#browser-sandbox) can't open folders; it stores canvases in the browser.
 
 ## See also

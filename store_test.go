@@ -183,7 +183,7 @@ func TestSaveAsWorkspace(t *testing.T) {
 		t.Fatalf("recent = %+v", rec)
 	}
 	// A restart reopens the folder.
-	if st := a.startupStore(); st.Folder() != info.Path {
+	if st := frontStore(a); st.Folder() != info.Path {
 		t.Fatalf("startup store = %q", st.Folder())
 	}
 
@@ -197,13 +197,19 @@ func TestSaveAsWorkspace(t *testing.T) {
 	if js, _ := a.LoadCanvasState(bg); !strings.Contains(js, "Daily") {
 		t.Fatal("app storage lost its canvas")
 	}
-	if st := a.startupStore(); st.Folder() != "" {
+	if st := frontStore(a); st.Folder() != "" {
 		t.Fatal("startup should use app storage after close")
 	}
 	// Saving into an existing workspace is refused.
 	if _, err := a.saveAsWorkspace(bg, dir); err == nil {
 		t.Fatal("save-as over a workspace should fail")
 	}
+}
+
+// frontStore is the workspace the first window shows at launch.
+func frontStore(a *App) store {
+	ss := a.startupStores()
+	return ss[len(ss)-1]
 }
 
 func TestStartupStoreFallsBackWhenFolderIsGone(t *testing.T) {
@@ -217,7 +223,7 @@ func TestStartupStoreFallsBackWhenFolderIsGone(t *testing.T) {
 	t.Cleanup(pdb.close)
 	a := &App{persist: pdb}
 	_ = pdb.saveSetting(settingLastWorkspace, filepath.Join(home, "deleted"))
-	if st := a.startupStore(); st.Folder() != "" {
+	if st := frontStore(a); st.Folder() != "" {
 		t.Fatalf("got %q, want app storage", st.Folder())
 	}
 }
