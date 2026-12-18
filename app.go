@@ -22,6 +22,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	_ "github.com/marcboeker/go-duckdb"
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"sql.garden/internal/workspace"
 )
 
 // mcpNodeEntry is a lightweight record of a node added via MCP/AI this session,
@@ -44,6 +46,7 @@ type App struct {
 	mcpSrv          *mcpServer
 	mcpNodeRegistry sync.Map // id → mcpNodeEntry
 	mcpCanvases     sync.Map // id → name (canvases created via MCP this session)
+	savedConns      connCache
 }
 
 func NewApp() *App {
@@ -242,7 +245,11 @@ func (a *App) GetMCPPort() int { return MCPPort }
 
 // SaveCanvasState replaces the saved canvas node list with the given JSON blob.
 func (a *App) SaveCanvasState(ctx context.Context, nodesJSON string) error {
-	err := a.sess(ctx).store.SaveCanvasState(nodesJSON)
+	s := a.sess(ctx)
+	err := s.store.SaveCanvasState(nodesJSON)
+	if err == nil {
+		a.syncConnections(s, nodesJSON)
+	}
 	if errors.Is(err, ErrChangedOnDisk) {
 		// Tell the window, so it can offer to reload.
 		if w := windowOf(ctx); w != nil {
@@ -323,6 +330,7 @@ func (a *App) SaveConnection(conn ConnectionRecord) (ConnectionRecord, error) {
 	if a.persist == nil {
 		return conn, nil
 	}
+	defer a.savedConns.reset()
 	return a.persist.saveConnection(conn)
 }
 
@@ -339,6 +347,7 @@ func (a *App) DeleteConnection(id string) error {
 	if a.persist == nil {
 		return nil
 	}
+	defer a.savedConns.reset()
 	return a.persist.deleteConnection(id)
 }
 
@@ -555,21 +564,7 @@ func (a *App) GetTableColumns(ctx context.Context, alias, schema, table string) 
 }
 
 // sanitizeAlias converts a connection name to a valid DuckDB identifier.
-func sanitizeAlias(name string) string {
-	result := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
-			return r
-		}
-		return '_'
-	}, strings.ToLower(name))
-	if result == "" {
-		return "connection"
-	}
-	if result[0] >= '0' && result[0] <= '9' {
-		result = "db_" + result
-	}
-	return result
-}
+func sanitizeAlias(name string) string { return workspace.Alias(name) }
 
 // ── App settings ─────────────────────────────────────────────────────────────
 

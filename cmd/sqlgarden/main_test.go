@@ -84,7 +84,7 @@ func TestImportValidateCheck(t *testing.T) {
 	ws := filepath.Join(tmp, "ws")
 
 	code, out, errOut := runCLI("import", src, ws, "--name", "Ops")
-	if code != exitOK || !strings.Contains(out, "imported 1 canvas(es), 6 node(s) and 1 table(s)") {
+	if code != exitOK || !strings.Contains(out, "imported 1 canvas(es), 6 node(s), 1 table(s) and 0 connection(s)") {
 		t.Fatalf("import: %d %q %q", code, out, errOut)
 	}
 	if _, err := os.Stat(filepath.Join(ws, "data", "trades.parquet")); err != nil {
@@ -169,5 +169,40 @@ func TestVersion(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.String(), "sqlgarden dev (workspace format 1)") {
 		t.Fatalf("got %q", out.String())
+	}
+}
+
+func TestImportListsUsedConnections(t *testing.T) {
+	tmp := t.TempDir()
+	st := state(workspace.Node{"kind": "query", "id": "q_pg", "name": "prod trades", "x": 0, "y": 900, "color": "#000", "sql": "SELECT * FROM prod.public.trades"})
+	src := makeStateDB(t, tmp, st)
+	db, err := sql.Open("sqlite", src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE saved_connections (id TEXT PRIMARY KEY, name TEXT, type TEXT, dsn TEXT, dsn_in_keyring INTEGER NOT NULL DEFAULT 0, read_only INTEGER, created_at INTEGER)`,
+		`INSERT INTO saved_connections VALUES ('c_prod', 'Prod', 'postgres', '', 1, 1, 0)`,
+		`INSERT INTO saved_connections VALUES ('c_old', 'Old', 'postgres', 'postgres://me:pw@old/db', 0, 1, 0)`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+
+	ws := filepath.Join(tmp, "ws")
+	if code, out, errOut := runCLI("import", src, ws); code != exitOK || !strings.Contains(out, "and 1 connection(s)") {
+		t.Fatalf("import: %d %q %q", code, out, errOut)
+	}
+	b, err := os.ReadFile(filepath.Join(ws, workspace.ConnectionsFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "dsn: {keychain: 'sql.garden/connection:c_prod'}") || strings.Contains(string(b), "c_old") {
+		t.Fatalf("connections.yml:\n%s", b)
+	}
+	if code, out, _ := runCLI("validate", ws); code != exitOK {
+		t.Fatalf("validate: %d %q", code, out)
 	}
 }

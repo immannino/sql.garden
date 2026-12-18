@@ -46,3 +46,7 @@ They are kept in your operating system's credential store: the **macOS Keychain*
 When you upgrade from a version that stored them in plain text, they're moved on first launch, and `state.db` is rewritten so the old values don't remain in the file.
 
 If no credential store is available (for example a Linux machine without a Secret Service), secrets stay in `state.db` as before and the app logs a warning.
+
+## In workspace folders
+
+Saved connections belong to the app, not to a [workspace folder](/guide/workspaces). When a folder's queries use one, the app lists it in the folder's [`connections.yml`](/guide/workspaces#connections-yml): host, database and user, with every secret replaced by a reference such as `{ env: PROD_REPLICA_PASSWORD }`.

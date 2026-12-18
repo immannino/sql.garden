@@ -1,7 +1,7 @@
 # RFC 0001: Workspace format
 
 - **Status:** Accepted (2026-12-17). Open-question decisions are recorded below.
-- **Implementation:** the `sqlgarden` CLI (import, validate, check); the desktop app opens and saves workspace folders (opt-in). It watches open folders (decision 6 below) by polling file sizes and times about twice a second: outside edits reload the canvas in place, the file wins, and the app's previous version is an undo step on the active tab and is kept in `.garden/unsaved-canvas.json`. The undo point covers the active tab only; other tabs' previous versions are in that file.
+- **Implementation:** the `sqlgarden` CLI (import, validate, check); the desktop app opens and saves workspace folders (opt-in). It watches open folders (decision 6 below) by polling file sizes and times about twice a second: outside edits reload the canvas in place, the file wins, and the app's previous version is an undo step on the active tab and is kept in `.garden/unsaved-canvas.json`. The undo point covers the active tab only; other tabs' previous versions are in that file. `connections.yml` is written, not yet read: the app and `sqlgarden import` add the saved connections a workspace's queries use (see that section).
 - **Created:** 2026-12-15
 - **Scope decisions this follows:** positioning as an agent-native data workspace; an open plain-file format (a commitment); local-first sync that users solve with their own tools; secrets never in the workspace.
 
@@ -188,6 +188,13 @@ connections:
 ```
 
 - Secret fields only accept a reference: `keychain:` or `env:`. A plain-text secret in this file is rejected when the file is read.
+- **As implemented:**
+  - **When entries are added:** the app adds an entry when a saved query first uses a connection: its `alias` followed by a dot, or for S3 its `s3://bucket/`. `sqlgarden import` does the same from `state.db`.
+  - **Existing entries:** never changed or removed, so hand edits survive.
+  - **Entry fields:** `id`, `name`, `alias`, `type`, the connection string's non-secret parts (`host`, `port`, `database`, `user`, `path`, `bucket`, `prefix`, `region`, `endpoint`, plus other query parameters under `options`) and `read_only`.
+  - **Secrets:** become `{ env: <ALIAS>_PASSWORD }` (`_TOKEN`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`).
+  - **Connection strings that can't be split:** they're never copied. The entry gets `dsn: { env: <ALIAS>_DSN }`, or `dsn: { keychain: sql.garden/connection:<id> }` when `import` finds it in the credential store.
+  - **Reading:** the app doesn't connect from this file yet.
 - The in-app DuckDB engine is always writable. Any other connection is read-only unless `read_only: false`.
 
 ## Data storage (open decision, see Open Discussion Items #7)
