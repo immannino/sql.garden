@@ -178,10 +178,9 @@ func (a *App) activeFolder() string {
 
 func (a *App) buildMenu() *application.Menu {
 	m := application.NewMenu()
-	// Standard roles: the macOS app menu (About/Hide/Quit) and Edit menu, which
-	// routes Cmd+C/V/X/A to the webview's text fields.
+	// Menus in the usual macOS order: app menu (About/Hide/Quit), File, Edit,
+	// View, Window, Help.
 	m.AddRole(application.AppMenu)
-	m.AddRole(application.EditMenu)
 
 	item := func(menu *application.Menu, label, accel, event string) {
 		menu.Add(label).SetAccelerator(accel).OnClick(emit(event))
@@ -215,6 +214,9 @@ func (a *App) buildMenu() *application.Menu {
 	item(file, "Save as Workspace Folder…", "CmdOrCtrl+Shift+S", "menu:workspace-save-as")
 	closeItem := file.Add("Close Workspace Folder").OnClick(emit("menu:workspace-close"))
 	closeItem.SetEnabled(a.activeFolder() != "")
+
+	// The standard Edit menu routes Cmd+C/V/X/A to the webview's text fields.
+	m.AddRole(application.EditMenu)
 
 	// ── View ──────────────────────────────────────────────────────────────────
 	view := m.AddSubmenu("View")
