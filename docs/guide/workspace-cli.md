@@ -1,6 +1,6 @@
 # The `sqlgarden` CLI
 
-`sqlgarden` works with [workspace folders](/guide/workspaces) from the command line. Use it to create a workspace, check it for errors, run its tests (for example in CI), and copy the desktop app's saved canvases into a folder.
+`sqlgarden` works with [workspace folders](/guide/workspaces) from the command line. Use it to create a workspace and open it in the app, add queries and tests, run queries, check the folder for errors and secrets, run its tests (for example in CI), and copy the desktop app's saved canvases into a folder.
 
 Run `sqlgarden` on its own to see every command, or `sqlgarden <command> --help` for one command's options.
 
@@ -48,7 +48,7 @@ Run a workspace's tests on every push. For example, in GitHub Actions:
     ./sqlgarden test -w my-workspace
 ```
 
-`test` exits with 1 when a test fails, which fails the job.
+`test` exits with 1 when a test fails, which fails the job. `sqlgarden init --template ci` writes a workflow like this for you.
 
 ::: warning Tables in CI
 `test` runs against the tables in `data/`, and a new workspace's `.gitignore` leaves `data/` out of git. To run tests in CI, commit the Parquet files they need (remove `data/` from `.gitignore`), or create them in an earlier step. `lint` needs no data.
@@ -76,12 +76,19 @@ sqlgarden test -w ~/sql.garden/sales  # tests another workspace
 
 ### `sqlgarden init [folder]`
 
-Makes the folder an empty workspace with one canvas, Main. The folder defaults to the current one and is created if needed. Files already in it are left alone.
+Makes the folder a workspace with one canvas, Main. The folder defaults to the current one and is created if needed. Files already in it are left alone.
 
 | Flag | Meaning |
 |---|---|
 | `--name <name>` | Workspace name (default: the folder name) |
+| `-t`, `--template <name>` | What to start with (below; default `blank`) |
 | `--open` | Open it in sql.garden afterwards, as `sqlgarden open` does |
+
+| Template | What you get |
+|---|---|
+| `blank` | An empty canvas |
+| `sample` | An `orders` table in `data/`, with a note, a query, a chart of it and a test that passes |
+| `ci` | A GitHub Actions workflow (`.github/workflows/sqlgarden.yml`) that runs `lint` and `test` on every push, with `data/` kept in git so the tests have their tables |
 
 ### `sqlgarden open [folder]`
 
@@ -93,6 +100,66 @@ sqlgarden open
 ```
 
 The CLI finds the app the way your system opens it: on macOS, wherever sql.garden is installed; on Windows, `sql.garden.exe` next to `sqlgarden.exe` or on your `PATH`. To use a particular copy, pass `--app <path>` or set `SQLGARDEN_APP`. The desktop app runs on macOS and Windows.
+
+### `sqlgarden new <kind> <name>`
+
+Adds a node file to a canvas's `nodes/` folder, with a new id. The app places the node below the others the next time it reads the folder, within a second or so if the workspace is open.
+
+```sh
+sqlgarden new query "Big orders" --sql "SELECT * FROM orders WHERE amount > 400"
+sqlgarden new test "No negative amounts" --sql "SELECT * FROM orders WHERE amount < 0"
+sqlgarden new chart "Revenue" --source "Revenue by region" --type barY --x region --y revenue
+sqlgarden new note "Read me" --text "# Notes"
+sqlgarden new canvas "Recon"
+```
+
+| Kind | Options |
+|---|---|
+| `query` | `--sql` (default `SELECT 1`), `--view` to make it a view other queries can select from |
+| `note` | `--text`: the Markdown (default: a heading with the name) |
+| `test` | `--sql` (required), `--assert` (`no_rows`, `row_count` or `scalar_equals`; default `no_rows`), `--operator`, `--expected`; see [`test`](#sqlgarden-test-folder) |
+| `chart` | `--source`: the query's name or id (required), `--type` (default `barY`), `--x`, `--y` |
+| `canvas` | none; adds a canvas (a tab in the app) |
+
+A node goes on the canvas whose folder you're in, then the one `--canvas <folder>` names, then the workspace's active canvas.
+
+### `sqlgarden run <query>`
+
+Runs a query node, found by name or id, against the workspace's saved tables and its views, and prints the result. `-e` runs SQL you give it instead:
+
+```
+$ sqlgarden run "Revenue by region"
+region  orders  revenue
+------  ------  --------
+West    250     65037
+East    250     64907.5
+…
+
+$ sqlgarden run -e "SELECT count(*) FROM orders" -f json
+```
+
+| Flag | Meaning |
+|---|---|
+| `-e`, `--execute <SQL>` | Run this SQL instead of a query node |
+| `-f`, `--format <format>` | `table` (default), `csv` or `json` |
+| `--limit <n>` | Print at most n rows. The table format prints 100 unless you say otherwise; `--limit 0` prints all |
+
+`run` reads only the workspace's own tables. Queries against database connections run in the app.
+
+### `sqlgarden info [folder]`
+
+Summarizes the workspace: its canvases and what's on them, its tables with their sizes, and the connections in `connections.yml`. `--json` prints the same as JSON.
+
+### `sqlgarden audit [folder]`
+
+Everything `lint` checks, plus:
+- text that looks like a secret in any shared file: access keys, private keys, API tokens, and URLs with a password in them;
+- environment variables `connections.yml` refers to that aren't set where you run it;
+- table nodes whose `data/` file is missing;
+- `data/` files over 50 MB that would be committed to git;
+- a `.gitignore` that doesn't leave out `.garden/`.
+
+Possible secrets are errors; the rest are warnings. It exits `1` when there are errors. `--json` prints the findings as JSON.
 
 ### `sqlgarden lint [folder]`
 
@@ -161,6 +228,6 @@ Prints the CLI's version and the workspace format it reads and writes.
 | Code | Meaning |
 |---|---|
 | 0 | OK |
-| 1 | lint errors, or tests failed |
+| 1 | lint or audit errors, tests failed, or a query failed |
 | 2 | wrong usage (an unknown command, or not inside a workspace) |
 | 3 | the workspace couldn't be read (no `garden.yml`, or a newer format) |
