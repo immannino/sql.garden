@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -47,6 +48,13 @@ type App struct {
 	mcpNodeRegistry sync.Map // id → mcpNodeEntry
 	mcpCanvases     sync.Map // id → name (canvases created via MCP this session)
 	savedConns      connCache
+
+	// Reopening windows at launch; see reopen.go.
+	firstWindow    *application.WebviewWindow // created in main before startup
+	pendingWindows []store                    // workspaces to reopen once started
+	quitting       atomic.Bool
+	windowsMu      sync.Mutex
+	savedWindows   string // the open-windows setting as last saved
 }
 
 func NewApp() *App {
@@ -65,11 +73,16 @@ func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) 
 		a.persist = pdb
 	}
 
-	s, err := newSession(a.startupStore())
+	stores := a.startupStores()
+	s, err := newSession(stores[len(stores)-1]) // the window that was in front
 	if err != nil {
 		panic(fmt.Sprintf("failed to open DuckDB: %v", err))
 	}
+	a.pendingWindows = stores[:len(stores)-1]
 	a.setActive(s)
+	if a.firstWindow != nil {
+		a.bindWindow(a.firstWindow.ID(), a.firstWindow.Name(), s)
+	}
 	a.watchSession(s)
 
 	// Seed AWS env vars from stored credentials so DuckDB's httpfs extension
@@ -227,6 +240,7 @@ func (a *App) buildMenu() *application.Menu {
 
 // ServiceShutdown runs when the application quits.
 func (a *App) ServiceShutdown() error {
+	a.beginQuit()
 	if a.mcpSrv != nil && a.mcpSrv.srv != nil {
 		a.mcpSrv.srv.Close()
 	}

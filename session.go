@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -75,6 +76,9 @@ type sessions struct {
 	// can still make a last call (its final save), which must reach its own
 	// workspace, never another window's.
 	closed map[uint]*session
+	// focusOrder lists open windows by when they were last focused, the most
+	// recent last (reopen.go saves it).
+	focusOrder []uint
 }
 
 // sessionCtxKey carries a session chosen explicitly (MCP's workspace argument).
@@ -140,6 +144,9 @@ func (a *App) bindLocked(id uint, name string, s *session) {
 		a.sessions.byWindow = map[uint]*session{}
 	}
 	a.sessions.byWindow[id] = s
+	if !slices.Contains(a.sessions.focusOrder, id) {
+		a.sessions.focusOrder = append(a.sessions.focusOrder, id)
+	}
 	if s != nil && s.winID == 0 {
 		s.winID, s.winName = id, name
 	}
@@ -155,6 +162,7 @@ func (a *App) setActive(s *session) {
 // bindSession makes s the session for the calling window (if any) and the
 // active session, and returns the one it replaces.
 func (a *App) bindSession(ctx context.Context, s *session) *session {
+	defer a.saveOpenWindows() // runs after the unlock below
 	a.sessions.mu.Lock()
 	defer a.sessions.mu.Unlock()
 	old := a.sessions.active
@@ -171,6 +179,7 @@ func (a *App) bindSession(ctx context.Context, s *session) *session {
 
 // bindWindow shows s in a new window and makes it active.
 func (a *App) bindWindow(id uint, name string, s *session) {
+	defer a.saveOpenWindows() // runs after the unlock below
 	a.sessions.mu.Lock()
 	defer a.sessions.mu.Unlock()
 	s.winID, s.winName = id, name
@@ -182,9 +191,14 @@ func (a *App) bindWindow(id uint, name string, s *session) {
 // the window the user last worked in.
 func (a *App) windowFocused(id uint) {
 	a.sessions.mu.Lock()
-	defer a.sessions.mu.Unlock()
-	if s, ok := a.sessions.byWindow[id]; ok && s != nil {
+	s, ok := a.sessions.byWindow[id]
+	if ok && s != nil {
 		a.sessions.active = s
+		a.sessions.focusOrder = append(slices.DeleteFunc(a.sessions.focusOrder, func(x uint) bool { return x == id }), id)
+	}
+	a.sessions.mu.Unlock()
+	if ok && s != nil {
+		a.saveOpenWindows()
 	}
 }
 
@@ -194,6 +208,7 @@ func (a *App) windowClosed(id uint) {
 	a.sessions.mu.Lock()
 	s := a.sessions.byWindow[id]
 	delete(a.sessions.byWindow, id)
+	a.sessions.focusOrder = slices.DeleteFunc(a.sessions.focusOrder, func(x uint) bool { return x == id })
 	if a.sessions.closed == nil {
 		a.sessions.closed = map[uint]*session{}
 	}
@@ -214,6 +229,7 @@ func (a *App) windowClosed(id uint) {
 	if s != nil && !inUse {
 		s.close()
 	}
+	a.saveOpenWindowsLater() // unless the app is quitting by then
 }
 
 // sessionInUse reports whether any window, or the active slot, still uses s.
