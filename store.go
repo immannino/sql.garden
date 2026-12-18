@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"sql.garden/internal/appstate"
 	"sql.garden/internal/workspace"
 )
 
@@ -35,7 +36,10 @@ type store interface {
 
 // ── App storage (state.db) ───────────────────────────────────────────────────
 
-type appStore struct{ p *PersistenceDB }
+// savedTable is a table with a parquet snapshot.
+type savedTable = appstate.Table
+
+type appStore struct{ p *appstate.DB }
 
 func (s appStore) Folder() string { return "" }
 
@@ -43,49 +47,49 @@ func (s appStore) SaveCanvasState(js string) error {
 	if s.p == nil {
 		return nil
 	}
-	return s.p.saveCanvasState(js)
+	return s.p.SaveCanvasState(js)
 }
 
 func (s appStore) LoadCanvasState() (string, error) {
 	if s.p == nil {
 		return "", nil
 	}
-	return s.p.loadCanvasState()
+	return s.p.LoadCanvasState()
 }
 
 func (s appStore) ParquetPath(table string) string {
 	if s.p == nil {
 		return ""
 	}
-	return s.p.parquetPath(table)
+	return s.p.ParquetPath(table)
 }
 
 func (s appStore) RecordTableData(table, path string) error {
 	if s.p == nil {
 		return nil
 	}
-	return s.p.recordTableData(table, path)
+	return s.p.RecordTableData(table, path)
 }
 
 func (s appStore) TableDataPath(table string) (string, error) {
 	if s.p == nil {
 		return "", nil
 	}
-	return s.p.getTableDataPath(table)
+	return s.p.TableDataPath(table)
 }
 
 func (s appStore) ListTableData() ([]savedTable, error) {
 	if s.p == nil {
 		return nil, nil
 	}
-	return s.p.listTableData()
+	return s.p.ListTableData()
 }
 
 func (s appStore) RemoveTableData(table string) (string, error) {
 	if s.p == nil {
 		return "", nil
 	}
-	return s.p.removeTableData(table)
+	return s.p.RemoveTableData(table)
 }
 
 // ── Workspace folder ─────────────────────────────────────────────────────────
@@ -215,7 +219,7 @@ func (s *folderStore) ListTableData() ([]savedTable, error) {
 	listed := map[string]bool{}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".parquet")
-		out = append(out, savedTable{name: name, path: f})
+		out = append(out, savedTable{Name: name, Path: f})
 		listed[name] = true
 	}
 	s.mu.Lock()

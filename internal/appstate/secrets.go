@@ -1,4 +1,4 @@
-package main
+package appstate
 
 import (
 	"database/sql"
@@ -19,42 +19,42 @@ import (
 // test HOME) the string stays in SQLite as before, so connections keep
 // working; the failure is logged once.
 
-const keyringService = "sql.garden"
+const KeyringService = "sql.garden"
 
 // settings key recording that state.db was rewritten once to drop old plain-text strings.
 const secretsScrubbedKey = "connection_secrets_scrubbed_v1"
 
-// secretStore is the credential-store surface the app uses; tests swap in a map.
-// Keys are account names (keyringAccount, settingAccount).
-type secretStore interface {
+// Secrets is the credential-store surface the app uses; tests swap in a map.
+// Keys are account names (KeyringAccount, SettingAccount).
+type Secrets interface {
 	Set(id, secret string) error
 	Get(id string) (string, error)
 	Delete(id string) error
 }
 
-var errSecretNotFound = errors.New("secret not found")
+var ErrSecretNotFound = errors.New("secret not found")
 
-// osKeyring stores secrets under one credential-store service name.
-type osKeyring struct{ service string }
+// OSKeyring stores secrets under one credential-store service name.
+type OSKeyring struct{ service string }
 
-func keyringAccount(id string) string { return "connection:" + id }
+func KeyringAccount(id string) string { return "connection:" + id }
 
-// settingAccount names the credential-store entry for one secret field of a JSON setting.
-func settingAccount(key, field string) string { return "setting:" + key + "." + field }
+// SettingAccount names the credential-store entry for one secret field of a JSON setting.
+func SettingAccount(key, field string) string { return "setting:" + key + "." + field }
 
-func (k osKeyring) Set(id, secret string) error {
+func (k OSKeyring) Set(id, secret string) error {
 	return keyring.Set(k.service, id, secret)
 }
 
-func (k osKeyring) Get(id string) (string, error) {
+func (k OSKeyring) Get(id string) (string, error) {
 	s, err := keyring.Get(k.service, id)
 	if errors.Is(err, keyring.ErrNotFound) {
-		return "", errSecretNotFound
+		return "", ErrSecretNotFound
 	}
 	return s, err
 }
 
-func (k osKeyring) Delete(id string) error {
+func (k OSKeyring) Delete(id string) error {
 	err := keyring.Delete(k.service, id)
 	if errors.Is(err, keyring.ErrNotFound) {
 		return nil
@@ -96,11 +96,11 @@ func addColumnIfMissing(db *sql.DB, table, column, decl string) error {
 
 // storeDSN puts the DSN in the credential store when it can. It returns the
 // value to write to the dsn column and the dsn_in_keyring flag.
-func (p *PersistenceDB) storeDSN(id, dsn string) (string, int) {
+func (p *DB) storeDSN(id, dsn string) (string, int) {
 	if dsn == "" || p.secrets == nil {
 		return dsn, 0
 	}
-	if err := p.secrets.Set(keyringAccount(id), dsn); err != nil {
+	if err := p.secrets.Set(KeyringAccount(id), dsn); err != nil {
 		p.warnKeyring(err)
 		return dsn, 0
 	}
@@ -109,14 +109,14 @@ func (p *PersistenceDB) storeDSN(id, dsn string) (string, int) {
 
 // loadDSN returns the DSN for a row, reading the credential store when the
 // row says it lives there.
-func (p *PersistenceDB) loadDSN(id, column string, inKeyring int) string {
+func (p *DB) loadDSN(id, column string, inKeyring int) string {
 	if inKeyring == 0 {
 		return column
 	}
 	if p.secrets == nil {
 		return ""
 	}
-	s, err := p.secrets.Get(keyringAccount(id))
+	s, err := p.secrets.Get(KeyringAccount(id))
 	if err != nil {
 		log.Printf("sql.garden: connection %s: reading its connection string from the credential store: %v", id, err)
 		return ""
@@ -124,7 +124,7 @@ func (p *PersistenceDB) loadDSN(id, column string, inKeyring int) string {
 	return s
 }
 
-func (p *PersistenceDB) warnKeyring(err error) {
+func (p *DB) warnKeyring(err error) {
 	if p.keyringWarned {
 		return
 	}
@@ -132,10 +132,12 @@ func (p *PersistenceDB) warnKeyring(err error) {
 	log.Printf("sql.garden: OS credential store unavailable (%v); connection strings stay in state.db", err)
 }
 
-// migrateConnectionSecrets moves connection strings still stored in plain
-// text into the credential store, then rewrites the database file so the old
-// values don't linger in free pages.
-func (p *PersistenceDB) migrateConnectionSecrets() error {
+// MigrateSecrets moves connection strings and secret settings still stored
+// in plain text into the credential store, then rewrites the database file
+// so the old values don't linger in free pages. The app runs it at launch;
+// the CLI doesn't, so a command never waits on a credential-store prompt for
+// entries it wasn't asked to touch.
+func (p *DB) MigrateSecrets() error {
 	if p.secrets == nil {
 		return nil
 	}
@@ -161,7 +163,7 @@ func (p *PersistenceDB) migrateConnectionSecrets() error {
 	// Older versions stored connection strings in plain text without
 	// secure_delete, so deleted connections can still sit in free pages.
 	// Rewrite the file once, whether or not anything moves now.
-	scrubbed, err := p.getSetting(secretsScrubbedKey)
+	scrubbed, err := p.Setting(secretsScrubbedKey)
 	if err != nil {
 		return err
 	}
@@ -175,7 +177,7 @@ func (p *PersistenceDB) migrateConnectionSecrets() error {
 		moved += n
 	}
 	for _, r := range todo {
-		if err := p.secrets.Set(keyringAccount(r.id), r.dsn); err != nil {
+		if err := p.secrets.Set(KeyringAccount(r.id), r.dsn); err != nil {
 			p.warnKeyring(err)
 			return nil // leave the rest in place; try again next launch
 		}
@@ -188,7 +190,7 @@ func (p *PersistenceDB) migrateConnectionSecrets() error {
 		if _, err := p.db.Exec(`VACUUM`); err != nil {
 			return fmt.Errorf("compacting state db after moving connection strings: %w", err)
 		}
-		if err := p.saveSetting(secretsScrubbedKey, "1"); err != nil {
+		if err := p.SetSetting(secretsScrubbedKey, "1"); err != nil {
 			return err
 		}
 	}
@@ -204,8 +206,8 @@ func (p *PersistenceDB) migrateConnectionSecrets() error {
 // secrets. Only these go to the credential store; the rest of the setting
 // (region, model, prompt, …) stays in SQLite.
 var secretSettingFields = map[string][]string{
-	s3CredentialsKey: {"key", "secret"},
-	aiSettingsKey:    {"apiKey"},
+	S3CredentialsKey: {"key", "secret"},
+	AISettingsKey:    {"apiKey"},
 }
 
 // keyringMarker replaces a secret field's value in SQLite once the value lives
@@ -214,17 +216,17 @@ const keyringMarker = "@keyring"
 
 // saveSecretSetting stores a JSON setting, moving its secret fields to the
 // credential store when it can.
-func (p *PersistenceDB) saveSecretSetting(key, raw string) error {
+func (p *DB) SetSecretSetting(key, raw string) error {
 	sealed, err := p.sealSettingFields(key, raw)
 	if err != nil {
 		return err
 	}
-	return p.saveSetting(key, sealed)
+	return p.SetSetting(key, sealed)
 }
 
 // getSecretSetting returns a JSON setting with its secret fields filled back in.
-func (p *PersistenceDB) getSecretSetting(key string) (string, error) {
-	raw, err := p.getSetting(key)
+func (p *DB) SecretSetting(key string) (string, error) {
+	raw, err := p.Setting(key)
 	if err != nil || raw == "" {
 		return raw, err
 	}
@@ -237,7 +239,7 @@ func (p *PersistenceDB) getSecretSetting(key string) (string, error) {
 		if v, _ := m[f].(string); v == keyringMarker {
 			got := ""
 			if p.secrets != nil {
-				if s, err := p.secrets.Get(settingAccount(key, f)); err == nil {
+				if s, err := p.secrets.Get(SettingAccount(key, f)); err == nil {
 					got = s
 				} else {
 					log.Printf("sql.garden: setting %s.%s: reading it from the credential store: %v", key, f, err)
@@ -254,7 +256,7 @@ func (p *PersistenceDB) getSecretSetting(key string) (string, error) {
 	return string(out), err
 }
 
-func (p *PersistenceDB) sealSettingFields(key, raw string) (string, error) {
+func (p *DB) sealSettingFields(key, raw string) (string, error) {
 	fields := secretSettingFields[key]
 	var m map[string]any
 	if len(fields) == 0 || json.Unmarshal([]byte(raw), &m) != nil {
@@ -267,11 +269,11 @@ func (p *PersistenceDB) sealSettingFields(key, raw string) (string, error) {
 		}
 		if v == "" || p.secrets == nil {
 			if p.secrets != nil {
-				_ = p.secrets.Delete(settingAccount(key, f))
+				_ = p.secrets.Delete(SettingAccount(key, f))
 			}
 			continue
 		}
-		if err := p.secrets.Set(settingAccount(key, f), v); err != nil {
+		if err := p.secrets.Set(SettingAccount(key, f), v); err != nil {
 			p.warnKeyring(err)
 			continue // keep it in SQLite
 		}
@@ -283,8 +285,8 @@ func (p *PersistenceDB) sealSettingFields(key, raw string) (string, error) {
 
 // migrateSecretSetting seals the secret fields of a setting written by an
 // older version. It returns 1 if anything moved.
-func (p *PersistenceDB) migrateSecretSetting(key string, fields []string) (int, error) {
-	raw, err := p.getSetting(key)
+func (p *DB) migrateSecretSetting(key string, fields []string) (int, error) {
+	raw, err := p.Setting(key)
 	if err != nil || raw == "" {
 		return 0, err
 	}
@@ -305,5 +307,8 @@ func (p *PersistenceDB) migrateSecretSetting(key string, fields []string) (int, 
 	if !moved {
 		return 0, nil
 	}
-	return 1, p.saveSetting(key, sealed)
+	return 1, p.SetSetting(key, sealed)
 }
+
+// NewOSKeyring returns the OS credential store the app uses.
+func NewOSKeyring() OSKeyring { return OSKeyring{service: KeyringService} }

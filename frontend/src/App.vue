@@ -18,6 +18,7 @@ import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
 import { useSchemaStore } from './stores/schema'
+import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
 import { useAppReady } from './composables/useAppReady'
 import { useTheme } from './composables/useTheme'
@@ -38,7 +39,7 @@ const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTa
 const schemaStore = useSchemaStore()
 const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence()
 const { markAppReady } = useAppReady()
-const { loadTheme } = useTheme()
+const { loadTheme, reloadTheme } = useTheme()
 const { selectedIds } = useSelection()
 const { contextMenu, close: closeContextMenu } = useContextMenu()
 const { openPanel, closePanel } = useChartPanel()
@@ -329,6 +330,7 @@ function onTabRemove(id: string) {
 }
 
 const canvasRef = ref<InstanceType<typeof Canvas> | null>(null)
+const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null)
 const queryPanelRef = ref<InstanceType<typeof QueryPanel> | null>(null)
 const importModalRef = ref<InstanceType<typeof ImportModal> | null>(null)
 const webFileInputRef = ref<HTMLInputElement | null>(null)
@@ -1555,6 +1557,12 @@ onMounted(async () => {
     EventsOn('menu:add-note',       () => addMarkdownNode())
     EventsOn('menu:add-section',    () => addSection())
     EventsOn('menu:import',         () => { showImport.value = true })
+    // Settings or connections changed outside the app (sqlgarden config/connection).
+    EventsOn('app-state-changed', () => {
+      reloadTheme()
+      useAiStore().loadSettings()
+      sidebarRef.value?.syncConnections()
+    })
     EventsOn('menu:fit-view',       () => canvasRef.value?.fitView())
     EventsOn('menu:zoom-in',        () => canvasRef.value?.zoomIn())
     EventsOn('menu:zoom-out',       () => canvasRef.value?.zoomOut())
@@ -1957,7 +1965,7 @@ onUnmounted(async () => {
         </button>
       </nav>
 
-      <Sidebar v-if="showSidebar" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
+      <Sidebar v-if="showSidebar" ref="sidebarRef" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas ref="canvasRef" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />

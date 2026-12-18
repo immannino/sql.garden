@@ -109,6 +109,15 @@ export function DetachDatabase(alias: string): $CancellablePromise<void> {
 }
 
 /**
+ * DisconnectNamed detaches a connection by the name and type it was
+ * connected with. The frontend uses it when the saved record is already gone
+ * or renamed (changed from the sqlgarden CLI).
+ */
+export function DisconnectNamed(name: string, typ: string): $CancellablePromise<void> {
+    return $Call.ByID(3164331796, name, typ);
+}
+
+/**
  * DisconnectSaved DETACHes a previously connected saved connection.
  * For S3 connections it drops the associated httpfs secret instead.
  */

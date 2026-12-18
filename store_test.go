@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"sql.garden/internal/appstate"
 )
 
 const sampleCanvas = `{"version":2,"activeCanvasId":"tab_1","canvases":[{"id":"tab_1","name":"Main","nodes":[
@@ -141,11 +143,11 @@ func TestSaveAsWorkspace(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
-	pdb, err := newPersistenceDB()
+	pdb, err := appstate.OpenDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pdb.close)
+	t.Cleanup(pdb.Close)
 	a := newTestApp(t)
 	useAppStore(a, pdb)
 	if err := a.SaveCanvasState(bg, sampleCanvas); err != nil {
@@ -176,7 +178,7 @@ func TestSaveAsWorkspace(t *testing.T) {
 	if r, err := a.RestoreSavedTables(bg); err != nil || !slices.Equal(r, []string{"wx"}) {
 		t.Fatalf("restore in folder: %v %v", r, err)
 	}
-	if last, _ := pdb.getSetting(settingLastWorkspace); last != info.Path {
+	if last, _ := pdb.Setting(settingLastWorkspace); last != info.Path {
 		t.Fatalf("last workspace = %q", last)
 	}
 	if rec := a.ListRecentWorkspaces(); len(rec) != 1 || rec[0].Path != info.Path || !rec[0].Exists {
@@ -216,13 +218,13 @@ func TestStartupStoreFallsBackWhenFolderIsGone(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
-	pdb, err := newPersistenceDB()
+	pdb, err := appstate.OpenDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pdb.close)
+	t.Cleanup(pdb.Close)
 	a := &App{persist: pdb}
-	_ = pdb.saveSetting(settingLastWorkspace, filepath.Join(home, "deleted"))
+	_ = pdb.SetSetting(settingLastWorkspace, filepath.Join(home, "deleted"))
 	if st := frontStore(a); st.Folder() != "" {
 		t.Fatalf("got %q, want app storage", st.Folder())
 	}

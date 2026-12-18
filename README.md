@@ -98,7 +98,10 @@ sql.garden/
 ├── app.go               # Wails app — DuckDB, S3, canvas state
 ├── ai.go                # AI/MCP tool implementations
 ├── mcp.go               # MCP server (port 37421)
-├── persistence.go       # Canvas JSON save/load
+├── store.go             # Where a window's canvases live: state.db or a workspace folder
+├── internal/appstate/   # The app's own state.db and OS credential store (shared with the CLI)
+├── internal/workspace/  # Workspace folder format: read, write, lint
+├── cmd/sqlgarden/       # The sqlgarden CLI
 ├── frontend/            # Vue 3 frontend (desktop + web builds)
 ├── website/             # Astro landing page → sql.garden/
 ├── docs/                # VitePress documentation → sql.garden/docs/

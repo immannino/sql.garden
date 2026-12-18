@@ -7,15 +7,17 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"sql.garden/internal/appstate"
 )
 
 func reopenApp(t *testing.T) *App {
 	t.Helper()
-	p, err := openPersistenceDB(t.TempDir(), newMapSecrets())
+	p, err := appstate.Open(t.TempDir(), appstate.NewMemSecrets())
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(p.close)
+	t.Cleanup(p.Close)
 	old := closeSettleDelay
 	closeSettleDelay = 20 * time.Millisecond
 	t.Cleanup(func() { closeSettleDelay = old })
@@ -24,7 +26,7 @@ func reopenApp(t *testing.T) *App {
 
 func savedWindows(t *testing.T, a *App) []string {
 	t.Helper()
-	raw, _ := a.persist.getSetting(settingOpenWindows)
+	raw, _ := a.persist.Setting(settingOpenWindows)
 	var keys []string
 	_ = json.Unmarshal([]byte(raw), &keys)
 	return keys
@@ -117,13 +119,13 @@ func TestStartupStores(t *testing.T) {
 		t.Fatalf("fresh: %v", got)
 	}
 	// Before several windows: the last workspace.
-	_ = a.persist.saveSetting(settingLastWorkspace, sales)
+	_ = a.persist.SetSetting(settingLastWorkspace, sales)
 	if got := keys(a.startupStores()); !slices.Equal(got, []string{real(sales)}) {
 		t.Fatalf("last workspace: %v", got)
 	}
 	// Every window, in order; gone folders and duplicates skipped.
 	b, _ := json.Marshal([]string{"app", filepath.Join(root, "gone"), ops, sales, ops})
-	_ = a.persist.saveSetting(settingOpenWindows, string(b))
+	_ = a.persist.SetSetting(settingOpenWindows, string(b))
 	if got := keys(a.startupStores()); !slices.Equal(got, []string{"app", real(ops), real(sales)}) {
 		t.Fatalf("windows: %v", got)
 	}
@@ -131,7 +133,7 @@ func TestStartupStores(t *testing.T) {
 	os.RemoveAll(sales)
 	os.RemoveAll(ops)
 	b, _ = json.Marshal([]string{sales, ops})
-	_ = a.persist.saveSetting(settingOpenWindows, string(b))
+	_ = a.persist.SetSetting(settingOpenWindows, string(b))
 	if got := keys(a.startupStores()); !slices.Equal(got, []string{"app"}) {
 		t.Fatalf("all gone: %v", got)
 	}

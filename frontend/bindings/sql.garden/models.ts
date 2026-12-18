@@ -179,14 +179,15 @@ export interface ColumnMeta {
 }
 
 /**
- * ConnectionRecord is persisted to SQLite and exposed to the frontend.
+ * ConnectionRecord is a saved connection as the frontend sees it. It has the
+ * same fields as appstate.Connection (state.db), so the two convert directly.
  */
 export interface ConnectionRecord {
     "id": string;
     "name": string;
 
     /**
-     * "postgres" | "sqlite" | "duckdb" | "mysql"
+     * "postgres" | "sqlite" | "duckdb" | "mysql" | "s3"
      */
     "type": string;
     "dsn": string;

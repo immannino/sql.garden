@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"os"
 	"path/filepath"
 
@@ -25,6 +26,7 @@ const (
 )
 
 func main() {
+	log.SetFlags(0) // appstate's warnings, without timestamps
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
@@ -107,6 +109,8 @@ func newRoot() *cli.Command {
 			lint,
 			auditCommand(),
 			infoCommand(),
+			connectionCommand(),
+			configCommand(),
 			{
 				Name:      "import",
 				Usage:     "Copy the desktop app's saved canvases and tables into a workspace",

@@ -1,4 +1,7 @@
-package main
+// Package appstate is the desktop app's own storage: state.db (settings,
+// saved connections, the app-storage canvas and its tables) plus the OS
+// credential store for secrets. The app and the sqlgarden CLI both use it.
+package appstate
 
 import (
 	"database/sql"
@@ -12,25 +15,50 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// PersistenceDB wraps the SQLite database used to store app state.
-type PersistenceDB struct {
+// Settings keys shared by the app and the CLI.
+const (
+	AppSettingsKey   = "app_settings"   // {theme}
+	AISettingsKey    = "ai_settings"    // {enabled, provider, apiKey, model, userPrompt}
+	S3CredentialsKey = "s3_credentials" // {key, secret, region, endpoint}
+)
+
+// Dir is the app's data folder: <user config dir>/sql.garden.
+func Dir() (string, error) {
+	configDir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("finding config dir: %w", err)
+	}
+	return filepath.Join(configDir, "sql.garden"), nil
+}
+
+// DataVersion changes whenever another process (the sqlgarden CLI) commits
+// to state.db; this process's own writes leave it alone.
+func (p *DB) DataVersion() (int64, error) {
+	var v int64
+	err := p.db.QueryRow(`PRAGMA data_version`).Scan(&v)
+	return v, err
+}
+
+// DB wraps the SQLite database used to store app state.
+type DB struct {
 	db      *sql.DB
 	dataDir string // directory where parquet snapshots are written
 
-	secrets       secretStore // OS credential store for connection strings; nil = keep in SQLite
+	secrets       Secrets // OS credential store for connection strings; nil = keep in SQLite
 	keyringWarned bool
 }
 
-func newPersistenceDB() (*PersistenceDB, error) {
-	configDir, err := os.UserConfigDir()
+// OpenDefault opens the app's own state.db, with secrets in the OS credential store.
+func OpenDefault() (*DB, error) {
+	dir, err := Dir()
 	if err != nil {
-		return nil, fmt.Errorf("finding config dir: %w", err)
+		return nil, err
 	}
-	return openPersistenceDB(filepath.Join(configDir, "sql.garden"), osKeyring{service: keyringService})
+	return Open(dir, NewOSKeyring())
 }
 
-// openPersistenceDB opens (creating if needed) the state database in appDir.
-func openPersistenceDB(appDir string, secrets secretStore) (*PersistenceDB, error) {
+// Open opens (creating if needed) the state database in appDir.
+func Open(appDir string, secrets Secrets) (*DB, error) {
 	dataDir := filepath.Join(appDir, "data")
 
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
@@ -43,16 +71,18 @@ func openPersistenceDB(appDir string, secrets secretStore) (*PersistenceDB, erro
 		return nil, fmt.Errorf("opening state db: %w", err)
 	}
 	db.SetMaxOpenConns(1)
+	// The app and the CLI can both have it open; wait for the other's write.
+	if _, err := db.Exec(`PRAGMA busy_timeout = 5000`); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("opening state db: %w", err)
+	}
 
 	if err := migrateSchema(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrating schema: %w", err)
 	}
 
-	p := &PersistenceDB{db: db, dataDir: dataDir, secrets: secrets}
-	if err := p.migrateConnectionSecrets(); err != nil {
-		log.Printf("sql.garden: moving connection strings to the credential store: %v", err)
-	}
+	p := &DB{db: db, dataDir: dataDir, secrets: secrets}
 	return p, nil
 }
 
@@ -97,7 +127,7 @@ func migrateSchema(db *sql.DB) error {
 
 // ── App settings ──────────────────────────────────────────────────────────────
 
-func (p *PersistenceDB) saveSetting(key, value string) error {
+func (p *DB) SetSetting(key, value string) error {
 	_, err := p.db.Exec(
 		`INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?, ?, strftime('%s','now'))`,
 		key, value,
@@ -105,7 +135,7 @@ func (p *PersistenceDB) saveSetting(key, value string) error {
 	return err
 }
 
-func (p *PersistenceDB) getSetting(key string) (string, error) {
+func (p *DB) Setting(key string) (string, error) {
 	var value string
 	err := p.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
 	if err == sql.ErrNoRows {
@@ -114,7 +144,7 @@ func (p *PersistenceDB) getSetting(key string) (string, error) {
 	return value, err
 }
 
-func (p *PersistenceDB) close() {
+func (p *DB) Close() {
 	if p.db != nil {
 		p.db.Close()
 	}
@@ -122,7 +152,7 @@ func (p *PersistenceDB) close() {
 
 // ── Canvas state ──────────────────────────────────────────────────────────────
 
-func (p *PersistenceDB) saveCanvasState(nodesJSON string) error {
+func (p *DB) SaveCanvasState(nodesJSON string) error {
 	_, err := p.db.Exec(
 		`INSERT OR REPLACE INTO canvas_state (key, nodes_json, updated_at)
 		 VALUES ('v1', ?, strftime('%s','now'))`,
@@ -132,7 +162,7 @@ func (p *PersistenceDB) saveCanvasState(nodesJSON string) error {
 }
 
 // loadCanvasState returns the saved JSON, or "" if nothing has been saved yet.
-func (p *PersistenceDB) loadCanvasState() (string, error) {
+func (p *DB) LoadCanvasState() (string, error) {
 	var js string
 	err := p.db.QueryRow(`SELECT nodes_json FROM canvas_state WHERE key = 'v1'`).Scan(&js)
 	if err == sql.ErrNoRows {
@@ -144,7 +174,7 @@ func (p *PersistenceDB) loadCanvasState() (string, error) {
 // ── Table data (parquet files) ────────────────────────────────────────────────
 
 // parquetPath returns the canonical on-disk path for a table's snapshot.
-func (p *PersistenceDB) parquetPath(tableName string) string {
+func (p *DB) ParquetPath(tableName string) string {
 	// Replace path-separator characters so the name is safe to use as a filename.
 	safe := strings.Map(func(r rune) rune {
 		switch r {
@@ -156,7 +186,7 @@ func (p *PersistenceDB) parquetPath(tableName string) string {
 	return filepath.Join(p.dataDir, safe+".parquet")
 }
 
-func (p *PersistenceDB) recordTableData(tableName, path string) error {
+func (p *DB) RecordTableData(tableName, path string) error {
 	_, err := p.db.Exec(
 		`INSERT OR REPLACE INTO table_data (table_name, parquet_path, updated_at)
 		 VALUES (?, ?, strftime('%s','now'))`,
@@ -165,23 +195,23 @@ func (p *PersistenceDB) recordTableData(tableName, path string) error {
 	return err
 }
 
-// savedTable is one row of table_data.
-type savedTable struct {
-	name string
-	path string
+// Table is one row of table_data.
+type Table struct {
+	Name string
+	Path string
 }
 
 // listTableData returns every table with a parquet snapshot, oldest first.
-func (p *PersistenceDB) listTableData() ([]savedTable, error) {
+func (p *DB) ListTableData() ([]Table, error) {
 	rows, err := p.db.Query(`SELECT table_name, parquet_path FROM table_data ORDER BY updated_at, table_name`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []savedTable
+	var out []Table
 	for rows.Next() {
-		var t savedTable
-		if err := rows.Scan(&t.name, &t.path); err != nil {
+		var t Table
+		if err := rows.Scan(&t.Name, &t.Path); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -190,7 +220,7 @@ func (p *PersistenceDB) listTableData() ([]savedTable, error) {
 }
 
 // getTableDataPath returns the parquet path for a table, or "" if not recorded.
-func (p *PersistenceDB) getTableDataPath(tableName string) (string, error) {
+func (p *DB) TableDataPath(tableName string) (string, error) {
 	var path string
 	err := p.db.QueryRow(`SELECT parquet_path FROM table_data WHERE table_name = ?`, tableName).Scan(&path)
 	if err == sql.ErrNoRows {
@@ -201,8 +231,8 @@ func (p *PersistenceDB) getTableDataPath(tableName string) (string, error) {
 
 // ── Saved connections ─────────────────────────────────────────────────────────
 
-// ConnectionRecord is persisted to SQLite and exposed to the frontend.
-type ConnectionRecord struct {
+// Connection is persisted to SQLite and exposed to the frontend.
+type Connection struct {
 	ID        string `json:"id"`
 	Name      string `json:"name"`
 	Type      string `json:"type"` // "postgres" | "sqlite" | "duckdb" | "mysql"
@@ -211,7 +241,7 @@ type ConnectionRecord struct {
 	CreatedAt int64  `json:"createdAt"` // Unix seconds
 }
 
-func (p *PersistenceDB) saveConnection(conn ConnectionRecord) (ConnectionRecord, error) {
+func (p *DB) SaveConnection(conn Connection) (Connection, error) {
 	if conn.ID == "" {
 		conn.ID = fmt.Sprintf("conn_%d", time.Now().UnixNano())
 	}
@@ -221,7 +251,7 @@ func (p *PersistenceDB) saveConnection(conn ConnectionRecord) (ConnectionRecord,
 	dsnColumn, inKeyring := p.storeDSN(conn.ID, conn.DSN)
 	if inKeyring == 0 && p.secrets != nil {
 		// Empty DSN, or the store failed: make sure no stale secret is left behind.
-		_ = p.secrets.Delete(keyringAccount(conn.ID))
+		_ = p.secrets.Delete(KeyringAccount(conn.ID))
 	}
 	_, err := p.db.Exec(
 		`INSERT OR REPLACE INTO saved_connections (id, name, type, dsn, dsn_in_keyring, read_only, created_at)
@@ -238,7 +268,7 @@ func boolToInt(b bool) int {
 	return 0
 }
 
-func (p *PersistenceDB) listConnections() ([]ConnectionRecord, error) {
+func (p *DB) ListConnections() ([]Connection, error) {
 	rows, err := p.db.Query(
 		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at
 		 FROM saved_connections ORDER BY created_at`,
@@ -248,9 +278,9 @@ func (p *PersistenceDB) listConnections() ([]ConnectionRecord, error) {
 	}
 	defer rows.Close()
 
-	var conns []ConnectionRecord
+	var conns []Connection
 	for rows.Next() {
-		var c ConnectionRecord
+		var c Connection
 		var readOnly, inKeyring int
 		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt); err != nil {
 			return nil, err
@@ -262,30 +292,30 @@ func (p *PersistenceDB) listConnections() ([]ConnectionRecord, error) {
 	return conns, rows.Err()
 }
 
-func (p *PersistenceDB) getConnection(id string) (ConnectionRecord, error) {
-	var c ConnectionRecord
+func (p *DB) GetConnection(id string) (Connection, error) {
+	var c Connection
 	var readOnly, inKeyring int
 	err := p.db.QueryRow(
 		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at
 		 FROM saved_connections WHERE id = ?`, id,
 	).Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt)
 	if err == sql.ErrNoRows {
-		return ConnectionRecord{}, fmt.Errorf("connection %q not found", id)
+		return Connection{}, fmt.Errorf("connection %q not found", id)
 	}
 	if err != nil {
-		return ConnectionRecord{}, err
+		return Connection{}, err
 	}
 	c.ReadOnly = readOnly != 0
 	c.DSN = p.loadDSN(c.ID, c.DSN, inKeyring)
 	return c, nil
 }
 
-func (p *PersistenceDB) deleteConnection(id string) error {
+func (p *DB) DeleteConnection(id string) error {
 	if _, err := p.db.Exec(`DELETE FROM saved_connections WHERE id = ?`, id); err != nil {
 		return err
 	}
 	if p.secrets != nil {
-		if err := p.secrets.Delete(keyringAccount(id)); err != nil {
+		if err := p.secrets.Delete(KeyringAccount(id)); err != nil {
 			log.Printf("sql.garden: connection %s: removing its connection string from the credential store: %v", id, err)
 		}
 	}
@@ -294,7 +324,7 @@ func (p *PersistenceDB) deleteConnection(id string) error {
 
 // removeTableData deletes the SQLite record and returns the parquet path so the
 // caller can remove the file.
-func (p *PersistenceDB) removeTableData(tableName string) (string, error) {
+func (p *DB) RemoveTableData(tableName string) (string, error) {
 	var path string
 	err := p.db.QueryRow(`SELECT parquet_path FROM table_data WHERE table_name = ?`, tableName).Scan(&path)
 	if err == sql.ErrNoRows {
