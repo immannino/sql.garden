@@ -3,6 +3,8 @@ package main
 import (
 	"slices"
 	"testing"
+
+	"sql.garden/internal/appstate"
 )
 
 // A table saved without any canvas node (as samples and MCP materialize do)
@@ -12,11 +14,11 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", home)
-	pdb, err := newPersistenceDB()
+	pdb, err := appstate.OpenDefault()
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(pdb.close)
+	t.Cleanup(pdb.Close)
 
 	before := newTestApp(t)
 	useAppStore(before, pdb)
@@ -26,9 +28,7 @@ func TestRestoreSavedTablesReloadsEverySnapshot(t *testing.T) {
 	if err := before.SaveTableData(bg, "wx_daily"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pdb.db.Exec(
-		`INSERT INTO table_data (table_name, parquet_path, updated_at) VALUES ('gone', '/nonexistent/gone.parquet', 0)`,
-	); err != nil {
+	if err := pdb.RecordTableData("gone", "/nonexistent/gone.parquet"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -62,7 +62,7 @@ func TestRestoreSavedTablesWithoutPersistence(t *testing.T) {
 }
 
 // useAppStore points a test app at persistence, as ServiceStartup does.
-func useAppStore(a *App, pdb *PersistenceDB) {
+func useAppStore(a *App, pdb *appstate.DB) {
 	a.persist = pdb
 	a.sess(bg).store = appStore{pdb}
 }

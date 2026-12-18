@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	"sql.garden/internal/appstate"
 	"sql.garden/internal/workspace"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -151,8 +152,8 @@ func (a *App) saveAsWorkspace(ctx context.Context, dir string) (WorkspaceInfo, e
 		}
 	}
 	for _, t := range tables {
-		if err := copyFileAtomic(t.path, fs.ParquetPath(t.name)); err != nil {
-			return WorkspaceInfo{}, fmt.Errorf("copying table %q: %w", t.name, err)
+		if err := copyFileAtomic(t.Path, fs.ParquetPath(t.Name)); err != nil {
+			return WorkspaceInfo{}, fmt.Errorf("copying table %q: %w", t.Name, err)
 		}
 	}
 	if err := a.switchStore(ctx, fs); err != nil {
@@ -279,7 +280,7 @@ func (a *App) rememberWorkspace(dir string) {
 	if a.persist == nil {
 		return
 	}
-	_ = a.persist.saveSetting(settingLastWorkspace, dir)
+	_ = a.persist.SetSetting(settingLastWorkspace, dir)
 	if dir == "" {
 		return
 	}
@@ -290,14 +291,14 @@ func (a *App) rememberWorkspace(dir string) {
 		}
 	}
 	b, _ := json.Marshal(recent)
-	_ = a.persist.saveSetting(settingRecentWorkspaces, string(b))
+	_ = a.persist.SetSetting(settingRecentWorkspaces, string(b))
 }
 
 func (a *App) recentWorkspaces() []string {
 	if a.persist == nil {
 		return nil
 	}
-	raw, _ := a.persist.getSetting(settingRecentWorkspaces)
+	raw, _ := a.persist.Setting(settingRecentWorkspaces)
 	var out []string
 	_ = json.Unmarshal([]byte(raw), &out)
 	return out
@@ -382,11 +383,11 @@ func (c *connCache) reset() {
 	c.mu.Unlock()
 }
 
-func (c *connCache) get(p *PersistenceDB) []workspace.SavedConnection {
+func (c *connCache) get(p *appstate.DB) []workspace.SavedConnection {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if !c.ok && p != nil {
-		recs, err := p.listConnections()
+		recs, err := p.ListConnections()
 		if err != nil {
 			log.Printf("sql.garden: listing connections for connections.yml: %v", err)
 			return nil

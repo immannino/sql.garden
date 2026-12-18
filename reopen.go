@@ -59,7 +59,7 @@ func (a *App) saveOpenWindows() {
 	if string(b) == a.savedWindows {
 		return
 	}
-	if err := a.persist.saveSetting(settingOpenWindows, string(b)); err != nil {
+	if err := a.persist.SetSetting(settingOpenWindows, string(b)); err != nil {
 		log.Printf("sql.garden: saving open windows: %v", err)
 		return
 	}
@@ -88,10 +88,10 @@ func (a *App) saveOpenWindowsLater() {
 func (a *App) startupStores() []store {
 	var keys []string
 	if a.persist != nil {
-		raw, _ := a.persist.getSetting(settingOpenWindows)
+		raw, _ := a.persist.Setting(settingOpenWindows)
 		_ = json.Unmarshal([]byte(raw), &keys)
 		if len(keys) == 0 { // saved by a version from before several windows
-			if dir, _ := a.persist.getSetting(settingLastWorkspace); dir != "" {
+			if dir, _ := a.persist.Setting(settingLastWorkspace); dir != "" {
 				keys = []string{dir}
 			}
 		}

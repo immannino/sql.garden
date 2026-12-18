@@ -1,6 +1,6 @@
 # The `sqlgarden` CLI
 
-`sqlgarden` works with [workspace folders](/guide/workspaces) from the command line. Use it to create a workspace and open it in the app, add queries and tests, run queries, check the folder for errors and secrets, run its tests (for example in CI), and copy the desktop app's saved canvases into a folder.
+`sqlgarden` works with [workspace folders](/guide/workspaces) from the command line. Use it to create a workspace and open it in the app, add queries and tests, run queries, check the folder for errors and secrets, run its tests (for example in CI), and copy the desktop app's saved canvases into a folder. It also manages the desktop app's [saved connections](#sqlgarden-connection) and [settings](#sqlgarden-config), so you can set up a machine from a script.
 
 Run `sqlgarden` on its own to see every command, or `sqlgarden <command> --help` for one command's options.
 
@@ -218,6 +218,61 @@ sqlgarden import "$HOME/Library/Application Support/sql.garden/state.db" ~/sql.g
 |---|---|
 | `--name <name>` | Workspace name in `garden.yml` (default: the folder name) |
 | `--force` | Write into a folder that's already a workspace |
+
+### `sqlgarden connection`
+
+Lists, adds, changes and removes the desktop app's saved connections: the same ones as in the app's Connections panel. An open app picks the change up within a second. It connects new connections, reconnects changed ones and disconnects removed ones.
+
+```sh
+sqlgarden connection list
+sqlgarden connection add Warehouse --type postgres --from-env WAREHOUSE_URL
+sqlgarden connection add Local --type duckdb --path ~/data/local.duckdb --read-write
+sqlgarden connection add Lake --type s3 --bucket my-lake --prefix raw/ --region eu-west-1
+sqlgarden connection set warehouse --rename "Warehouse (prod)"
+sqlgarden connection set warehouse --dsn            # asks for the new connection string
+sqlgarden connection rm warehouse
+```
+
+Connection strings go to your [credential store](/guide/connections#where-secrets-are-stored), as when you add them in the app. They're never given as an argument, where they'd end up in shell history. Give one with:
+- `--from-env VAR`, from an environment variable;
+- `--stdin`, from standard input (`op read … | sqlgarden connection add …`);
+- or type it at the prompt, which doesn't echo.
+
+`list` shows where each connection points with passwords removed, and `list --json` prints the same as JSON. `set` and `rm` take a connection's name, alias or id.
+
+| Subcommand | Options |
+|---|---|
+| `add <name>` | `--type` (`postgres`, `mysql`, `sqlite`, `duckdb` or `s3`; required), `--read-write` (connections are read-only by default), `--path <file>` for `sqlite` and `duckdb` |
+| `set <name>` | `--rename <name>`, `--read-only` or `--read-write`, `--dsn` to replace the connection string, `--path` |
+| S3 (`add`, `set`) | `--bucket`, `--prefix`, `--region`, `--endpoint`, and `--key-id-env VAR` with `--secret-env VAR` (leave both out to use the AWS credential chain) |
+
+### `sqlgarden config`
+
+Reads and changes the desktop app's settings. An open app applies changes within a second.
+
+```sh
+sqlgarden config list
+sqlgarden config set theme dark
+sqlgarden config set ai.enabled true
+sqlgarden config set ai.api_key --from-env ANTHROPIC_API_KEY
+sqlgarden config get ai.api_key     # (set)
+sqlgarden config unset ai.api_key
+```
+
+| Setting | Value |
+|---|---|
+| `theme` | `system`, `light` or `dark` |
+| `ai.enabled` | `true` or `false` |
+| `ai.provider` | `anthropic` or `openai` |
+| `ai.model` | the model name |
+| `ai.api_key` | secret |
+| `ai.prompt` | extra instructions for the assistant |
+| `s3.key_id`, `s3.secret` | secrets: the default S3 credentials |
+| `s3.region`, `s3.endpoint` | default S3 region and endpoint |
+
+Secrets go to the credential store. You give them as `connection` takes connection strings (`--from-env`, `--stdin` or the prompt), and they're never printed: `get` and `list` show `(set)` or `(not set)`.
+
+Both commands work on the app's data folder for your user. `--app-dir <folder>` or `SQLGARDEN_APP_DIR` points them at another one.
 
 ### `sqlgarden version`
 

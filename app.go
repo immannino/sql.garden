@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -24,6 +25,7 @@ import (
 	"github.com/marcboeker/go-duckdb"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"sql.garden/internal/appstate"
 	"sql.garden/internal/workspace"
 )
 
@@ -43,7 +45,7 @@ type App struct {
 	deepLinkMu      sync.Mutex
 	pendingDeepLink string   // pack URL awaiting pickup by the frontend
 	sessions        sessions // workspaces open in this app; see session.go
-	persist         *PersistenceDB
+	persist         *appstate.DB
 	mcpSrv          *mcpServer
 	mcpNodeRegistry sync.Map // id → mcpNodeEntry
 	mcpCanvases     sync.Map // id → name (canvases created via MCP this session)
@@ -70,12 +72,15 @@ func NewApp() *App {
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
 
-	pdb, err := newPersistenceDB()
+	pdb, err := appstate.OpenDefault()
 	if err != nil {
 		// Non-fatal: app runs fine without persistence (data won't survive restart).
 		fmt.Printf("sql.garden: persistence unavailable: %v\n", err)
 	} else {
 		a.persist = pdb
+		if err := pdb.MigrateSecrets(); err != nil {
+			log.Printf("sql.garden: moving secrets to the credential store: %v", err)
+		}
 	}
 
 	stores := a.startupStores()
@@ -252,7 +257,7 @@ func (a *App) ServiceShutdown() error {
 		a.mcpSrv.srv.Close()
 	}
 	if a.persist != nil {
-		a.persist.close()
+		a.persist.Close()
 	}
 	for _, s := range a.allSessions() {
 		s.close()
@@ -346,13 +351,25 @@ func (a *App) GetTableDataPath(ctx context.Context, tableName string) (string, e
 
 // ── Connection profiles ───────────────────────────────────────────────────────
 
+// ConnectionRecord is a saved connection as the frontend sees it. It has the
+// same fields as appstate.Connection (state.db), so the two convert directly.
+type ConnectionRecord struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Type      string `json:"type"` // "postgres" | "sqlite" | "duckdb" | "mysql" | "s3"
+	DSN       string `json:"dsn"`
+	ReadOnly  bool   `json:"readOnly"`
+	CreatedAt int64  `json:"createdAt"` // Unix seconds
+}
+
 // SaveConnection creates or updates a saved connection profile.
 func (a *App) SaveConnection(conn ConnectionRecord) (ConnectionRecord, error) {
 	if a.persist == nil {
 		return conn, nil
 	}
 	defer a.savedConns.reset()
-	return a.persist.saveConnection(conn)
+	c, err := a.persist.SaveConnection(appstate.Connection(conn))
+	return ConnectionRecord(c), err
 }
 
 // ListConnections returns all saved connection profiles ordered by creation time.
@@ -360,7 +377,12 @@ func (a *App) ListConnections() ([]ConnectionRecord, error) {
 	if a.persist == nil {
 		return nil, nil
 	}
-	return a.persist.listConnections()
+	conns, err := a.persist.ListConnections()
+	out := make([]ConnectionRecord, len(conns))
+	for i, c := range conns {
+		out[i] = ConnectionRecord(c)
+	}
+	return out, err
 }
 
 // DeleteConnection removes a saved connection profile by ID.
@@ -369,7 +391,7 @@ func (a *App) DeleteConnection(id string) error {
 		return nil
 	}
 	defer a.savedConns.reset()
-	return a.persist.deleteConnection(id)
+	return a.persist.DeleteConnection(id)
 }
 
 // AutoConnectResult is returned per-connection by AutoConnectAll.
@@ -386,7 +408,7 @@ func (a *App) AutoConnectAll(ctx context.Context) []AutoConnectResult {
 	if a.persist == nil {
 		return nil
 	}
-	conns, err := a.persist.listConnections()
+	conns, err := a.persist.ListConnections()
 	if err != nil || len(conns) == 0 {
 		return nil
 	}
@@ -424,7 +446,7 @@ func (a *App) ConnectSaved(ctx context.Context, id string) (string, error) {
 	if a.persist == nil {
 		return "", fmt.Errorf("persistence not available")
 	}
-	conn, err := a.persist.getConnection(id)
+	conn, err := a.persist.GetConnection(id)
 	if err != nil {
 		return "", err
 	}
@@ -485,16 +507,23 @@ func (a *App) DisconnectSaved(ctx context.Context, id string) error {
 	if a.persist == nil {
 		return nil
 	}
-	conn, err := a.persist.getConnection(id)
+	conn, err := a.persist.GetConnection(id)
 	if err != nil {
 		return err
 	}
-	if strings.EqualFold(conn.Type, "s3") {
-		secretName := "sqg_s3_" + sanitizeAlias(conn.Name)
+	return a.DisconnectNamed(ctx, conn.Name, conn.Type)
+}
+
+// DisconnectNamed detaches a connection by the name and type it was
+// connected with. The frontend uses it when the saved record is already gone
+// or renamed (changed from the sqlgarden CLI).
+func (a *App) DisconnectNamed(ctx context.Context, name, typ string) error {
+	if strings.EqualFold(typ, "s3") {
+		secretName := "sqg_s3_" + sanitizeAlias(name)
 		_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", sanitizeAlias(secretName)))
 		return nil
 	}
-	return a.DetachDatabase(ctx, sanitizeAlias(conn.Name))
+	return a.DetachDatabase(ctx, sanitizeAlias(name))
 }
 
 // ── Schema explorer ───────────────────────────────────────────────────────────
@@ -593,13 +622,11 @@ type AppSettings struct {
 	Theme string `json:"theme"` // "dark" | "light" | "system"
 }
 
-const appSettingsKey = "app_settings"
-
 func (a *App) GetAppSettings() (AppSettings, error) {
 	if a.persist == nil {
 		return AppSettings{Theme: "system"}, nil
 	}
-	raw, err := a.persist.getSetting(appSettingsKey)
+	raw, err := a.persist.Setting(appstate.AppSettingsKey)
 	if err != nil || raw == "" {
 		return AppSettings{Theme: "system"}, nil
 	}
@@ -618,7 +645,7 @@ func (a *App) SaveAppSettings(s AppSettings) error {
 	if err != nil {
 		return err
 	}
-	return a.persist.saveSetting(appSettingsKey, string(raw))
+	return a.persist.SetSetting(appstate.AppSettingsKey, string(raw))
 }
 
 // ── S3 credentials ────────────────────────────────────────────────────────────
@@ -697,7 +724,7 @@ func (a *App) ListS3Objects(id string) ([]S3Object, error) {
 	if a.persist == nil {
 		return nil, fmt.Errorf("persistence not available")
 	}
-	conn, err := a.persist.getConnection(id)
+	conn, err := a.persist.GetConnection(id)
 	if err != nil {
 		return nil, err
 	}
@@ -768,13 +795,11 @@ func (a *App) ListS3Objects(id string) ([]S3Object, error) {
 	return objects, nil
 }
 
-const s3CredentialsKey = "s3_credentials"
-
 func (a *App) GetS3Credentials() (S3Credentials, error) {
 	if a.persist == nil {
 		return S3Credentials{Region: "us-east-1"}, nil
 	}
-	raw, err := a.persist.getSecretSetting(s3CredentialsKey)
+	raw, err := a.persist.SecretSetting(appstate.S3CredentialsKey)
 	if err != nil || raw == "" {
 		return S3Credentials{Region: "us-east-1"}, nil
 	}
@@ -793,7 +818,7 @@ func (a *App) SaveS3Credentials(creds S3Credentials) error {
 	if err != nil {
 		return err
 	}
-	return a.persist.saveSecretSetting(s3CredentialsKey, string(raw))
+	return a.persist.SetSecretSetting(appstate.S3CredentialsKey, string(raw))
 }
 
 const appVersion = "v0.3.0"
@@ -1000,18 +1025,18 @@ func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
 	}
 	restored := make([]string, 0, len(saved))
 	for _, t := range saved {
-		if _, err := os.Stat(t.path); err != nil {
-			fmt.Printf("sql.garden: skipping saved table %q: %v\n", t.name, err)
+		if _, err := os.Stat(t.Path); err != nil {
+			fmt.Printf("sql.garden: skipping saved table %q: %v\n", t.Name, err)
 			continue
 		}
 		if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
 			`CREATE OR REPLACE TABLE "%s" AS SELECT * FROM read_parquet('%s')`,
-			escapeDoubleQuote(t.name), escapeSingleQuote(t.path),
+			escapeDoubleQuote(t.Name), escapeSingleQuote(t.Path),
 		)); err != nil {
-			fmt.Printf("sql.garden: restoring saved table %q: %v\n", t.name, err)
+			fmt.Printf("sql.garden: restoring saved table %q: %v\n", t.Name, err)
 			continue
 		}
-		restored = append(restored, t.name)
+		restored = append(restored, t.Name)
 	}
 	// Tables whose file was deleted from the workspace folder go too.
 	if g, ok := st.(interface{ GoneTables() []string }); ok {

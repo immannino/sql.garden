@@ -20,6 +20,14 @@ sql.garden can query live databases in addition to imported files. Connections a
 
 Once saved, the connection appears in the sidebar. Click it to browse tables — each table opens as a data node on the canvas.
 
+You can also manage saved connections from a terminal, for example in a setup script, with [`sqlgarden connection`](/guide/workspace-cli#sqlgarden-connection):
+
+```sh
+sqlgarden connection add Warehouse --type postgres --from-env WAREHOUSE_URL
+```
+
+An open app picks the change up within a second.
+
 ## S3 / object storage
 
 S3 credentials are separate from database connections. Configure them in **Settings → S3 Storage**:

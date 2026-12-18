@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"strings"
+
+	"sql.garden/internal/appstate"
 )
 
 // ── System prompt ─────────────────────────────────────────────────────────────
@@ -148,13 +150,11 @@ type AIResponse struct {
 
 // ── Settings persistence ──────────────────────────────────────────────────────
 
-const aiSettingsKey = "ai_settings"
-
 func (a *App) GetAISettings() (AISettings, error) {
 	if a.persist == nil {
 		return defaultAISettings(), nil
 	}
-	raw, err := a.persist.getSecretSetting(aiSettingsKey)
+	raw, err := a.persist.SecretSetting(appstate.AISettingsKey)
 	if err != nil || raw == "" {
 		return defaultAISettings(), nil
 	}
@@ -173,7 +173,7 @@ func (a *App) SaveAISettings(s AISettings) error {
 	if err != nil {
 		return err
 	}
-	return a.persist.saveSecretSetting(aiSettingsKey, string(raw))
+	return a.persist.SetSecretSetting(appstate.AISettingsKey, string(raw))
 }
 
 func defaultAISettings() AISettings {

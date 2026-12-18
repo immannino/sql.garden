@@ -6,12 +6,13 @@ import (
 	"strings"
 	"testing"
 
+	"sql.garden/internal/appstate"
 	"sql.garden/internal/workspace"
 )
 
 func TestSavingAFolderListsTheConnectionsItUses(t *testing.T) {
 	a := newTestApp(t)
-	p, err := openPersistenceDB(t.TempDir(), newMapSecrets())
+	p, err := appstate.Open(t.TempDir(), appstate.NewMemSecrets())
 	if err != nil {
 		t.Fatal(err)
 	}

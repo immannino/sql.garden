@@ -103,7 +103,7 @@ One-line subject (≤72 chars) is enough for small changes. For larger changes, 
 
 A few parts of the codebase need extra care:
 
-- **`persistence.go`** — SQLite schema migrations. Any column addition needs a `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` migration guard.
+- **`internal/appstate`** — the app's `state.db` and the OS credential store, used by both the app and the `sqlgarden` CLI (`connection`, `config`), sometimes at the same time. Any column addition needs a migration guard (`addColumnIfMissing`). Opening it must not touch the credential store; only the app's launch-time `MigrateSecrets` moves old secrets. A setting the CLI can change needs a key in `cmd/sqlgarden/appcmds.go`, and the frontend reloads it on `app-state-changed`.
 - **`mcp.go`** — MCP tool registration. Adding a tool without a corresponding `cmd/mcp-test` test will be rejected.
 - **`app.go`** — `App` is a Wails service: all its exported methods become bindings callable from the frontend. The TypeScript bindings in `frontend/bindings/` are generated and committed (CI doesn't run the Wails CLI). After changing a method signature, regenerate them with `wails3 task common:generate:bindings` (a `wails3 dev` or `wails3 task` build also does this) and commit the result.
 - **`go-duckdb`** — DuckDB requires `SetMaxOpenConns(1)`. Do not open multiple connections, and serialize every call (see the DuckDB note in `CLAUDE.md`).

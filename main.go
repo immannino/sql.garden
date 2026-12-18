@@ -63,6 +63,7 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		svc.reopenWindows(app, svc.appStarted())
 		app.Menu.Set(svc.buildMenu())
+		go svc.watchAppState(nil)
 	})
 
 	// sqlgarden:// deep links. macOS delivers them as Apple Events; Windows

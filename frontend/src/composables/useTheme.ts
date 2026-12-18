@@ -23,7 +23,8 @@ function onSystemChange(e: MediaQueryListEvent) {
 }
 
 export function useTheme() {
-  async function loadTheme() {
+  // reloadTheme reads the saved theme again (it may have been set from the CLI).
+  async function reloadTheme() {
     try {
       const s = await GetAppSettings()
       theme.value = (s.theme as Theme) || 'system'
@@ -31,7 +32,10 @@ export function useTheme() {
       theme.value = 'system'
     }
     applyTheme(theme.value)
+  }
 
+  async function loadTheme() {
+    await reloadTheme()
     mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     mediaQuery.addEventListener('change', onSystemChange)
   }
@@ -44,5 +48,5 @@ export function useTheme() {
     } catch { /* non-fatal */ }
   }
 
-  return { theme, loadTheme, setTheme }
+  return { theme, loadTheme, reloadTheme, setTheme }
 }

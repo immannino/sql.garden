@@ -9,6 +9,7 @@ import {
   DeleteConnection,
   ConnectSaved,
   DisconnectSaved,
+  DisconnectNamed,
   AutoConnectAll,
   OpenFileDialog,
   GetDatabaseSchemas,
@@ -259,36 +260,81 @@ async function removeConnection(id: string) {
   connections.value = connections.value.filter((c) => c.id !== id)
 }
 
-async function toggleConnect(conn: main.ConnectionRecord) {
-  connectingId.value = conn.id
+function forget(id: string) {
+  connectedIds.value.delete(id)
+  delete connectedAliases[id]
+  delete explorer[id]
+  delete s3Explorer[id]
+}
+
+async function connect(conn: main.ConnectionRecord) {
   delete connectErrors[conn.id]
   try {
-    if (connectedIds.value.has(conn.id)) {
-      await DisconnectSaved(conn.id)
-      connectedIds.value.delete(conn.id)
-      delete connectedAliases[conn.id]
-      delete explorer[conn.id]
-      delete s3Explorer[conn.id]
+    const alias = await ConnectSaved(conn.id)
+    connectedIds.value.add(conn.id)
+    connectedAliases[conn.id] = alias
+    if (conn.type === 's3') {
+      await loadS3Files(conn.id)
     } else {
-      const alias = await ConnectSaved(conn.id)
-      connectedIds.value.add(conn.id)
-      connectedAliases[conn.id] = alias
-      if (conn.type === 's3') {
-        await loadS3Files(conn.id)
-      } else {
-        await loadSchemas(conn.id, alias)
-      }
+      await loadSchemas(conn.id, alias)
     }
   } catch (e) {
     connectErrors[conn.id] = e instanceof Error ? e.message : String(e)
-    connectedIds.value.delete(conn.id)
-    delete connectedAliases[conn.id]
-    delete explorer[conn.id]
-    delete s3Explorer[conn.id]
+    forget(conn.id)
+  }
+}
+
+// disconnect detaches a connection. Pass the record it was connected with
+// when the saved one may already be removed or renamed.
+async function disconnect(id: string, as?: main.ConnectionRecord) {
+  try {
+    if (as) await DisconnectNamed(as.name, as.type)
+    else await DisconnectSaved(id)
+  } catch { /* IF EXISTS — never throws */ }
+  forget(id)
+}
+
+async function toggleConnect(conn: main.ConnectionRecord) {
+  connectingId.value = conn.id
+  try {
+    if (connectedIds.value.has(conn.id)) {
+      delete connectErrors[conn.id]
+      await disconnect(conn.id)
+    } else {
+      await connect(conn)
+    }
   } finally {
     connectingId.value = null
   }
 }
+
+// syncConnections reloads the list after connections changed outside the app
+// (sqlgarden connection add/set/rm): new ones connect, as at startup; removed
+// ones disconnect; connected ones whose settings changed reconnect.
+async function syncConnections() {
+  const before = new Map(connections.value.map((c) => [c.id, c]))
+  await loadConnections()
+  const now = new Map(connections.value.map((c) => [c.id, c]))
+  for (const id of [...connectedIds.value]) {
+    if (!now.has(id)) await disconnect(id, before.get(id))
+  }
+  for (const id of Object.keys(connectErrors)) {
+    if (!now.has(id)) delete connectErrors[id]
+  }
+  for (const c of connections.value) {
+    const old = before.get(c.id)
+    if (!old) {
+      await connect(c)
+    } else if (old.name !== c.name || old.type !== c.type || old.dsn !== c.dsn || old.readOnly !== c.readOnly) {
+      // Reconnect only what was connected (or failing); leave a disconnected one alone.
+      const wasOn = connectedIds.value.has(c.id) || c.id in connectErrors
+      if (connectedIds.value.has(c.id)) await disconnect(c.id, old)
+      if (wasOn) await connect(c)
+    }
+  }
+}
+
+defineExpose({ syncConnections })
 
 async function loadSchemas(connId: string, alias: string) {
   explorer[connId] = { schemas: null, loading: true, error: '' }
