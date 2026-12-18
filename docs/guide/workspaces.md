@@ -15,6 +15,8 @@ All of these are in the **File** menu:
 | **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
 | **Close Workspace Folder** | Switches this window back to the canvases in the app's database. The folder isn't changed. If another window already shows the app's canvases, this window closes and that one comes to the front. |
 
+From a terminal, [`sqlgarden open`](/guide/workspace-cli#sqlgarden-open-folder) opens a workspace in the app, and `sqlgarden init --open` creates one and opens it.
+
 When a folder is open, its name shows in the toolbar and in the window title. The next time you start the app, sql.garden reopens every window you had open, each on its workspace, with the one you used last in front. A folder that has been moved or deleted is skipped. If nothing is left, sql.garden opens its own database.
 
 Switching workspace saves the current canvas first, then reloads the window. Each workspace has its own tables: the tables of the workspace you leave are closed, and the new workspace's `data/` folder is loaded.

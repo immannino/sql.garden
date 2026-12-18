@@ -88,8 +88,17 @@ func newRoot() *cli.Command {
 				ArgsUsage: "[folder]",
 				Flags: []cli.Flag{
 					&cli.StringFlag{Name: "name", Usage: "workspace `name` (default: the folder name)"},
+					&cli.BoolFlag{Name: "open", Usage: "open it in sql.garden afterwards"},
+					appFlag,
 				},
 				Action: initAction,
+			},
+			{
+				Name:      "open",
+				Usage:     "Open the workspace in sql.garden (starting the app if needed)",
+				ArgsUsage: "[folder]",
+				Flags:     []cli.Flag{appFlag},
+				Action:    openAction,
 			},
 			lint,
 			test,

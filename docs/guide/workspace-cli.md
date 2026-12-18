@@ -76,9 +76,23 @@ sqlgarden test -w ~/sql.garden/sales  # tests another workspace
 
 ### `sqlgarden init [folder]`
 
-Makes the folder an empty workspace with one canvas, Main. The folder defaults to the current one and is created if needed. Files already in it are left alone. `--name <name>` sets the workspace name (default: the folder name).
+Makes the folder an empty workspace with one canvas, Main. The folder defaults to the current one and is created if needed. Files already in it are left alone.
 
-Open it in the app with **File → Open Workspace Folder**.
+| Flag | Meaning |
+|---|---|
+| `--name <name>` | Workspace name (default: the folder name) |
+| `--open` | Open it in sql.garden afterwards, as `sqlgarden open` does |
+
+### `sqlgarden open [folder]`
+
+Opens the workspace in the sql.garden desktop app, starting the app if it isn't running. If a window already shows the workspace, that window comes to the front.
+
+```sh
+cd ~/sql.garden/ops
+sqlgarden open
+```
+
+The CLI finds the app the way your system opens it: on macOS, wherever sql.garden is installed; on Windows, `sql.garden.exe` next to `sqlgarden.exe` or on your `PATH`. To use a particular copy, pass `--app <path>` or set `SQLGARDEN_APP`. The desktop app runs on macOS and Windows.
 
 ### `sqlgarden lint [folder]`
 

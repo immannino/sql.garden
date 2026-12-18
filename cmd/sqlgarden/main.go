@@ -436,8 +436,20 @@ func initAction(_ context.Context, cmd *cli.Command) error {
 	if err := workspace.Init(abs, cmd.String("name")); err != nil {
 		return exit(exitUsage, "%v", err)
 	}
-	fmt.Fprintf(out(cmd), "created a workspace in %s\nopen it in sql.garden with File → Open Workspace Folder\n", abs)
+	fmt.Fprintf(out(cmd), "created a workspace in %s\n", abs)
+	if cmd.Bool("open") {
+		return openInApp(cmd, abs)
+	}
+	fmt.Fprintln(out(cmd), "open it in sql.garden with: sqlgarden open "+shellQuote(abs))
 	return nil
+}
+
+// shellQuote quotes p for a POSIX shell when it needs it.
+func shellQuote(p string) string {
+	if p != "" && !strings.ContainsAny(p, " \t'\"$`\\!*?[]{}()<>|&;#~") {
+		return p
+	}
+	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
 }
 
 // targetDir is where a command that creates a workspace writes: the folder
