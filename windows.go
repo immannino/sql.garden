@@ -21,7 +21,7 @@ var windowSeq atomic.Uint32
 // active session when it first calls in.
 func (a *App) newWindow(app *application.App, s *session) *application.WebviewWindow {
 	name := fmt.Sprintf("window-%d", windowSeq.Add(1))
-	win := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	opts := application.WebviewWindowOptions{
 		Name:             name,
 		Title:            "sql.garden",
 		Width:            1400,
@@ -32,7 +32,20 @@ func (a *App) newWindow(app *application.App, s *session) *application.WebviewWi
 		Mac: application.MacWindow{
 			TitleBar: application.MacTitleBarHiddenInset,
 		},
-	})
+	}
+	maximise := false
+	if s != nil {
+		maximise = a.applyBoundsOptions(&opts, storeKey(s.store), screens())
+	} else {
+		// The first window is made before the app runs and before it knows its
+		// workspace; reopenWindows places it and shows it.
+		opts.Hidden = true
+	}
+	win := app.Window.NewWithOptions(opts)
+	if maximise {
+		a.maximiseWhenReady(win, storeKey(s.store))
+	}
+	a.trackBounds(win)
 	if s != nil {
 		a.bindWindow(win.ID(), name, s)
 		win.SetTitle(windowTitle(s.store))

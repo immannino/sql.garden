@@ -133,6 +133,12 @@ func (a *App) startupStores() []store {
 func (a *App) reopenWindows(app *application.App, launch []string) {
 	pending := a.pendingWindows
 	a.pendingWindows = nil
+	if a.firstWindow != nil {
+		if s := a.sessionOfWindow(a.firstWindow.ID()); s != nil {
+			a.placeWindow(a.firstWindow, storeKey(s.store), screens())
+		}
+		a.firstWindow.Show()
+	}
 	var wins []*application.WebviewWindow
 	byKey := map[string]*application.WebviewWindow{}
 	if a.firstWindow != nil {
