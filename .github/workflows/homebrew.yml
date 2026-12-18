@@ -1,0 +1,61 @@
+# Updates the Homebrew formula (sqlgarden CLI) and cask (desktop app) in
+# github.com/immannino/homebrew-tap when a release is published. Needs the
+# HOMEBREW_TAP_TOKEN secret: a token with write access to that repository.
+# Without it the job prints the generated files and stops.
+name: Homebrew
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to publish to the tap (e.g. v0.3.0)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  tap:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      HAS_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$TAG" --pattern SHA256SUMS --dir dist
+
+      - name: Fill in the formula and cask
+        run: scripts/homebrew.sh "$TAG" dist/SHA256SUMS out
+
+      - name: Show them (no tap token)
+        if: env.HAS_TAP_TOKEN != 'true'
+        run: |
+          echo "::notice::HOMEBREW_TAP_TOKEN isn't set; not pushing to the tap."
+          cat out/Formula/sqlgarden.rb out/Casks/sql-garden.rb
+
+      - name: Push to the tap
+        if: env.HAS_TAP_TOKEN == 'true'
+        env:
+          TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          git clone "https://x-access-token:$TAP_TOKEN@github.com/$OWNER/homebrew-tap.git" tap
+          mkdir -p tap/Formula tap/Casks
+          cp out/Formula/sqlgarden.rb tap/Formula/
+          cp out/Casks/sql-garden.rb tap/Casks/
+          cd tap
+          git config user.name "sql.garden release bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add Formula/sqlgarden.rb Casks/sql-garden.rb
+          if git diff --cached --quiet; then
+            echo "tap already has $TAG"
+            exit 0
+          fi
+          git commit -m "sql.garden ${TAG#v}"
+          git push
