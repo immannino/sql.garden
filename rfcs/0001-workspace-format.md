@@ -227,14 +227,14 @@ external: s3://recon-drops/eod/2026-12-15/*.parquet   # read in place, never cop
 ## CLI (first version)
 
 ```
-sqlgarden validate <workspace>          # schema + reference checks
+sqlgarden lint     [<workspace>]        # schema + reference checks (was: validate)
 sqlgarden run      <workspace> [--canvas main] [--node <id>]
-sqlgarden check    <workspace>          # runs test nodes; exit 1 if any fail
+sqlgarden test     [<workspace>]        # runs test nodes; exit 1 if any fail (was: check)
 sqlgarden export   <workspace> --format json|csv|parquet
 sqlgarden import   <state.db | bundle.sql.garden.json> <workspace>
 ```
 
-The CLI is built from the same Go core as the app. `check` is what runs reconciliations and system checks in cron or CI.
+The CLI is built from the same Go core as the app. `test` is what runs reconciliations and system checks in cron or CI.
 
 ## Migration and compatibility
 
