@@ -187,6 +187,13 @@ func (a *App) bindWindow(id uint, name string, s *session) {
 	a.sessions.active = s
 }
 
+// sessionOfWindow is the session a window shows, or nil.
+func (a *App) sessionOfWindow(id uint) *session {
+	a.sessions.mu.Lock()
+	defer a.sessions.mu.Unlock()
+	return a.sessions.byWindow[id]
+}
+
 // windowFocused makes the window's session the active one, so MCP follows
 // the window the user last worked in.
 func (a *App) windowFocused(id uint) {

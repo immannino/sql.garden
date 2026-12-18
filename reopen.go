@@ -127,22 +127,50 @@ func (a *App) startupStores() []store {
 // reopenWindows opens a window for each workspace startup set aside (all
 // but the one the first window shows), then brings the first window back
 // to the front. It runs once the app has started.
-func (a *App) reopenWindows(app *application.App) {
+//
+// launch are folders handed over by the OS before the app started (see
+// osopen.go): each opens too, and the last one goes in front instead.
+func (a *App) reopenWindows(app *application.App, launch []string) {
 	pending := a.pendingWindows
 	a.pendingWindows = nil
 	var wins []*application.WebviewWindow
-	for _, st := range pending {
+	byKey := map[string]*application.WebviewWindow{}
+	if a.firstWindow != nil {
+		if s := a.sessionOfWindow(a.firstWindow.ID()); s != nil {
+			byKey[storeKey(s.store)] = a.firstWindow
+		}
+	}
+	open := func(st store) *application.WebviewWindow {
 		s, err := newSession(st)
 		if err != nil {
-			log.Printf("sql.garden: reopening %s: %v", storeKey(st), err)
+			log.Printf("sql.garden: opening %s: %v", storeKey(st), err)
+			return nil
+		}
+		w := a.newWindow(app, s)
+		a.watchSession(s)
+		wins = append(wins, w)
+		byKey[storeKey(st)] = w
+		return w
+	}
+	for _, st := range pending {
+		open(st)
+	}
+	front := a.firstWindow
+	for _, dir := range launch {
+		fs, ok := osFolderStore(dir)
+		if !ok {
 			continue
 		}
-		wins = append(wins, a.newWindow(app, s))
-		a.watchSession(s)
+		if w, shown := byKey[storeKey(fs)]; shown {
+			front = w
+		} else if w := open(fs); w != nil {
+			a.rememberWorkspace(fs.Folder())
+			front = w
+		}
 	}
 	// Windows appear asynchronously, each in front of the last: bring the
-	// first window forward once every reopened one has loaded.
-	if first := a.firstWindow; first != nil && len(wins) > 0 {
+	// front one forward once every new one has loaded.
+	if front != nil && len(wins) > 0 {
 		var left atomic.Int32
 		left.Store(int32(len(wins)))
 		for _, w := range wins {
@@ -150,7 +178,7 @@ func (a *App) reopenWindows(app *application.App) {
 			w.OnWindowEvent(events.Common.WindowRuntimeReady, func(*application.WindowEvent) {
 				once.Do(func() {
 					if left.Add(-1) == 0 {
-						first.Focus()
+						front.Focus()
 					}
 				})
 			})

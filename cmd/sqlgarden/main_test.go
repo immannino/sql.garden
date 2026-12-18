@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -251,5 +252,51 @@ func TestCommandsFindTheWorkspaceAboveTheCurrentFolder(t *testing.T) {
 	t.Chdir(t.TempDir())
 	if code, _, e := runCLI("lint"); code != exitUsage || !strings.Contains(e, "not inside a workspace") {
 		t.Fatalf("outside a workspace: %d %q", code, e)
+	}
+}
+
+func TestAppCommand(t *testing.T) {
+	cases := []struct {
+		goos, app string
+		want      []string
+	}{
+		{"darwin", "", []string{"open", "-b", "com.wails.sql-garden", "/ws"}},
+		{"darwin", "/Apps/Dev.app", []string{"open", "-a", "/Apps/Dev.app", "/ws"}},
+		{"windows", `C:\sg\sql.garden.exe`, []string{`C:\sg\sql.garden.exe`, "/ws"}},
+	}
+	for _, c := range cases {
+		name, args, err := appCommand(c.goos, c.app, "/ws")
+		if err != nil || !slices.Equal(append([]string{name}, args...), c.want) {
+			t.Errorf("%s %q: %s %v %v", c.goos, c.app, name, args, err)
+		}
+	}
+	if _, _, err := appCommand("linux", "", "/ws"); err == nil || !strings.Contains(err.Error(), "--app") {
+		t.Errorf("linux without an app: %v", err)
+	}
+}
+
+func TestOpenAndInitOpen(t *testing.T) {
+	var got [][]string
+	orig := launcher
+	launcher = func(name string, args ...string) error {
+		got = append(got, append([]string{name}, args...))
+		return nil
+	}
+	t.Cleanup(func() { launcher = orig })
+	t.Setenv("SQLGARDEN_APP", "/Apps/Test.app") // also keeps the test off any installed app on Linux and Windows
+
+	ws := filepath.Join(t.TempDir(), "ops")
+	if code, out, e := runCLI("init", ws, "--open"); code != exitOK || !strings.Contains(out, "opened") {
+		t.Fatalf("init --open: %d %q %q", code, out, e)
+	}
+	t.Chdir(filepath.Join(ws, "canvases"))
+	if code, _, e := runCLI("open"); code != exitOK {
+		t.Fatalf("open: %d %q", code, e)
+	}
+	if len(got) != 2 || got[0][len(got[0])-1] != got[1][len(got[1])-1] || !filepath.IsAbs(got[1][len(got[1])-1]) {
+		t.Fatalf("launches: %v", got)
+	}
+	if code, _, e := runCLI("open", t.TempDir()); code != exitUsage || !strings.Contains(e, "not a workspace") {
+		t.Fatalf("open on a plain folder: %d %q", code, e)
 	}
 }

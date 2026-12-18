@@ -55,6 +55,11 @@ type App struct {
 	quitting       atomic.Bool
 	windowsMu      sync.Mutex
 	savedWindows   string // the open-windows setting as last saved
+
+	// Folders handed over by the OS (osopen.go).
+	launchMu   sync.Mutex
+	started    bool
+	launchOpen []string // arrived before the app started
 }
 
 func NewApp() *App {
