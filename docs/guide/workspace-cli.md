@@ -51,6 +51,10 @@ go build -tags no_duckdb_arrow -o sqlgarden ./cmd/sqlgarden
 
 ## Commands
 
+### `sqlgarden init [<folder>]`
+
+Makes the folder an empty workspace with one canvas, Main. The folder defaults to the current one and is created if needed; files already in it are left alone. `--name <name>` sets the workspace name (default: the folder name). Open it in the app with **File → Open Workspace Folder**.
+
 ### `sqlgarden version`
 
 Prints the CLI's version and the workspace format it reads and writes.

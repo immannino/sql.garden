@@ -28,6 +28,10 @@ import (
 const usage = `sqlgarden: work with sql.garden workspace folders
 
 Usage:
+  sqlgarden init [<folder>] [--name <name>]
+      Make the folder (default: the current one) an empty workspace,
+      creating it if needed. Files already there are left alone.
+
   sqlgarden validate <workspace>
       Check the folder: file format, references between nodes, test
       settings, and that connections.yml holds no plain-text secrets.
@@ -71,6 +75,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "sqlgarden %s (workspace format %d)\n", version, workspace.FormatVersion)
 		return exitOK
+	case "init":
+		return cmdInit(args[1:], stdout, stderr)
 	case "validate":
 		return cmdValidate(args[1:], stdout, stderr)
 	case "check":
@@ -506,4 +512,30 @@ func contains(xs []string, s string) bool {
 		}
 	}
 	return false
+}
+
+func cmdInit(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("init", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	name := fs.String("name", "", "workspace name (default: the folder name)")
+	pos, err := parse(fs, args)
+	if err != nil || len(pos) > 1 {
+		fmt.Fprintln(stderr, "usage: sqlgarden init [<folder>] [--name <name>]")
+		return exitUsage
+	}
+	dir := "."
+	if len(pos) == 1 {
+		dir = pos[0]
+	}
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
+		return exitBroken
+	}
+	if err := workspace.Init(abs, *name); err != nil {
+		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
+		return exitUsage
+	}
+	fmt.Fprintf(stdout, "created a workspace in %s\nopen it in sql.garden with File → Open Workspace Folder\n", abs)
+	return exitOK
 }

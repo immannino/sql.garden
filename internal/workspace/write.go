@@ -576,3 +576,14 @@ Rules:
 - Check your edits with ` + "`sqlgarden validate <folder>`" + `.
 - If the folder is open in the sql.garden app, the app reloads your edits within a second or so and never overwrites them. Its previous version is kept in ` + "`.garden/unsaved-canvas.json`" + ` (and the user can undo back to it).
 `
+
+// Init makes dir an empty workspace (one canvas, "Main"), creating the folder
+// if needed. Files already in the folder are left alone. It fails if dir is
+// already a workspace.
+func Init(dir, name string) error {
+	if _, err := os.Stat(filepath.Join(dir, "garden.yml")); err == nil {
+		return fmt.Errorf("%s is already a workspace", dir)
+	}
+	empty := State{Version: 2, ActiveCanvasID: "tab_1", Canvases: []Canvas{{ID: "tab_1", Name: "Main", Nodes: []Node{}}}}
+	return Write(dir, empty, WriteOptions{Name: name})
+}

@@ -206,3 +206,19 @@ func TestImportListsUsedConnections(t *testing.T) {
 		t.Fatalf("validate: %d %q", code, out)
 	}
 }
+
+func TestInit(t *testing.T) {
+	ws := filepath.Join(t.TempDir(), "new", "ops")
+	if code, out, errOut := runCLI("init", ws, "--name", "Ops"); code != exitOK || !strings.Contains(out, "created a workspace") {
+		t.Fatalf("init: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := runCLI("validate", ws); code != exitOK {
+		t.Fatalf("validate: %d %q", code, out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(ws, "garden.yml")); !strings.Contains(string(b), "name: Ops") {
+		t.Fatalf("garden.yml:\n%s", b)
+	}
+	if code, _, errOut := runCLI("init", ws); code != exitUsage || !strings.Contains(errOut, "already a workspace") {
+		t.Fatalf("second init: %d %q", code, errOut)
+	}
+}

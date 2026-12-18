@@ -123,8 +123,7 @@ func openFolderStore(dir string) (*folderStore, error) {
 	}
 	fs := &folderStore{dir: abs, name: filepath.Base(abs)}
 	if _, err := os.Stat(filepath.Join(abs, "garden.yml")); errors.Is(err, os.ErrNotExist) {
-		empty := workspace.State{Version: 2, ActiveCanvasID: "tab_1", Canvases: []workspace.Canvas{{ID: "tab_1", Name: "Main", Nodes: []workspace.Node{}}}}
-		if err := workspace.Write(abs, empty, workspace.WriteOptions{Name: fs.name}); err != nil {
+		if err := workspace.Init(abs, fs.name); err != nil {
 			return nil, fmt.Errorf("creating a workspace in %s: %w", abs, err)
 		}
 	}
