@@ -20,7 +20,7 @@ sql.garden can query live databases in addition to imported files. Connections a
 
 Once saved, the connection appears in the sidebar. Click it to browse tables — each table opens as a data node on the canvas.
 
-You can also manage saved connections from a terminal, for example in a setup script, with [`sqlgarden connection`](/guide/workspace-cli#sqlgarden-connection):
+You can also manage saved connections from a terminal, for example in a setup script, with [`sqlgarden connection`](/cli/connection):
 
 ```sh
 sqlgarden connection add Warehouse --type postgres --from-env WAREHOUSE_URL
