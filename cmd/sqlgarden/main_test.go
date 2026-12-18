@@ -222,3 +222,34 @@ func TestInit(t *testing.T) {
 		t.Fatalf("second init: %d %q", code, errOut)
 	}
 }
+
+func TestHelpAndUnknownCommands(t *testing.T) {
+	if code, out, _ := runCLI(); code != exitOK || !strings.Contains(out, "COMMANDS:") || !strings.Contains(out, "lint") {
+		t.Fatalf("no arguments: %d %q", code, out)
+	}
+	if code, _, errOut := runCLI("tset"); code != exitUsage || !strings.Contains(errOut, `Did you mean "test"?`) {
+		t.Fatalf("typo: %d %q", code, errOut)
+	}
+	// Old names still work but aren't listed.
+	if _, out, _ := runCLI("--help"); strings.Contains(out, "validate") || strings.Contains(out, "check ") {
+		t.Fatalf("old names listed in help:\n%s", out)
+	}
+}
+
+func TestCommandsFindTheWorkspaceAboveTheCurrentFolder(t *testing.T) {
+	ws := filepath.Join(t.TempDir(), "ops")
+	if code, _, e := runCLI("init", ws); code != exitOK {
+		t.Fatalf("init: %d %q", code, e)
+	}
+	sub := filepath.Join(ws, "canvases", "main")
+	t.Chdir(sub)
+	for _, cmd := range [][]string{{"lint"}, {"test"}, {"-w", ws, "lint"}} {
+		if code, out, e := runCLI(cmd...); code != exitOK {
+			t.Fatalf("%v from a subfolder: %d %q %q", cmd, code, out, e)
+		}
+	}
+	t.Chdir(t.TempDir())
+	if code, _, e := runCLI("lint"); code != exitUsage || !strings.Contains(e, "not inside a workspace") {
+		t.Fatalf("outside a workspace: %d %q", code, e)
+	}
+}

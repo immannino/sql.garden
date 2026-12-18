@@ -1,17 +1,13 @@
-// Command sqlgarden works with sql.garden workspace folders (RFC 0001)
-// without the app: validate them, run their test nodes, and import the
-// app's saved state into a folder.
-//
-//	sqlgarden validate <workspace>
-//	sqlgarden check    <workspace> [--canvas <folder>] [--json]
-//	sqlgarden import   <state.db> <workspace> [--name <name>] [--force]
+// Command sqlgarden works with sql.garden workspace folders without the
+// app: create them, lint them, run their test nodes, and import the app's
+// saved state into a folder. The command tree is in cli.go.
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -20,103 +16,26 @@ import (
 	"strings"
 
 	_ "github.com/marcboeker/go-duckdb"
+	"github.com/urfave/cli/v3"
 	_ "modernc.org/sqlite"
 
 	"sql.garden/internal/workspace"
 )
 
-const usage = `sqlgarden: work with sql.garden workspace folders
-
-Usage:
-  sqlgarden init [<folder>] [--name <name>]
-      Make the folder (default: the current one) an empty workspace,
-      creating it if needed. Files already there are left alone.
-
-  sqlgarden validate <workspace>
-      Check the folder: file format, references between nodes, test
-      settings, and that connections.yml holds no plain-text secrets.
-      Exit 0 if valid, 1 if there are errors.
-
-  sqlgarden check <workspace> [--canvas <folder>] [--json]
-      Run every test node against the workspace's saved tables
-      (data/*.parquet) and views. Exit 0 if all pass, 1 if any fail.
-
-  sqlgarden import <state.db> <workspace> [--name <name>] [--force]
-      Write the desktop app's saved canvases, table data and the
-      connections its queries use (to connections.yml, without secrets)
-      (~/Library/Application Support/sql.garden/state.db on macOS)
-      into a workspace folder. The state.db is only read.
-
-  sqlgarden version
-      Print the version.
-`
-
-// version is set at release build time (-ldflags "-X main.version=v1.2.3").
-var version = "dev"
-
-// Exit codes.
-const (
-	exitOK     = 0
-	exitFailed = 1 // validation errors, or tests failed
-	exitUsage  = 2
-	exitBroken = 3 // the workspace couldn't be read at all
-)
-
-func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
-}
-
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		fmt.Fprint(stdout, usage)
-		return exitOK
-	}
-	switch args[0] {
-	case "version", "--version", "-v":
-		fmt.Fprintf(stdout, "sqlgarden %s (workspace format %d)\n", version, workspace.FormatVersion)
-		return exitOK
-	case "init":
-		return cmdInit(args[1:], stdout, stderr)
-	case "validate":
-		return cmdValidate(args[1:], stdout, stderr)
-	case "check":
-		return cmdCheck(args[1:], stdout, stderr)
-	case "import":
-		return cmdImport(args[1:], stdout, stderr)
-	}
-	fmt.Fprintf(stderr, "sqlgarden: unknown command %q\n\n%s", args[0], usage)
-	return exitUsage
-}
-
-// parse splits positional arguments from flags, wherever the flags appear.
-func parse(fs *flag.FlagSet, args []string) ([]string, error) {
-	var pos []string
-	for len(args) > 0 {
-		if err := fs.Parse(args); err != nil {
-			return nil, err
-		}
-		args = fs.Args()
-		if len(args) > 0 {
-			pos = append(pos, args[0])
-			args = args[1:]
-		}
-	}
-	return pos, nil
-}
-
-func cmdValidate(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	pos, err := parse(fs, args)
-	if err != nil || len(pos) != 1 {
-		fmt.Fprintln(stderr, "usage: sqlgarden validate <workspace>")
-		return exitUsage
-	}
-	probs, err := workspace.Validate(pos[0])
+func lintAction(_ context.Context, cmd *cli.Command) error {
+	arg, err := oneArg(cmd)
 	if err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
-		return exitBroken
+		return err
 	}
+	dir, err := workspaceDir(cmd, arg)
+	if err != nil {
+		return err
+	}
+	probs, err := workspace.Validate(dir)
+	if err != nil {
+		return exit(exitBroken, "%v", err)
+	}
+	stdout := out(cmd)
 	errs, warns := 0, 0
 	for _, p := range probs {
 		fmt.Fprintln(stdout, p)
@@ -127,14 +46,14 @@ func cmdValidate(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if errs > 0 {
-		fmt.Fprintf(stdout, "%s: %d error(s), %d warning(s)\n", pos[0], errs, warns)
-		return exitFailed
+		fmt.Fprintf(stdout, "%s: %d error(s), %d warning(s)\n", dir, errs, warns)
+		return exit(exitFailed, "")
 	}
-	fmt.Fprintf(stdout, "%s: valid (%d warning(s))\n", pos[0], warns)
-	return exitOK
+	fmt.Fprintf(stdout, "%s: valid (%d warning(s))\n", dir, warns)
+	return nil
 }
 
-// ── check ────────────────────────────────────────────────────────────────────
+// ── test ─────────────────────────────────────────────────────────────────────
 
 type testResult struct {
 	Canvas string `json:"canvas"`
@@ -144,34 +63,32 @@ type testResult struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-func cmdCheck(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	only := fs.String("canvas", "", "only run tests on this canvas folder")
-	asJSON := fs.Bool("json", false, "print results as JSON")
-	pos, err := parse(fs, args)
-	if err != nil || len(pos) != 1 {
-		fmt.Fprintln(stderr, "usage: sqlgarden check <workspace> [--canvas <folder>] [--json]")
-		return exitUsage
+func testAction(_ context.Context, cmd *cli.Command) error {
+	arg, err := oneArg(cmd)
+	if err != nil {
+		return err
 	}
-	dir := pos[0]
+	dir, err := workspaceDir(cmd, arg)
+	if err != nil {
+		return err
+	}
+	stdout, stderr := out(cmd), errw(cmd)
+	only := cmd.String("canvas")
+	asJSON := cmd.Bool("json")
 	st, m, probs, err := workspace.Read(dir)
 	if err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
-		return exitBroken
+		return exit(exitBroken, "%v", err)
 	}
 	for _, p := range probs {
 		fmt.Fprintln(stderr, p)
 	}
-	if *only != "" && !contains(m.Canvases, *only) {
-		fmt.Fprintf(stderr, "sqlgarden: no canvas folder %q (have: %s)\n", *only, strings.Join(m.Canvases, ", "))
-		return exitUsage
+	if only != "" && !contains(m.Canvases, only) {
+		return exit(exitUsage, "no canvas folder %q (have: %s)", only, strings.Join(m.Canvases, ", "))
 	}
 
 	db, err := sql.Open("duckdb", "")
 	if err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: opening DuckDB: %v\n", err)
-		return exitBroken
+		return exit(exitBroken, "opening DuckDB: %v", err)
 	}
 	defer db.Close()
 	db.SetMaxOpenConns(1) // views must be visible to every query: one connection
@@ -182,7 +99,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 	var results []testResult
 	for ci, c := range st.Canvases {
 		folder := m.Canvases[ci]
-		if *only != "" && folder != *only {
+		if only != "" && folder != only {
 			continue
 		}
 		for _, n := range c.Nodes {
@@ -201,7 +118,7 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 			failed++
 		}
 	}
-	if *asJSON {
+	if asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(map[string]any{"passed": passed, "failed": failed, "results": results})
@@ -216,9 +133,9 @@ func cmdCheck(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%d test(s): %d passed, %d failed\n", len(results), passed, failed)
 	}
 	if failed > 0 {
-		return exitFailed
+		return exit(exitFailed, "")
 	}
-	return exitOK
+	return nil
 }
 
 // loadWorkspace makes the workspace's tables and views queryable, like the
@@ -345,30 +262,23 @@ func queryRows(db *sql.DB, q string) ([][]any, error) {
 
 // ── import ───────────────────────────────────────────────────────────────────
 
-func cmdImport(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("import", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	name := fs.String("name", "", "workspace name (default: the folder name)")
-	force := fs.Bool("force", false, "write into a folder that is already a workspace")
-	pos, err := parse(fs, args)
-	if err != nil || len(pos) != 2 {
-		fmt.Fprintln(stderr, "usage: sqlgarden import <state.db> <workspace> [--name <name>] [--force]")
-		return exitUsage
+func importAction(_ context.Context, cmd *cli.Command) error {
+	if cmd.NArg() < 1 || cmd.NArg() > 2 {
+		return exit(exitUsage, "usage: sqlgarden import <state.db> [folder]")
 	}
-	src, dir := pos[0], pos[1]
-	if _, err := os.Stat(filepath.Join(dir, "garden.yml")); err == nil && !*force {
-		fmt.Fprintf(stderr, "sqlgarden: %s is already a workspace; pass --force to write into it\n", dir)
-		return exitUsage
+	stdout, stderr := out(cmd), errw(cmd)
+	src := cmd.Args().Get(0)
+	dir := targetDir(cmd, cmd.Args().Get(1))
+	if _, err := os.Stat(filepath.Join(dir, "garden.yml")); err == nil && !cmd.Bool("force") {
+		return exit(exitUsage, "%s is already a workspace; pass --force to write into it", dir)
 	}
 
 	st, tables, conns, err := readStateDB(src)
 	if err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
-		return exitBroken
+		return exit(exitBroken, "%v", err)
 	}
-	if err := workspace.Write(dir, st, workspace.WriteOptions{Name: *name}); err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: writing %s: %v\n", dir, err)
-		return exitBroken
+	if err := workspace.Write(dir, st, workspace.WriteOptions{Name: cmd.String("name")}); err != nil {
+		return exit(exitBroken, "writing %s: %v", dir, err)
 	}
 
 	copied := 0
@@ -399,7 +309,7 @@ func cmdImport(args []string, stdout, stderr io.Writer) int {
 		nodes += len(c.Nodes)
 	}
 	fmt.Fprintf(stdout, "imported %d canvas(es), %d node(s), %d table(s) and %d connection(s) into %s\n", len(st.Canvases), nodes, copied, len(listed), dir)
-	return exitOK
+	return nil
 }
 
 // readStateDB reads the app's saved canvases, table snapshot paths and saved
@@ -514,28 +424,30 @@ func contains(xs []string, s string) bool {
 	return false
 }
 
-func cmdInit(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("init", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	name := fs.String("name", "", "workspace name (default: the folder name)")
-	pos, err := parse(fs, args)
-	if err != nil || len(pos) > 1 {
-		fmt.Fprintln(stderr, "usage: sqlgarden init [<folder>] [--name <name>]")
-		return exitUsage
-	}
-	dir := "."
-	if len(pos) == 1 {
-		dir = pos[0]
-	}
-	abs, err := filepath.Abs(dir)
+func initAction(_ context.Context, cmd *cli.Command) error {
+	arg, err := oneArg(cmd)
 	if err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
-		return exitBroken
+		return err
 	}
-	if err := workspace.Init(abs, *name); err != nil {
-		fmt.Fprintf(stderr, "sqlgarden: %v\n", err)
-		return exitUsage
+	abs, err := filepath.Abs(targetDir(cmd, arg))
+	if err != nil {
+		return exit(exitBroken, "%v", err)
 	}
-	fmt.Fprintf(stdout, "created a workspace in %s\nopen it in sql.garden with File → Open Workspace Folder\n", abs)
-	return exitOK
+	if err := workspace.Init(abs, cmd.String("name")); err != nil {
+		return exit(exitUsage, "%v", err)
+	}
+	fmt.Fprintf(out(cmd), "created a workspace in %s\nopen it in sql.garden with File → Open Workspace Folder\n", abs)
+	return nil
+}
+
+// targetDir is where a command that creates a workspace writes: the folder
+// given, else --workspace, else the current folder.
+func targetDir(cmd *cli.Command, arg string) string {
+	if arg != "" {
+		return arg
+	}
+	if w := cmd.String("workspace"); w != "" {
+		return w
+	}
+	return "."
 }
