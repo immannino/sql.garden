@@ -21,7 +21,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
-	_ "github.com/marcboeker/go-duckdb"
+	"github.com/marcboeker/go-duckdb"
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"sql.garden/internal/workspace"
@@ -1856,6 +1856,9 @@ func normalizeValue(v any) any {
 		return string(val)
 	case time.Time:
 		return val.Format(time.RFC3339Nano)
+	case duckdb.Decimal:
+		// Otherwise it reaches the frontend as {Width, Scale, Value}.
+		return val.Float64()
 	default:
 		return val
 	}

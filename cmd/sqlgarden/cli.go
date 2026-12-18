@@ -84,10 +84,11 @@ func newRoot() *cli.Command {
 		Commands: []*cli.Command{
 			{
 				Name:      "init",
-				Usage:     "Make a folder (default: the current one) an empty workspace",
+				Usage:     "Create a workspace in a folder (default: the current one)",
 				ArgsUsage: "[folder]",
 				Flags: []cli.Flag{
 					&cli.StringFlag{Name: "name", Usage: "workspace `name` (default: the folder name)"},
+					&cli.StringFlag{Name: "template", Aliases: []string{"t"}, Usage: "what to start with: " + templateNames, Value: "blank"},
 					&cli.BoolFlag{Name: "open", Usage: "open it in sql.garden afterwards"},
 					appFlag,
 				},
@@ -100,8 +101,12 @@ func newRoot() *cli.Command {
 				Flags:     []cli.Flag{appFlag},
 				Action:    openAction,
 			},
-			lint,
+			newCommand(),
+			runCommand(),
 			test,
+			lint,
+			auditCommand(),
+			infoCommand(),
 			{
 				Name:      "import",
 				Usage:     "Copy the desktop app's saved canvases and tables into a workspace",

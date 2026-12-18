@@ -300,3 +300,87 @@ func TestOpenAndInitOpen(t *testing.T) {
 		t.Fatalf("open on a plain folder: %d %q", code, e)
 	}
 }
+
+func TestRunNewInfoAuditOnTheSampleTemplate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "shop")
+	if code, _, stderr := runCLI("init", dir, "--template", "sample"); code != 0 {
+		t.Fatalf("init: %d %s", code, stderr)
+	}
+	code, stdout, stderr := runCLI("run", "-w", dir, "Revenue by region", "-f", "csv")
+	if code != 0 || !strings.HasPrefix(stdout, "region,orders,revenue\n") || strings.Contains(stdout, "{") {
+		t.Fatalf("run: %d %q %s", code, stdout, stderr)
+	}
+	code, stdout, _ = runCLI("run", "-w", dir, "-e", "SELECT ROUND(1.255, 2) AS x, DATE '2026-03-01' AS d", "-f", "json")
+	if code != 0 || !strings.Contains(stdout, `"x": 1.26`) || !strings.Contains(stdout, `"d": "2026-03-01"`) {
+		t.Fatalf("run json: %d %s", code, stdout)
+	}
+	if code, _, stderr := runCLI("run", "-w", dir, "nope"); code != 2 || !strings.Contains(stderr, "no query named") {
+		t.Fatalf("unknown query: %d %s", code, stderr)
+	}
+	if code, _, stderr := runCLI("run", "-w", dir, "-e", "SELECT * FROM missing"); code != 1 {
+		t.Fatalf("bad SQL: %d %s", code, stderr)
+	}
+
+	if code, stdout, stderr := runCLI("new", "-w", dir, "test", "Enough orders", "--sql", "SELECT count(*) FROM orders", "--assert", "scalar_equals", "--operator", ">=", "--expected", "1000"); code != 0 || !strings.Contains(stdout, "enough-orders.test.yml") {
+		t.Fatalf("new test: %d %s %s", code, stdout, stderr)
+	}
+	if code, _, stderr := runCLI("new", "-w", dir, "test", "Bad", "--sql", "SELECT 1", "--assert", "maybe"); code != 2 {
+		t.Fatalf("bad --assert: %d %s", code, stderr)
+	}
+	if code, stdout, _ := runCLI("new", "-w", dir, "canvas", "Recon"); code != 0 || stdout != "created canvases/recon\n" {
+		t.Fatalf("new canvas: %d %q", code, stdout)
+	}
+	if code, _, stderr := runCLI("new", "-w", dir, "chart", "C", "--source", "nope"); code != 2 {
+		t.Fatalf("chart of a missing query: %d %s", code, stderr)
+	}
+	if code, stdout, _ := runCLI("test", "-w", dir); code != 0 || !strings.Contains(stdout, "2 passed") {
+		t.Fatalf("test: %d %s", code, stdout)
+	}
+
+	code, stdout, _ = runCLI("info", dir, "--json")
+	var info struct {
+		Name     string `json:"name"`
+		Canvases []struct {
+			Nodes map[string]int `json:"nodes"`
+		} `json:"canvases"`
+		Tables []struct{ Name string } `json:"tables"`
+	}
+	if code != 0 || json.Unmarshal([]byte(stdout), &info) != nil || info.Name != "shop" || len(info.Canvases) != 2 ||
+		info.Canvases[0].Nodes["test"] != 2 || len(info.Tables) != 1 {
+		t.Fatalf("info: %d %s", code, stdout)
+	}
+
+	if code, stdout, _ := runCLI("audit", dir); code != 0 || !strings.Contains(stdout, "0 error(s)") {
+		t.Fatalf("clean audit: %d %s", code, stdout)
+	}
+	os.WriteFile(filepath.Join(dir, "connections.yml"), []byte("connections:\n  - name: prod\n    type: postgres\n    dsn: postgres://app:hunter22@db.internal/prod\n    password: \"{env: SG_TEST_UNSET_PW}\"\n"), 0o644)
+	code, stdout, _ = runCLI("audit", dir)
+	if code != 1 || !strings.Contains(stdout, "a URL with a password") || !strings.Contains(stdout, "$SG_TEST_UNSET_PW isn't set") {
+		t.Fatalf("audit: %d %s", code, stdout)
+	}
+}
+
+func TestInitTemplates(t *testing.T) {
+	base := t.TempDir()
+	if code, _, stderr := runCLI("init", filepath.Join(base, "x"), "-t", "fancy"); code != 2 || !strings.Contains(stderr, "--template") {
+		t.Fatalf("unknown template: %d %s", code, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(base, "x")); !os.IsNotExist(err) {
+		t.Fatal("an unknown template still created the folder")
+	}
+	ci := filepath.Join(base, "ci")
+	if code, _, stderr := runCLI("init", ci, "-t", "ci"); code != 0 {
+		t.Fatalf("ci: %d %s", code, stderr)
+	}
+	wf, err := os.ReadFile(filepath.Join(ci, ".github", "workflows", "sqlgarden.yml"))
+	if err != nil || !strings.Contains(string(wf), "sqlgarden test") {
+		t.Fatalf("workflow: %v %s", err, wf)
+	}
+	gi, _ := os.ReadFile(filepath.Join(ci, ".gitignore"))
+	if strings.Contains(string(gi), "\ndata/\n") || strings.HasPrefix(string(gi), "data/\n") {
+		t.Fatalf("data/ still ignored:\n%s", gi)
+	}
+	if code, stdout, _ := runCLI("lint", ci); code != 0 {
+		t.Fatalf("lint: %d %s", code, stdout)
+	}
+}

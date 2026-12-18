@@ -227,12 +227,19 @@ external: s3://recon-drops/eod/2026-12-15/*.parquet   # read in place, never cop
 ## CLI (first version)
 
 ```
+sqlgarden init     [<folder>] [--template blank|sample|ci] [--open]
+sqlgarden open     [<workspace>]        # in the desktop app
+sqlgarden new      query|note|test|chart|canvas <name>   # writes a node file with a new id
+sqlgarden run      <query name|id> | -e <sql>  [--format table|csv|json]
 sqlgarden lint     [<workspace>]        # schema + reference checks (was: validate)
-sqlgarden run      <workspace> [--canvas main] [--node <id>]
 sqlgarden test     [<workspace>]        # runs test nodes; exit 1 if any fail (was: check)
-sqlgarden export   <workspace> --format json|csv|parquet
-sqlgarden import   <state.db | bundle.sql.garden.json> <workspace>
+sqlgarden audit    [<workspace>]        # lint + secrets, unset env vars, missing or large data
+sqlgarden info     [<workspace>]
+sqlgarden import   <state.db> [<workspace>]
+sqlgarden export   <workspace> --format json|csv|parquet   # not built yet
 ```
+
+Commands find the workspace by walking up from the current folder to `garden.yml`, or take `-w <folder>`. `run` reads only `data/` tables and views; queries on connections run in the app.
 
 The CLI is built from the same Go core as the app. `test` is what runs reconciliations and system checks in cron or CI.
 

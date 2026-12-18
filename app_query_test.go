@@ -78,3 +78,14 @@ func TestQueryReturnsColumnTypes(t *testing.T) {
 		t.Fatalf("columnTypes = %v", r.ColumnTypes)
 	}
 }
+
+func TestQuerySendsDecimalsAsNumbers(t *testing.T) {
+	a := newTestApp(t)
+	r, err := a.Query(bg, "SELECT ROUND(12.345, 2) AS d, 1.5::DECIMAL(10,2) AS e")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, e := r.Rows[0]["d"], r.Rows[0]["e"]; d != 12.35 || e != 1.5 {
+		t.Fatalf("got d=%#v e=%#v", d, e)
+	}
+}

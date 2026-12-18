@@ -429,12 +429,24 @@ func initAction(_ context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return err
 	}
+	tmpl, ok := templates[cmd.String("template")]
+	if !ok {
+		return exit(exitUsage, "--template must be %s", templateNames)
+	}
 	abs, err := filepath.Abs(targetDir(cmd, arg))
 	if err != nil {
 		return exit(exitBroken, "%v", err)
 	}
+	_, statErr := os.Stat(abs)
+	fresh := os.IsNotExist(statErr) // init creates the folder
 	if err := workspace.Init(abs, cmd.String("name")); err != nil {
 		return exit(exitUsage, "%v", err)
+	}
+	if err := tmpl(abs); err != nil {
+		if fresh {
+			os.RemoveAll(abs) // don't leave half a workspace behind
+		}
+		return exit(exitFailed, "applying the %s template: %v", cmd.String("template"), err)
 	}
 	fmt.Fprintf(out(cmd), "created a workspace in %s\n", abs)
 	if cmd.Bool("open") {
