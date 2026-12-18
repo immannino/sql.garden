@@ -46,6 +46,7 @@ type App struct {
 	pendingDeepLink string   // pack URL awaiting pickup by the frontend
 	sessions        sessions // workspaces open in this app; see session.go
 	persist         *appstate.DB
+	bounds          boundsState // window size and position per workspace (windowbounds.go)
 	mcpSrv          *mcpServer
 	mcpNodeRegistry sync.Map // id → mcpNodeEntry
 	mcpCanvases     sync.Map // id → name (canvases created via MCP this session)
