@@ -18,6 +18,7 @@ export default defineConfig({
 
     nav: [
       { text: 'Documentation', link: '/guide/introduction.md' },
+      { text: 'CLI', link: '/cli/' },
       { text: 'Sandbox', link: 'https://sql.garden/sandbox' },
       { text: 'Download', link: 'https://github.com/immannino/sql.garden/releases/latest' },
       { text: 'Blog', link: '/blog' },
@@ -40,7 +41,32 @@ export default defineConfig({
           { text: 'Import Data', link: '/guide/import' },
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },
           { text: 'Workspace Folders', link: '/guide/workspaces' },
-          { text: 'The sqlgarden CLI', link: '/guide/workspace-cli' },
+        ],
+      },
+      {
+        text: 'sqlgarden CLI',
+        items: [
+          { text: 'Overview', link: '/cli/' },
+          { text: 'Common tasks', link: '/cli/recipes' },
+          {
+            text: 'Commands',
+            collapsed: false,
+            items: [
+              { text: 'init', link: '/cli/init' },
+              { text: 'open', link: '/cli/open' },
+              { text: 'new', link: '/cli/new' },
+              { text: 'run', link: '/cli/run' },
+              { text: 'info', link: '/cli/info' },
+              { text: 'import', link: '/cli/import' },
+              { text: 'test', link: '/cli/test' },
+              { text: 'lint', link: '/cli/lint' },
+              { text: 'audit', link: '/cli/audit' },
+              { text: 'connection', link: '/cli/connection' },
+              { text: 'config', link: '/cli/config' },
+              { text: 'upgrade', link: '/cli/upgrade' },
+              { text: 'version', link: '/cli/version' },
+            ],
+          },
         ],
       },
       {

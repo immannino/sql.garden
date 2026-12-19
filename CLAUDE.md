@@ -12,7 +12,7 @@ Skipping any of the three means the feature is incomplete. The MCP suite must pa
 ### Every change keeps every surface in sync
 The app, its MCP server, the docs site and the file format describe the same product, so a change isn't done until each of these matches it:
 - **MCP:** tool definitions in `mcp.go` and `ai.go`, `docs/mcp/tools.md` and `docs/mcp/overview.md`, plus `cmd/mcp-test` scenarios (the suite must pass).
-- **Docs site:** `docs/guide/*` and the sidebar in `docs/.vitepress/config.mts`.
+- **Docs site:** `docs/guide/*`, the CLI reference in `docs/cli/*` (one page per command: usage, options, examples, exit status; new tasks go in `recipes.md`), and the sidebar in `docs/.vitepress/config.mts`.
 - **Web sandbox:** `usePersistence.web.ts`, web sample data, and `npm run build:web`. Say so in the docs when a feature is desktop-only.
 - **Workspace format:** `internal/workspace`, the generated `AGENTS.md` text, the `sqlgarden` CLI and `rfcs/0001-workspace-format.md`.
 - **Agent and contributor guides:** this file and `CONTRIBUTING.md`.

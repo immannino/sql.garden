@@ -15,7 +15,7 @@ All of these are in the **File** menu:
 | **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
 | **Close Workspace Folder** | Switches this window back to the canvases in the app's database. The folder isn't changed. If another window already shows the app's canvases, this window closes and that one comes to the front. |
 
-From a terminal, [`sqlgarden open`](/guide/workspace-cli#sqlgarden-open-folder) opens a workspace in the app, and `sqlgarden init --open` creates one and opens it.
+From a terminal, [`sqlgarden open`](/cli/open) opens a workspace in the app, and `sqlgarden init --open` creates one and opens it.
 
 When a folder is open, its name shows in the toolbar and in the window title. The next time you start the app, sql.garden reopens every window you had open, each on its workspace, with the one you used last in front. Each workspace's window comes back at the size and position you left it, maximised if it was. If that spot is no longer on a screen, for example because a display was unplugged, the window opens centered at its saved size. A folder that has been moved or deleted is skipped. If nothing is left, sql.garden opens its own database.
 
@@ -102,7 +102,7 @@ connections:
 - **Secrets are never written.** A password, an S3 key or a token becomes an `{ env: ... }` reference named after the alias. A connection string the app can't take apart is written as `dsn: { env: ALIAS_DSN }` instead of being copied.
 - **The app only adds.** Entries already in the file are never changed or removed, so you can edit it by hand. Connections no query uses aren't listed.
 - **The app doesn't connect from this file yet.** Your saved connections still come from the app. The file records what the workspace needs.
-- [`sqlgarden import`](/guide/workspace-cli#sqlgarden-import-state-db-workspace) writes the same file. A connection string kept in the credential store becomes `dsn: { keychain: ... }`, pointing at the app's entry.
+- [`sqlgarden import`](/cli/import) writes the same file. A connection string kept in the credential store becomes `dsn: { keychain: ... }`, pointing at the app's entry.
 
 ## Limits
 
@@ -110,5 +110,5 @@ connections:
 
 ## See also
 
-- [The `sqlgarden` CLI](/guide/workspace-cli): import, validate and check workspaces from the command line.
+- [The `sqlgarden` CLI](/cli/): import, validate and check workspaces from the command line.
 - [`get_workspace`](/mcp/tools#get-workspace) and [`list_workspaces`](/mcp/tools#list-workspaces): let AI agents see where the canvases are and which workspaces are open.
