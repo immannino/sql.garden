@@ -111,6 +111,7 @@ func newRoot() *cli.Command {
 			infoCommand(),
 			connectionCommand(),
 			configCommand(),
+			envCommand(),
 			upgradeCommand(),
 			{
 				Name:      "import",

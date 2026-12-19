@@ -176,6 +176,11 @@ func (p *DB) MigrateSecrets() error {
 		}
 		moved += n
 	}
+	n, err := p.migrateEnvSecrets()
+	if err != nil {
+		return err
+	}
+	moved += n
 	for _, r := range todo {
 		if err := p.secrets.Set(KeyringAccount(r.id), r.dsn); err != nil {
 			p.warnKeyring(err)
@@ -195,9 +200,41 @@ func (p *DB) MigrateSecrets() error {
 		}
 	}
 	if moved > 0 {
-		log.Printf("sql.garden: moved %d saved connection string(s) into the OS credential store", moved)
+		log.Printf("sql.garden: moved %d secret(s) into the OS credential store", moved)
 	}
 	return nil
+}
+
+// migrateEnvSecrets moves secret environment variables that were kept in
+// state.db (no credential store at the time) into the credential store.
+func (p *DB) migrateEnvSecrets() (int, error) {
+	rows, err := p.db.Query(`SELECT env, name, value FROM environment_vars WHERE secret = 1 AND in_keyring = 0 AND value != ''`)
+	if err != nil {
+		return 0, err
+	}
+	type pending struct{ env, name, value string }
+	var todo []pending
+	for rows.Next() {
+		var r pending
+		if err := rows.Scan(&r.env, &r.name, &r.value); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		todo = append(todo, r)
+	}
+	rows.Close()
+	moved := 0
+	for _, r := range todo {
+		if err := p.secrets.Set(EnvAccount(r.env, r.name), r.value); err != nil {
+			p.warnKeyring(err)
+			return moved, nil
+		}
+		if _, err := p.db.Exec(`UPDATE environment_vars SET value = '', in_keyring = 1 WHERE env = ? AND name = ?`, r.env, r.name); err != nil {
+			return moved, err
+		}
+		moved++
+	}
+	return moved, nil
 }
 
 // ── Secret fields inside JSON settings ───────────────────────────────────────
