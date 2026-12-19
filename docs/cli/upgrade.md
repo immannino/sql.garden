@@ -14,6 +14,8 @@ Downloads the release for your platform from GitHub, checks it against the relea
 
 If `sqlgarden` is in a folder only an administrator can write to, such as `/usr/local/bin`, run `sudo sqlgarden upgrade`.
 
+The CLI that comes with the Mac app (installed with **Install Command Line Tool…**) updates with the app instead; `upgrade` tells you when a new release is out. A copy Homebrew installed updates with `brew upgrade`.
+
 ## Options
 
 | Option | Description |
@@ -38,7 +40,7 @@ sqlgarden upgrade --check || sqlgarden upgrade
 
 ## Exit status
 
-`0` when updated or already up to date. `1` if a newer version exists (with `--check`), or if the download or checksum fails. `2` for a build made from source without `--force`.
+`0` when updated or already up to date. `1` if a newer version exists (with `--check`), or if the download or checksum fails. `2` for a build made from source without `--force`, or a copy that comes with the app or Homebrew when a newer release exists.
 
 ## See also
 

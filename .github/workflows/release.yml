@@ -89,8 +89,10 @@ jobs:
       # Builds arm64 + amd64, merges them with lipo and assembles bin/sql.garden.app
       # (ad-hoc signed; re-signed with the Developer ID below). EXTRA_TAGS
       # defaults to no_duckdb_arrow in Taskfile.yml.
+      # Also builds the sqlgarden CLI (bin/cli/sqlgarden), which ships inside
+      # the app for Install Command Line Tool and as its own download.
       - name: Build macOS universal app
-        run: wails3 task darwin:package:universal
+        run: wails3 task darwin:package:universal CLI_VERSION="$CLI_VERSION"
 
       # ── Code signing ────────────────────────────────────────────────────────
 
@@ -119,7 +121,14 @@ jobs:
       - name: Sign app bundle
         if: env.APPLE_DEVELOPER_ID != ''
         run: |
-          codesign --deep --force --verify --verbose \
+          # Nested code first (the bundled CLI, without the app's
+          # entitlements), then the app, which seals it.
+          codesign --force --verbose \
+            --sign "$APPLE_DEVELOPER_ID" \
+            --options runtime \
+            --timestamp \
+            bin/sql.garden.app/Contents/MacOS/sqlgarden
+          codesign --force --verify --verbose \
             --sign "$APPLE_DEVELOPER_ID" \
             --options runtime \
             --timestamp \
@@ -188,16 +197,9 @@ jobs:
           if-no-files-found: error
 
       # ── sqlgarden CLI (universal, signed and notarized like the app) ───────
-      # DuckDB needs cgo; clang builds both architectures on the macOS runner.
-      - name: Build CLI (universal)
+      # The standalone download is the same binary the app bundles.
+      - name: Check CLI
         run: |
-          mkdir -p bin/cli
-          for arch in arm64 amd64; do
-            CGO_ENABLED=1 GOOS=darwin GOARCH=$arch go build -tags no_duckdb_arrow -trimpath \
-              -ldflags "-s -w -X main.version=$CLI_VERSION" \
-              -o bin/cli/sqlgarden-$arch ./cmd/sqlgarden
-          done
-          lipo -create -output bin/cli/sqlgarden bin/cli/sqlgarden-arm64 bin/cli/sqlgarden-amd64
           lipo -info bin/cli/sqlgarden
           bin/cli/sqlgarden version
 

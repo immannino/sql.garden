@@ -38,6 +38,14 @@ Run `sqlgarden` on its own for this list, or `sqlgarden <command> --help` for on
 
 ## Install
 
+### On a Mac with the app
+
+The sql.garden app comes with `sqlgarden`. Choose **sql.garden → Install Command Line Tool…** and it links the CLI into `/usr/local/bin`, asking for your administrator password if that folder needs it. Open a new terminal window and run `sqlgarden`.
+
+The CLI updates whenever you update the app. If sql.garden is still in your Downloads folder or on a disk image, move it to Applications first.
+
+### Download
+
 Each [release](https://github.com/immannino/sql.garden/releases/latest) includes the CLI for three platforms, along with a checksums file:
 
 | Platform | File | Notes |
@@ -46,7 +54,7 @@ Each [release](https://github.com/immannino/sql.garden/releases/latest) includes
 | Windows (64-bit) | `sqlgarden-windows-amd64.zip` | |
 | Linux (x86-64) | `sqlgarden-linux-amd64.tar.gz` | Needs glibc |
 
-Unpack it and put `sqlgarden` somewhere on your `PATH`:
+These are for Windows, Linux, CI and Macs without the app. Unpack it and put `sqlgarden` somewhere on your `PATH`:
 
 ```sh
 # macOS

@@ -16,7 +16,7 @@ Download `sql.garden.exe` from the [releases page](https://github.com/immannino/
 
 ## The `sqlgarden` CLI
 
-The command-line tool is a separate download for macOS, Windows and Linux. It creates and checks [workspace folders](/guide/workspaces), runs their tests in CI, opens them in the app, and manages the app's connections and settings from a terminal. It updates itself with `sqlgarden upgrade`. See [installing the CLI](/cli/#install).
+On a Mac, the app comes with the command-line tool: choose **sql.garden → Install Command Line Tool…** to put it on your `PATH`. For Windows and Linux it's a separate download. It creates and checks [workspace folders](/guide/workspaces), runs their tests in CI, opens them in the app, and manages the app's connections and settings from a terminal. It updates itself with `sqlgarden upgrade`. See [installing the CLI](/cli/#install).
 
 ## Browser sandbox
 

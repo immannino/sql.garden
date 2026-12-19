@@ -147,6 +147,16 @@ func TestUpgradeRefusals(t *testing.T) {
 	if code, _, stderr := runCLI("upgrade"); code != 2 || !strings.Contains(stderr, "brew upgrade sqlgarden") {
 		t.Fatalf("brew: %d %s", code, stderr)
 	}
+
+	appDir := filepath.Join(t.TempDir(), "sql.garden.app", "Contents", "MacOS")
+	os.MkdirAll(appDir, 0o755)
+	bundled := fakeSelf(t, appDir)
+	if code, _, stderr := runCLI("upgrade"); code != 2 || !strings.Contains(stderr, "updates with it") {
+		t.Fatalf("bundled with the app: %d %s", code, stderr)
+	}
+	if b, _ := os.ReadFile(bundled); string(b) != "old binary" {
+		t.Fatal("the app's own copy was replaced")
+	}
 }
 
 func TestCompareVersions(t *testing.T) {
@@ -186,5 +196,18 @@ func TestExtractBinaryTarGz(t *testing.T) {
 	got, err := extractBinary("sqlgarden-linux-amd64.tar.gz", buf.Bytes())
 	if err != nil || string(got) != "bin" {
 		t.Fatalf("%q %v", got, err)
+	}
+}
+
+func TestEnclosingApp(t *testing.T) {
+	for in, want := range map[string]string{
+		"/Applications/sql.garden.app/Contents/MacOS/sqlgarden":  "/Applications/sql.garden.app",
+		"/Users/me/Apps/sql.garden.app/Contents/MacOS/sqlgarden": "/Users/me/Apps/sql.garden.app",
+		"/usr/local/bin/sqlgarden":                               "",
+		"/opt/homebrew/Cellar/sqlgarden/0.4.0/bin/sqlgarden":     "",
+	} {
+		if got := enclosingApp(in); got != want {
+			t.Errorf("enclosingApp(%s) = %q, want %q", in, got, want)
+		}
 	}
 }

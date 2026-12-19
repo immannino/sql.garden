@@ -121,6 +121,8 @@ tasks:
     summary: Packages the application into a `.app` bundle
     deps:
       - task: build
+      - task: build:cli
+        vars: { ARCHES: '{{ARCH}}' }
     cmds:
       - task: create:app:bundle
 
@@ -128,8 +130,32 @@ tasks:
     summary: Packages darwin universal binary (arm64 + amd64)
     deps:
       - task: build:universal
+      - task: build:cli
+        vars: { ARCHES: 'arm64 amd64' }
     cmds:
       - task: create:app:bundle
+
+  # The sqlgarden CLI ships inside the app (Contents/MacOS/sqlgarden), where
+  # Install Command Line Tool links to it. CLI_VERSION stamps its version.
+  build:cli:
+    summary: Builds the sqlgarden CLI for the app bundle
+    cmds:
+      - mkdir -p "{{.BIN_DIR}}/cli"
+      - for: { var: ARCHES, split: ' ' }
+        cmd: go build -tags {{.EXTRA_TAGS}} -trimpath -ldflags "-s -w -X main.version={{.CLI_VERSION}}" -o "{{.BIN_DIR}}/cli/sqlgarden-{{.ITEM}}" ./cmd/sqlgarden
+        env:
+          GOARCH: '{{.ITEM}}'
+      - lipo -create -output "{{.BIN_DIR}}/cli/sqlgarden" {{range (splitList " " .ARCHES)}}"{{$.BIN_DIR}}/cli/sqlgarden-{{.}}" {{end}}
+      - rm -f "{{.BIN_DIR}}"/cli/sqlgarden-*
+    vars:
+      ARCHES: '{{.ARCHES | default ARCH}}'
+      CLI_VERSION: '{{.CLI_VERSION | default "dev"}}'
+    env:
+      GOOS: darwin
+      CGO_ENABLED: 1
+      CGO_CFLAGS: "-mmacosx-version-min=12.0"
+      CGO_LDFLAGS: "-mmacosx-version-min=12.0"
+      MACOSX_DEPLOYMENT_TARGET: "12.0"
 
   package:dmg:
     summary: Packages the application into a styled `.dmg`
@@ -173,6 +199,7 @@ tasks:
           cp build/darwin/Assets.car "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/Resources"
         fi
       - cp "{{.BIN_DIR}}/{{.APP_NAME}}" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS"
+      - cp "{{.BIN_DIR}}/cli/sqlgarden" "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents/MacOS/sqlgarden"
       - cp build/darwin/Info.plist "{{.BIN_DIR}}/{{.APP_NAME}}.app/Contents"
       - task: '{{if eq OS "darwin"}}codesign:adhoc{{else}}codesign:skip{{end}}'
 

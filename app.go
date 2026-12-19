@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -191,7 +192,22 @@ func (a *App) buildMenu() *application.Menu {
 	m := application.NewMenu()
 	// Menus in the usual macOS order: app menu (About/Hide/Quit), File, Edit,
 	// View, Window, Help.
-	m.AddRole(application.AppMenu)
+	if runtime.GOOS == "darwin" {
+		// The standard app menu, plus Install Command Line Tool.
+		appMenu := m.AddSubmenu("sql.garden")
+		appMenu.AddRole(application.About)
+		appMenu.AddSeparator()
+		appMenu.Add("Install Command Line Tool…").
+			OnClick(func(*application.Context) { go a.menuInstallCLI() })
+		appMenu.AddSeparator()
+		appMenu.AddRole(application.ServicesMenu)
+		appMenu.AddSeparator()
+		appMenu.AddRole(application.Hide)
+		appMenu.AddRole(application.HideOthers)
+		appMenu.AddRole(application.UnHide)
+		appMenu.AddSeparator()
+		appMenu.AddRole(application.Quit)
+	}
 
 	item := func(menu *application.Menu, label, accel, event string) {
 		menu.Add(label).SetAccelerator(accel).OnClick(emit(event))
