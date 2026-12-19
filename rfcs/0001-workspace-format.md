@@ -1,7 +1,7 @@
 # RFC 0001: Workspace format
 
 - **Status:** Accepted (2026-12-17). Open-question decisions are recorded below.
-- **Implementation:** the `sqlgarden` CLI (import, validate, check); the desktop app opens and saves workspace folders (opt-in). It watches open folders (decision 6 below) by polling file sizes and times about twice a second: outside edits reload the canvas in place, the file wins, and the app's previous version is an undo step on the active tab and is kept in `.garden/unsaved-canvas.json`. The undo point covers the active tab only; other tabs' previous versions are in that file. `connections.yml` is written, not yet read: the app and `sqlgarden import` add the saved connections a workspace's queries use (see that section).
+- **Implementation:** the `sqlgarden` CLI (import, validate, check); the desktop app opens and saves workspace folders (opt-in). It watches open folders (decision 6 below) by polling file sizes and times about twice a second: outside edits reload the canvas in place, the file wins, and the app's previous version is an undo step on the active tab and is kept in `.garden/unsaved-canvas.json`. The undo point covers the active tab only; other tabs' previous versions are in that file. `connections.yml` is written by the app and `sqlgarden import` (the saved connections a workspace's queries use) and read by the app, which lists its entries in the Connections panel and connects one when the user clicks Connect, resolving references against the active environment (see that section).
 - **Created:** 2026-12-15
 - **Scope decisions this follows:** positioning as an agent-native data workspace; an open plain-file format (a commitment); local-first sync that users solve with their own tools; secrets never in the workspace.
 
@@ -178,7 +178,7 @@ connections:
     port: 5432
     database: trading
     user: readonly
-    password: { keychain: sqlgarden/conn_pg_prod }   # or { env: PG_PROD_PASSWORD }
+    password: { env: PG_PROD_PASSWORD }   # filled in from the active environment
     read_only: true          # default true; writes are opt-in per connection
   - id: conn_s3
     name: Recon drops
@@ -194,7 +194,9 @@ connections:
   - **Entry fields:** `id`, `name`, `alias`, `type`, the connection string's non-secret parts (`host`, `port`, `database`, `user`, `path`, `bucket`, `prefix`, `region`, `endpoint`, plus other query parameters under `options`) and `read_only`.
   - **Secrets:** become `{ env: <ALIAS>_PASSWORD }` (`_TOKEN`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`).
   - **Connection strings that can't be split:** they're never copied. The entry gets `dsn: { env: <ALIAS>_DSN }`, or `dsn: { keychain: sql.garden/connection:<id> }` when `import` finds it in the credential store.
-  - **Reading:** the app doesn't connect from this file yet.
+  - **Reading:** the app lists the file's entries in the Connections panel (except those with the alias of a saved connection) and connects one only when the user clicks Connect. A workspace can come from anyone, so nothing connects on its own and MCP can list entries (`list_workspace_connections`) but not connect them.
+  - **References anywhere:** any field may be `{ env: NAME }`, not only secrets, so hosts, databases and paths can differ per environment. `{ env: NAME }` resolves from the app's active *environment* (named sets of variables in `state.db`, secret values in the credential store, managed in Settings or with `sqlgarden env`), then from the process environment.
+  - **Keychain references:** only `dsn: { keychain: sql.garden/connection:<id> }` (the user's own saved connection string). A keychain reference in any other field or to any other entry is rejected by the app and by `sqlgarden lint`, so a workspace can't send another secret to a host it names.
 - The in-app DuckDB engine is always writable. Any other connection is read-only unless `read_only: false`.
 
 ## Data storage (open decision, see Open Discussion Items #7)

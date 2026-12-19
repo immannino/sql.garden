@@ -18,6 +18,7 @@ export type {
     ColumnInfo,
     ColumnMeta,
     ConnectionRecord,
+    EnvironmentsInfo,
     LearnTrack,
     MCPConfigStatus,
     QueryResult,
@@ -28,5 +29,6 @@ export type {
     SchemaInfo,
     TableInfo,
     UpdateInfo,
+    WorkspaceConnection,
     WorkspaceInfo
 } from "./models.js";

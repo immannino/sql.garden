@@ -1562,6 +1562,7 @@ onMounted(async () => {
       reloadTheme()
       useAiStore().loadSettings()
       sidebarRef.value?.syncConnections()
+      sidebarRef.value?.refreshWorkspaceConnections()
     })
     EventsOn('menu:fit-view',       () => canvasRef.value?.fitView())
     EventsOn('menu:zoom-in',        () => canvasRef.value?.zoomIn())
@@ -2036,6 +2037,7 @@ onUnmounted(async () => {
       v-if="showSettings"
       :initial-tab="settingsInitialTab"
       @close="showSettings = false; settingsInitialTab = undefined"
+      @environments-changed="sidebarRef?.refreshWorkspaceConnections()"
     />
 
     <!-- Dataset picker modal -->

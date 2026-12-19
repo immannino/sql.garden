@@ -200,6 +200,14 @@ export interface ConnectionRecord {
 }
 
 /**
+ * EnvironmentsInfo lists the environments and which one is active ("" for none).
+ */
+export interface EnvironmentsInfo {
+    "names": string[] | null;
+    "active": string;
+}
+
+/**
  * LearnTrack describes an interactive SQL learning canvas.
  */
 export interface LearnTrack {
@@ -325,6 +333,33 @@ export interface UpdateInfo {
     "latestVersion": string;
     "hasUpdate": boolean;
     "releaseURL": string;
+}
+
+/**
+ * WorkspaceConnection is a connections.yml entry as the Connections panel
+ * shows it, before connecting: where it points and what it needs.
+ */
+export interface WorkspaceConnection {
+    "alias": string;
+    "name": string;
+    "type": string;
+    "readOnly": boolean;
+
+    /**
+     * Saved is true when one of the app's saved connections has this alias;
+     * the panel lists it there instead.
+     */
+    "saved": boolean;
+    "target": string;
+    "variables": string[] | null;
+    "missing": string[] | null;
+    "error"?: string;
+
+    /**
+     * Fingerprint changes when the resolved connection string does (a new
+     * environment, a changed password), so the window knows to reconnect.
+     */
+    "fingerprint": string;
 }
 
 /**

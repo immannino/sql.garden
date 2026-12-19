@@ -103,6 +103,37 @@ sqlgarden connection list
 
 If the app is open, it connects the new connections within a second. See [`connection`](/cli/connection) and [`config`](/cli/config).
 
+## Use one workspace with dev and prod
+
+Write the parts that differ as references in the workspace's `connections.yml`:
+
+```yaml
+connections:
+  - name: Warehouse
+    type: postgres
+    host: { env: WAREHOUSE_HOST }
+    database: analytics
+    user: analyst
+    password: { env: WAREHOUSE_PASSWORD }
+```
+
+Give each environment its values, once per machine:
+
+```sh
+sqlgarden env set dev WAREHOUSE_HOST localhost
+sqlgarden env set dev WAREHOUSE_PASSWORD --from-env DEV_PG_PASSWORD
+sqlgarden env set prod WAREHOUSE_HOST db.prod.internal
+op read "op://Data/Warehouse prod/password" | sqlgarden env set prod WAREHOUSE_PASSWORD --stdin
+```
+
+Then pick one, here or in the app's Connections panel, and click **Connect** next to Warehouse:
+
+```sh
+sqlgarden env use dev
+```
+
+Switching environments later reconnects it with the other values. See [`env`](/cli/env) and [Environments](/guide/connections#environments).
+
 ## Rotate a password
 
 ```sh

@@ -64,6 +64,15 @@ _No parameters._
 
 ---
 
+### `list_workspace_connections`
+List the connections in the workspace folder's [`connections.yml`](/guide/workspaces#connections-yml), resolved against the active [environment](/guide/connections#environments). The response starts with `Environment: <name>` (or `none`), then one line per connection: its alias (as queries use it, `alias.schema.table`), type, where it points (no passwords), and whether it's `ready`, `needs` some variables, or has an error, followed by the variables it uses and `[attached]` if it's connected. For the app's own storage it says there's no `connections.yml`.
+
+Read-only. The user connects workspace connections from the Connections panel; there's no tool for it, because a workspace can come from anyone.
+
+_No parameters._
+
+---
+
 ### `list_canvases`
 Return all canvas tabs with their IDs and names. The active tab is marked `[active]`.
 

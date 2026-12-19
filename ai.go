@@ -221,6 +221,8 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		return a.toolListCanvases(ctx)
 	case "get_workspace":
 		return a.toolGetWorkspace(ctx)
+	case "list_workspace_connections":
+		return a.toolListWorkspaceConnections(ctx)
 	case "list_canvas_nodes":
 		filterCanvas, _ := input["canvas_id"].(string)
 		return a.toolListCanvasNodes(ctx, filterCanvas)
@@ -937,6 +939,13 @@ var anthropicTools = []map[string]any{
 	{
 		"name":        "get_workspace",
 		"description": "Report where the open canvases are stored: in the app's own storage, or in a workspace folder (plain files: SQL, Markdown, YAML and Parquet). When it's a folder, you can also read and edit its files directly; see AGENTS.md in the folder.",
+		"input_schema": map[string]any{
+			"type": "object", "properties": map[string]any{},
+		},
+	},
+	{
+		"name":        "list_workspace_connections",
+		"description": "List the connections in the workspace folder's connections.yml, resolved against the active environment (named sets of variables that fill in { env: NAME } references): each one's alias (as queries use it: alias.schema.table), type, where it points, the variables it uses, what's missing, and whether it's attached. Read-only: the user connects these from the Connections panel; agents can't.",
 		"input_schema": map[string]any{
 			"type": "object", "properties": map[string]any{},
 		},

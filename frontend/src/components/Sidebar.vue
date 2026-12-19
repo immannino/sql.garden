@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, reactive, onMounted } from 'vue'
+import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useSchemaStore } from '../stores/schema'
 import { useSelection } from '../composables/useSelection'
 import type { CanvasNode } from '../stores/schema'
@@ -11,6 +11,11 @@ import {
   DisconnectSaved,
   DisconnectNamed,
   AutoConnectAll,
+  ListEnvironments,
+  SetActiveEnvironment,
+  WorkspaceConnections,
+  ConnectWorkspaceConnection,
+  DisconnectWorkspaceConnection,
   OpenFileDialog,
   GetDatabaseSchemas,
   GetSchemaTables,
@@ -18,6 +23,7 @@ import {
   ListS3Objects,
 } from '../../bindings/sql.garden/app'
 import type * as main from '../../bindings/sql.garden/models'
+import { IS_DESKTOP } from '../lib/env'
 
 const emit = defineEmits<{
   focusNode: [id: string]
@@ -334,7 +340,105 @@ async function syncConnections() {
   }
 }
 
-defineExpose({ syncConnections })
+// ── Workspace connections (the folder's connections.yml) ─────────────────────
+//
+// Listed under the saved ones, keyed 'ws:<alias>', and resolved against the
+// active environment. They connect only when the user clicks Connect: a
+// workspace can come from anyone.
+
+type ListedConn = main.ConnectionRecord & { ws?: main.WorkspaceConnection }
+
+const environments = ref<{ names: string[]; active: string }>({ names: [], active: '' })
+const wsConns = ref<main.WorkspaceConnection[]>([])
+const wsKey = (alias: string) => 'ws:' + alias
+const wsVisible = computed(() => wsConns.value.filter((c) => !c.saved))
+const listedConns = computed<ListedConn[]>(() => [
+  ...connections.value,
+  ...wsVisible.value.map((c) => ({ id: wsKey(c.alias), name: c.name, type: c.type, dsn: '', readOnly: c.readOnly, createdAt: 0, ws: c })),
+])
+const firstWsId = computed(() => (wsVisible.value.length ? wsKey(wsVisible.value[0].alias) : ''))
+const wsLive = new Map<string, string>() // key → fingerprint it was connected with
+
+async function loadWorkspaceConnections() {
+  if (!IS_DESKTOP) return
+  try {
+    const info = await ListEnvironments()
+    environments.value = { names: info.names ?? [], active: info.active }
+    wsConns.value = (await WorkspaceConnections()) ?? []
+  } catch (e) {
+    console.warn('Failed to load workspace connections:', e)
+  }
+}
+
+async function connectWs(c: main.WorkspaceConnection) {
+  const key = wsKey(c.alias)
+  delete connectErrors[key]
+  try {
+    const alias = await ConnectWorkspaceConnection(c.alias)
+    connectedIds.value.add(key)
+    connectedAliases[key] = alias
+    wsLive.set(key, c.fingerprint)
+    if (c.type !== 's3') await loadSchemas(key, alias)
+  } catch (e) {
+    connectErrors[key] = e instanceof Error ? e.message : String(e)
+    forget(key)
+  }
+}
+
+async function disconnectWs(alias: string, type: string) {
+  const key = wsKey(alias)
+  try { await DisconnectWorkspaceConnection(alias, type) } catch { /* never attached */ }
+  forget(key)
+  wsLive.delete(key)
+}
+
+async function toggleWs(c: main.WorkspaceConnection) {
+  const key = wsKey(c.alias)
+  connectingId.value = key
+  try {
+    if (connectedIds.value.has(key)) {
+      delete connectErrors[key]
+      await disconnectWs(c.alias, c.type)
+    } else {
+      await connectWs(c)
+    }
+  } finally {
+    connectingId.value = null
+  }
+}
+
+// refreshWorkspaceConnections reloads the list (after the active environment
+// or its variables changed). A connected one reconnects only if what it
+// resolves to changed, and disconnects if it's gone or can't resolve now.
+async function refreshWorkspaceConnections() {
+  const before = new Map(wsConns.value.map((c) => [c.alias, c]))
+  await loadWorkspaceConnections()
+  for (const [key, fp] of [...wsLive]) {
+    const alias = key.slice(3)
+    const now = wsVisible.value.find((c) => c.alias === alias)
+    if (now && now.fingerprint && now.fingerprint === fp) continue
+    await disconnectWs(alias, before.get(alias)?.type ?? now?.type ?? '')
+    if (now && now.fingerprint) await connectWs(now)
+  }
+}
+
+async function switchEnvironment(name: string) {
+  try {
+    await SetActiveEnvironment(name)
+  } catch (e) {
+    window.alert(String(e))
+  }
+  await refreshWorkspaceConnections()
+}
+
+function toggleListed(conn: ListedConn) {
+  if (conn.ws) toggleWs(conn.ws)
+  else toggleConnect(conn)
+}
+
+watch(activeTab, (t) => { if (t === 'connections') loadWorkspaceConnections() })
+
+defineExpose({ syncConnections, refreshWorkspaceConnections })
 
 async function loadSchemas(connId: string, alias: string) {
   explorer[connId] = { schemas: null, loading: true, error: '' }
@@ -430,6 +534,7 @@ function createQueryFromTable(connId: string, schemaName: string, tableName: str
 
 onMounted(async () => {
   await loadConnections()
+  loadWorkspaceConnections() // background — no await
   try {
     const results = await AutoConnectAll()
     for (const r of results ?? []) {
@@ -512,6 +617,15 @@ onMounted(async () => {
     <!-- ── Connections tab ────────────────────────────────────────────────── -->
     <div v-else class="sidebar-body">
 
+      <!-- Active environment: resolves { env: NAME } in connections.yml -->
+      <div v-if="IS_DESKTOP && (environments.names.length || wsVisible.length)" class="env-row">
+        <label class="env-label" for="env-select">Environment</label>
+        <select id="env-select" class="form-input form-select env-select" :value="environments.active" @change="switchEnvironment(($event.target as HTMLSelectElement).value)">
+          <option value="">None</option>
+          <option v-for="n in environments.names" :key="n" :value="n">{{ n }}</option>
+        </select>
+      </div>
+
       <!-- Add-connection form -->
       <div v-if="showForm" class="conn-form">
         <div class="form-row">
@@ -579,22 +693,36 @@ onMounted(async () => {
       </button>
 
       <!-- Connection list -->
-      <div v-for="conn in connections" :key="conn.id" class="conn-item">
+      <template v-for="conn in listedConns" :key="conn.id">
+      <div v-if="conn.id === firstWsId" class="ws-heading" title="Connections listed in this workspace's connections.yml">
+        This workspace
+        <button class="s3-refresh" title="Read connections.yml again" @click="refreshWorkspaceConnections">↻</button>
+      </div>
+      <div class="conn-item">
         <div class="conn-top">
           <span class="conn-badge" :class="`badge-${conn.type}`">{{ TYPE_BADGE[conn.type as ConnType] ?? '??' }}</span>
           <span class="conn-name" :title="conn.name">{{ conn.name }}</span>
           <span class="conn-dot" :class="{ connected: connectedIds.has(conn.id) }" :title="connectedIds.has(conn.id) ? 'Connected' : 'Not connected'" />
         </div>
+        <template v-if="conn.ws">
+          <div v-if="conn.ws.target" class="ws-target" :title="conn.ws.target">{{ conn.ws.target }}</div>
+          <div v-if="conn.ws.error" class="conn-error">{{ conn.ws.error }}</div>
+          <div v-else-if="conn.ws.missing?.length" class="ws-missing">
+            Needs {{ conn.ws.missing.join(', ') }}<template v-if="environments.active"> in {{ environments.active }}</template>.
+            Set it in Settings → Environments.
+          </div>
+        </template>
         <div class="conn-actions">
           <button
             class="conn-btn"
             :class="{ 'conn-btn-active': connectedIds.has(conn.id) }"
-            :disabled="connectingId === conn.id"
-            @click="toggleConnect(conn)"
+            :disabled="connectingId === conn.id || (!!conn.ws && !connectedIds.has(conn.id) && (!!conn.ws.error || (conn.ws.missing?.length ?? 0) > 0))"
+            :title="conn.ws && !connectedIds.has(conn.id) && conn.ws.variables?.length ? `Uses ${conn.ws.variables.join(', ')}` : undefined"
+            @click="toggleListed(conn)"
           >
             {{ connectingId === conn.id ? '…' : connectedIds.has(conn.id) ? 'Disconnect' : 'Connect' }}
           </button>
-          <button class="conn-delete" :disabled="connectingId === conn.id" @click="removeConnection(conn.id)">✕</button>
+          <button v-if="!conn.ws" class="conn-delete" :disabled="connectingId === conn.id" @click="removeConnection(conn.id)">✕</button>
         </div>
         <div v-if="connectErrors[conn.id]" class="conn-error">{{ connectErrors[conn.id] }}</div>
 
@@ -677,7 +805,9 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="!connections.length && !showForm" class="empty-hint">No saved connections</div>
+      </template>
+
+      <div v-if="!listedConns.length && !showForm" class="empty-hint">No saved connections</div>
     </div>
   </aside>
 </template>
@@ -856,6 +986,22 @@ onMounted(async () => {
   padding: 3px 8px 4px; line-height: 1.3;
   word-break: break-word;
 }
+.env-row {
+  display: flex; align-items: center; gap: 6px;
+  padding: 6px 10px; border-bottom: 1px solid var(--border);
+}
+.env-label { font-size: 10.5px; color: var(--text-muted); flex-shrink: 0; }
+.env-select { flex: 1; min-width: 0; padding: 2px 6px; font-size: 11px; }
+.ws-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 10px 4px; font-size: 10px; font-weight: 600; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--text-muted); border-bottom: 1px solid var(--border);
+}
+.ws-target {
+  font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: -2px 0 5px;
+}
+.ws-missing { font-size: 10.5px; color: #fbbf24; line-height: 1.35; margin: -2px 0 5px; }
 .conn-item {
   padding: 7px 10px 6px;
   border-bottom: 1px solid var(--border);

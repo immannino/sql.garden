@@ -13,6 +13,10 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
+import * as appstate$0 from "./internal/appstate/models.js";
+
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
 /**
@@ -71,12 +75,26 @@ export function ConnectSaved(id: string): $CancellablePromise<string> {
 }
 
 /**
+ * ConnectWorkspaceConnection connects a connections.yml entry by alias,
+ * resolving its references now. Only the window calls this, when the user
+ * clicks Connect: a workspace can come from anyone, so it never connects on
+ * its own, and agents can't connect it over MCP.
+ */
+export function ConnectWorkspaceConnection(alias: string): $CancellablePromise<string> {
+    return $Call.ByID(710172774, alias);
+}
+
+/**
  * CopyTableToParquet serialises a DuckDB table to Parquet and returns it
  * base64-encoded. Used by usePersistence to save table data to IndexedDB
  * (same as the web version) until the SQLite persistence layer is wired up.
  */
 export function CopyTableToParquet(tableName: string): $CancellablePromise<string> {
     return $Call.ByID(4192502863, tableName);
+}
+
+export function CreateEnvironment(name: string): $CancellablePromise<void> {
+    return $Call.ByID(2929247706, name);
 }
 
 /**
@@ -91,6 +109,10 @@ export function CreateView(name: string, sql: string): $CancellablePromise<void>
  */
 export function DeleteConnection(id: string): $CancellablePromise<void> {
     return $Call.ByID(3428926502, id);
+}
+
+export function DeleteEnvironment(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3611611839, name);
 }
 
 /**
@@ -126,10 +148,25 @@ export function DisconnectSaved(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * DisconnectWorkspaceConnection detaches a connected connections.yml entry.
+ */
+export function DisconnectWorkspaceConnection(alias: string, typ: string): $CancellablePromise<void> {
+    return $Call.ByID(1766986448, alias, typ);
+}
+
+/**
  * DropView removes a named VIEW if it exists.
  */
 export function DropView(name: string): $CancellablePromise<void> {
     return $Call.ByID(2748309053, name);
+}
+
+/**
+ * EnvironmentVariables lists an environment's variables. Secret values are
+ * never sent to the window: they come back empty.
+ */
+export function EnvironmentVariables(name: string): $CancellablePromise<appstate$0.Variable[] | null> {
+    return $Call.ByID(60498783, name);
 }
 
 /**
@@ -162,6 +199,10 @@ export function GetAppVersion(): $CancellablePromise<string> {
     return $Call.ByID(1780012486);
 }
 
+/**
+ * GetDatabaseSchemas lists an attached database's schemas. DuckDB marks the
+ * main schema of attached DuckDB and SQLite files internal, so it's let through.
+ */
 export function GetDatabaseSchemas(alias: string): $CancellablePromise<$models.SchemaInfo[] | null> {
     return $Call.ByID(1585561826, alias);
 }
@@ -295,6 +336,10 @@ export function ListAttachedDatabases(): $CancellablePromise<$models.QueryResult
  */
 export function ListConnections(): $CancellablePromise<$models.ConnectionRecord[] | null> {
     return $Call.ByID(786053378);
+}
+
+export function ListEnvironments(): $CancellablePromise<$models.EnvironmentsInfo> {
+    return $Call.ByID(3495340119);
 }
 
 export function ListLearnTracks(): $CancellablePromise<$models.LearnTrack[] | null> {
@@ -482,11 +527,38 @@ export function SendAIMessage(history: $models.AIChatMessage[] | null): $Cancell
 }
 
 /**
+ * SetActiveEnvironment makes an environment active ("" for none).
+ */
+export function SetActiveEnvironment(name: string): $CancellablePromise<void> {
+    return $Call.ByID(3268371178, name);
+}
+
+/**
+ * SetEnvironmentVariable sets one variable. The window never sees secret
+ * values, so saving a secret with an empty value keeps the stored one.
+ */
+export function SetEnvironmentVariable(env: string, v: appstate$0.Variable): $CancellablePromise<void> {
+    return $Call.ByID(4035582012, env, v);
+}
+
+/**
  * TakePendingDeepLink returns the most recent deep-linked pack URL and clears
  * it, or "" when there is none.
  */
 export function TakePendingDeepLink(): $CancellablePromise<string> {
     return $Call.ByID(2589717223);
+}
+
+export function UnsetEnvironmentVariable(env: string, name: string): $CancellablePromise<void> {
+    return $Call.ByID(71529619, env, name);
+}
+
+/**
+ * WorkspaceConnections lists the connections in the window's workspace
+ * folder (none for app storage), resolved against the active environment.
+ */
+export function WorkspaceConnections(): $CancellablePromise<$models.WorkspaceConnection[] | null> {
+    return $Call.ByID(1009505627);
 }
 
 /**

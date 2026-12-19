@@ -5,13 +5,13 @@ import { usePrefs } from '../composables/usePrefs'
 import { IS_DESKTOP } from '../lib/env'
 import type * as main from '../../bindings/sql.garden/models'
 
-const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'changelog' }>()
-const emit = defineEmits<{ close: [] }>()
+const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' }>()
+const emit = defineEmits<{ close: []; 'environments-changed': [] }>()
 
 const { theme, setTheme } = useTheme()
 const { showGrid } = usePrefs()
 
-type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'changelog'
+type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog'
 const activeTab = ref<Tab>(props.initialTab ?? 'appearance')
 
 // ── MCP ───────────────────────────────────────────────────────────────────────
@@ -177,7 +177,99 @@ function formatReleaseDate(iso: string): string {
   }
 }
 
+// ── Environments ──────────────────────────────────────────────────────────────
+// Named sets of variables; the active one fills in { env: NAME } references in
+// a workspace's connections.yml. Secret values never come back to the window.
+
+interface EnvVar { name: string; value: string; secret: boolean }
+const envInfo = ref<{ names: string[]; active: string }>({ names: [], active: '' })
+const envEditing = ref('')
+const envVars = ref<EnvVar[]>([])
+const envNewName = ref('')
+const envError = ref('')
+const varDraft = ref<EnvVar>({ name: '', value: '', secret: false })
+const SECRET_WORDS = ['PASS', 'PWD', 'SECRET', 'TOKEN', 'KEY', 'CREDENTIAL', 'DSN', 'PRIVATE']
+const looksSecret = (n: string) => SECRET_WORDS.some((w) => n.toUpperCase().includes(w))
+watch(() => varDraft.value.name, (n, old) => {
+  if (looksSecret(n) && !looksSecret(old ?? '')) varDraft.value.secret = true
+})
+
+async function envCall(f: () => Promise<unknown>) {
+  envError.value = ''
+  try {
+    await f()
+    emit('environments-changed')
+  } catch (e) {
+    envError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+
+async function loadEnvironments() {
+  const { ListEnvironments } = await import('../../bindings/sql.garden/app')
+  const info = await ListEnvironments()
+  envInfo.value = { names: info.names ?? [], active: info.active }
+  if (!envInfo.value.names.includes(envEditing.value)) {
+    envEditing.value = envInfo.value.active || envInfo.value.names[0] || ''
+  }
+  await loadEnvVars()
+}
+
+async function loadEnvVars() {
+  if (!envEditing.value) { envVars.value = []; return }
+  const { EnvironmentVariables } = await import('../../bindings/sql.garden/app')
+  envVars.value = ((await EnvironmentVariables(envEditing.value)) ?? []).map((v) => ({ name: v.name, value: v.value, secret: v.secret }))
+}
+
+async function setActiveEnv(name: string) {
+  const { SetActiveEnvironment } = await import('../../bindings/sql.garden/app')
+  await envCall(() => SetActiveEnvironment(name))
+  await loadEnvironments()
+}
+
+async function createEnv() {
+  const name = envNewName.value.trim()
+  if (!name) return
+  const { CreateEnvironment } = await import('../../bindings/sql.garden/app')
+  await envCall(() => CreateEnvironment(name))
+  if (!envError.value) {
+    envNewName.value = ''
+    envEditing.value = name
+    await loadEnvironments()
+  }
+}
+
+async function deleteEnv() {
+  const name = envEditing.value
+  if (!name || !window.confirm(`Delete ${name} and its variables? Its secrets are removed from your credential store.`)) return
+  const { DeleteEnvironment } = await import('../../bindings/sql.garden/app')
+  await envCall(() => DeleteEnvironment(name))
+  envEditing.value = ''
+  await loadEnvironments()
+}
+
+async function saveVar(v: EnvVar) {
+  const { SetEnvironmentVariable } = await import('../../bindings/sql.garden/app')
+  await envCall(() => SetEnvironmentVariable(envEditing.value, { name: v.name, value: v.value, secret: v.secret }))
+  await loadEnvVars()
+}
+
+async function addVar() {
+  const v = { ...varDraft.value, name: varDraft.value.name.trim() }
+  if (!v.name) return
+  await saveVar(v)
+  if (!envError.value) varDraft.value = { name: '', value: '', secret: false }
+}
+
+async function removeVar(name: string) {
+  const { UnsetEnvironmentVariable } = await import('../../bindings/sql.garden/app')
+  await envCall(() => UnsetEnvironmentVariable(envEditing.value, name))
+  await loadEnvVars()
+}
+
+watch(envEditing, () => { loadEnvVars() })
+
 watch(activeTab, (tab) => {
+  if (tab === 'environments') loadEnvironments()
   if (tab === 'updates' && !updateInfo.value && !checkingUpdate.value) checkForUpdates()
   if (tab === 'mcp' && !mcpConfigStatus.value) loadMCPStatus()
   if (tab === 's3' && !s3Creds.value.key && !s3Creds.value.secret) loadS3Creds()
@@ -189,6 +281,7 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   if (activeTab.value === 'mcp') loadMCPStatus()
   if (activeTab.value === 'changelog') loadChangelog()
+  if (IS_DESKTOP && activeTab.value === 'environments') loadEnvironments()
 })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 
@@ -243,6 +336,13 @@ function onBackdrop(e: MouseEvent) {
               <path d="M2.5 8c0 1.1 2.46 2 5.5 2s5.5-.9 5.5-2" stroke="currentColor" stroke-width="1.3" opacity="0.5"/>
             </svg>
             S3 Storage
+          </button>
+          <button v-if="IS_DESKTOP" :class="['nav-item', { active: activeTab === 'environments' }]" @click="activeTab = 'environments'">
+            <svg viewBox="0 0 16 16" fill="none">
+              <rect x="2" y="3" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M5 7h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            Environments
           </button>
           <button v-if="IS_DESKTOP" :class="['nav-item', { active: activeTab === 'updates' }]" @click="activeTab = 'updates'">
             <span class="nav-icon-wrap">
@@ -430,6 +530,63 @@ function onBackdrop(e: MouseEvent) {
             </div>
 
             <p class="pane-tip">Once configured, paste any <code>s3://bucket/path/file.parquet</code> URL into the import modal's URL tab.</p>
+          </template>
+
+          <!-- Environments -->
+          <template v-if="IS_DESKTOP && activeTab === 'environments'">
+            <h3 class="pane-title">Environments</h3>
+            <p class="pane-desc">Named sets of variables, such as <code>dev</code> and <code>prod</code>. A workspace's <code>connections.yml</code> refers to values like hosts and passwords as <code>{ env: NAME }</code>; the active environment fills them in, so the same workspace connects to dev or prod. Secret values are kept in your credential store and never shown.</p>
+
+            <div class="field-group">
+              <label class="field-label">Active environment</label>
+              <select class="settings-input" :value="envInfo.active" @change="setActiveEnv(($event.target as HTMLSelectElement).value)">
+                <option value="">None</option>
+                <option v-for="n in envInfo.names" :key="n" :value="n">{{ n }}</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Edit</label>
+              <div class="env-edit-row">
+                <select v-model="envEditing" class="settings-input" :disabled="!envInfo.names.length">
+                  <option v-if="!envInfo.names.length" value="">No environments yet</option>
+                  <option v-for="n in envInfo.names" :key="n" :value="n">{{ n }}</option>
+                </select>
+                <button v-if="envEditing" class="env-btn env-btn-danger" @click="deleteEnv">Delete</button>
+              </div>
+              <div class="env-edit-row">
+                <input v-model="envNewName" class="settings-input" placeholder="New environment, e.g. staging" spellcheck="false" @keydown.enter="createEnv" />
+                <button class="env-btn" :disabled="!envNewName.trim()" @click="createEnv">Add</button>
+              </div>
+            </div>
+
+            <div v-if="envEditing" class="field-group">
+              <label class="field-label">Variables in {{ envEditing }}</label>
+              <div v-for="v in envVars" :key="v.name" class="env-var-row">
+                <code class="env-var-name" :title="v.name">{{ v.name }}</code>
+                <input
+                  v-model="v.value"
+                  class="settings-input env-var-value"
+                  :type="v.secret ? 'password' : 'text'"
+                  :placeholder="v.secret ? 'secret (unchanged)' : ''"
+                  autocomplete="off" spellcheck="false"
+                  @keydown.enter="saveVar(v)" @blur="!v.secret || v.value ? saveVar(v) : undefined"
+                />
+                <label class="env-secret" title="Keep the value in the credential store and never show it">
+                  <input type="checkbox" :checked="v.secret" @change="v.secret = ($event.target as HTMLInputElement).checked; saveVar(v)" /> secret
+                </label>
+                <button class="env-btn" title="Remove" @click="removeVar(v.name)">✕</button>
+              </div>
+              <div class="env-var-row">
+                <input v-model="varDraft.name" class="settings-input env-var-name-input" placeholder="NAME" spellcheck="false" autocomplete="off" />
+                <input v-model="varDraft.value" class="settings-input env-var-value" :type="varDraft.secret ? 'password' : 'text'" placeholder="value" autocomplete="off" spellcheck="false" @keydown.enter="addVar" />
+                <label class="env-secret"><input v-model="varDraft.secret" type="checkbox" /> secret</label>
+                <button class="env-btn" :disabled="!varDraft.name.trim()" @click="addVar">Add</button>
+              </div>
+            </div>
+
+            <p v-if="envError" class="save-err env-error">{{ envError }}</p>
+            <p class="pane-tip">From a terminal: <code>sqlgarden env set prod WAREHOUSE_PASSWORD --from-env PGPASSWORD</code>, <code>sqlgarden env use prod</code>.</p>
           </template>
 
           <!-- Changelog / What's New -->
@@ -933,6 +1090,22 @@ function onBackdrop(e: MouseEvent) {
   color: var(--danger, #f85149);
 }
 
+.env-edit-row, .env-var-row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+.env-var-name {
+  width: 38%; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-mono); font-size: 12px; color: var(--text-primary);
+}
+.env-var-name-input { width: 38%; flex-shrink: 0; font-family: var(--font-mono); }
+.env-var-value { flex: 1; min-width: 0; }
+.env-secret { display: flex; align-items: center; gap: 3px; font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+.env-btn {
+  flex-shrink: 0; padding: 5px 10px; border-radius: 5px; font-size: 12px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-secondary); cursor: pointer;
+}
+.env-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+.env-btn:disabled { opacity: 0.5; cursor: default; }
+.env-btn-danger:hover:not(:disabled) { color: #f87171; border-color: rgba(248,113,113,0.5); }
+.env-error { margin-top: 4px; }
 .pane-tip {
   margin-top: 4px;
   font-size: 11px;

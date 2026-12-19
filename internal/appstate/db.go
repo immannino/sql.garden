@@ -122,7 +122,10 @@ func migrateSchema(db *sql.DB) error {
 	if _, err := db.Exec(`PRAGMA secure_delete = ON`); err != nil {
 		return err
 	}
-	return addColumnIfMissing(db, "saved_connections", "dsn_in_keyring", "INTEGER NOT NULL DEFAULT 0")
+	if err := addColumnIfMissing(db, "saved_connections", "dsn_in_keyring", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	return migrateEnvironments(db)
 }
 
 // ── App settings ──────────────────────────────────────────────────────────────

@@ -341,6 +341,11 @@ var mcpToolDefs = []map[string]any{
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
 	},
 	{
+		"name":        "list_workspace_connections",
+		"description": "List the connections in the workspace folder's connections.yml, resolved against the active environment (named sets of variables that fill in { env: NAME } references): each one's alias (as queries use it: alias.schema.table), type, where it points, the variables it uses, what's missing, and whether it's attached. Read-only: the user connects these from the Connections panel; agents can't.",
+		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
+	},
+	{
 		"name":        "list_canvases",
 		"description": "List all canvas tabs with their id, name, node count, and which is currently active. Call this before using canvas_id in other tools.",
 		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{}},
