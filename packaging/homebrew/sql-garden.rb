@@ -17,7 +17,8 @@ cask "sql-garden" do
   app "sql.garden.app"
 
   caveats <<~EOS
-    The sqlgarden command-line tool is a separate formula:
+    For the sqlgarden command-line tool, choose sql.garden > Install Command
+    Line Tool… in the app, or install the formula:
       brew install immannino/tap/sqlgarden
   EOS
 

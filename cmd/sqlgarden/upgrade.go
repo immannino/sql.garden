@@ -92,6 +92,13 @@ func upgradeAction(ctx context.Context, cmd *cli.Command) error {
 		}
 		return exit(exitUsage, "Homebrew installed this copy (%s); update it with: brew upgrade sqlgarden", self)
 	}
+	if app := enclosingApp(self); app != "" {
+		if !newer {
+			fmt.Fprintf(w, "sqlgarden %s is the latest\n", version)
+			return nil
+		}
+		return exit(exitUsage, "this copy comes with the sql.garden app (%s) and updates with it; install the new app from %s", app, rel.HTMLURL)
+	}
 	if !cmd.Bool("force") {
 		if version == "dev" {
 			return exit(exitUsage, "this is a development build; pass --force to replace it with %s", rel.TagName)
@@ -305,6 +312,16 @@ func replaceExecutable(self string, bin []byte) error {
 func brewManaged(path string) bool {
 	p := filepath.ToSlash(path)
 	return strings.Contains(p, "/Cellar/") || strings.Contains(p, "/Caskroom/")
+}
+
+// enclosingApp returns the macOS app bundle path contains (the CLI the app
+// ships at sql.garden.app/Contents/MacOS/sqlgarden), or "".
+func enclosingApp(path string) string {
+	p := filepath.ToSlash(path)
+	if i := strings.Index(p, ".app/Contents/MacOS/"); i >= 0 {
+		return filepath.FromSlash(p[:i+len(".app")])
+	}
+	return ""
 }
 
 // compareVersions compares release tags like v0.3.1 (missing parts count as

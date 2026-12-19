@@ -58,7 +58,16 @@ func openInApp(cmd *cli.Command, dir string) error {
 	if err != nil {
 		return exit(exitBroken, "%v", err)
 	}
-	name, args, err := appCommand(runtime.GOOS, cmd.String("app"), abs)
+	app := cmd.String("app")
+	if app == "" && runtime.GOOS == "darwin" {
+		// The CLI that comes with the app opens that app.
+		if self, err := os.Executable(); err == nil {
+			if real, err := filepath.EvalSymlinks(self); err == nil {
+				app = enclosingApp(real)
+			}
+		}
+	}
+	name, args, err := appCommand(runtime.GOOS, app, abs)
 	if err != nil {
 		return exit(exitUsage, "%v", err)
 	}

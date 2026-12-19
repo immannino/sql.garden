@@ -14,7 +14,7 @@ Opens the workspace (by default, the one you're in) in the desktop app, starting
 
 The CLI finds the app the way your system opens it:
 
-- **macOS:** wherever sql.garden is installed.
+- **macOS:** the app it came with, if you installed it with **Install Command Line Tool…**; otherwise wherever sql.garden is installed.
 - **Windows:** `sql.garden.exe` next to `sqlgarden.exe`, on your `PATH`, or in `%LOCALAPPDATA%\Programs\sql.garden`.
 
 To use a particular copy, pass `--app` or set `SQLGARDEN_APP`. The desktop app runs on macOS and Windows.
