@@ -58,3 +58,23 @@ If no credential store is available (for example a Linux machine without a Secre
 ## In workspace folders
 
 Saved connections belong to the app, not to a [workspace folder](/guide/workspaces). When a folder's queries use one, the app lists it in the folder's [`connections.yml`](/guide/workspaces#connections-yml): host, database and user, with every secret replaced by a reference such as `{ env: PROD_REPLICA_PASSWORD }`.
+
+### Workspace connections
+
+When a window shows a workspace folder, the Connections panel lists its `connections.yml` under **This workspace**: each connection with where it points, and **Connect**. A connection that has the same alias as one of your saved connections is listed with the saved ones instead.
+
+- **References are filled in when you connect,** from the active environment, then from the app's own environment. If one isn't set, the panel says which, and Connect stays off until you set it.
+- **Nothing connects on its own.** A workspace can come from anyone, so you see the host before you click Connect, and AI agents can list workspace connections ([`list_workspace_connections`](/mcp/tools#list-workspace-connections)) but can't connect them.
+- **Keychain references** are only accepted for a whole connection string, pointing at one of your saved connections (`dsn: { keychain: sql.garden/connection:<id> }`), so a workspace can't send your other secrets to a host it names.
+- Connections from the file are read-only unless the entry says `read_only: false`.
+- The panel reads the file when you open the Connections tab; **↻** reads it again.
+
+### Environments
+
+An environment is a named set of variables, such as `dev` and `prod`. Pick the active one at the top of the Connections panel. Manage them in **Settings → Environments**, or from a terminal with [`sqlgarden env`](/cli/env).
+
+- The active environment fills in `{ env: NAME }` references in workspace connections. Variables it doesn't set come from the app's own environment (an app opened from the Dock or Finder sees very few shell variables).
+- Switching environments reconnects connected workspace connections with the new values.
+- Secret values (a variable marked secret, or named like one: `…PASSWORD`, `…TOKEN`, `…KEY`) are kept in your [credential store](#where-secrets-are-stored) and never shown again, in the app or the CLI.
+
+Environments and workspace connections are desktop-only; the [browser sandbox](/guide/installation#browser-sandbox) has neither.

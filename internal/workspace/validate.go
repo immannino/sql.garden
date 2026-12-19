@@ -109,6 +109,15 @@ func checkConnections(dir string) []Problem {
 	for i, c := range f.Connections {
 		name := firstNonEmpty(str(c["id"]), str(c["name"]), fmt.Sprintf("#%d", i+1))
 		for k, v := range c {
+			if ref, ok := v.(map[string]any); ok {
+				if kc, ok := ref["keychain"].(string); ok {
+					service, account, _ := strings.Cut(kc, "/")
+					if k != "dsn" || service != keychainService || !strings.HasPrefix(account, "connection:") {
+						probs = append(probs, Problem{Error, path, fmt.Sprintf("connection %s: %s: a keychain reference can only be a whole dsn, pointing at a sql.garden connection (sql.garden/connection:<id>)", name, k)})
+						continue
+					}
+				}
+			}
 			if !secretKeys[k] {
 				continue
 			}

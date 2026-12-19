@@ -695,7 +695,7 @@ func audit(dir string) ([]finding, error) {
 			if name := m[1]; !seen[name] {
 				seen[name] = true
 				if _, ok := os.LookupEnv(name); !ok {
-					add("warning", workspace.ConnectionsFile, "$%s isn't set in this environment", name)
+					add("warning", workspace.ConnectionsFile, "$%s isn't set in this shell (an environment in the app can set it: sqlgarden env)", name)
 				}
 			}
 		}

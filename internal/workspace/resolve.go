@@ -115,6 +115,9 @@ func (e ConnectionEntry) Resolve(r Resolver) (Resolved, error) {
 	var res Resolved
 	used := map[string]bool{}
 	missing := map[string]bool{}
+	// shown is what a field looks like in Target: its value, or $NAME when
+	// its variable isn't set.
+	shown := map[string]string{}
 
 	// value reads a field: a scalar, or { env: NAME }. ok is false when the
 	// field is absent or its reference couldn't be resolved.
@@ -143,6 +146,7 @@ func (e ConnectionEntry) Resolve(r Resolver) (Resolved, error) {
 					}
 				}
 				missing[name] = true
+				shown[key] = "$" + name
 				return "", false, nil
 			case "keychain":
 				if key != "dsn" {
@@ -218,6 +222,7 @@ func (e ConnectionEntry) Resolve(r Resolver) (Resolved, error) {
 			}
 			if ok {
 				m[k] = v
+				shown[k] = v
 			}
 		}
 		return m, nil
@@ -261,15 +266,15 @@ func (e ConnectionEntry) Resolve(r Resolver) (Resolved, error) {
 		}
 		res.DSN = strings.Join(parts, " ")
 		res.Target = e.Type + "://"
-		if f["user"] != "" {
-			res.Target += f["user"] + "@"
+		if shown["user"] != "" {
+			res.Target += shown["user"] + "@"
 		}
-		res.Target += f["host"]
-		if f["port"] != "" {
-			res.Target += ":" + f["port"]
+		res.Target += shown["host"]
+		if shown["port"] != "" {
+			res.Target += ":" + shown["port"]
 		}
-		if f["database"] != "" {
-			res.Target += "/" + f["database"]
+		if shown["database"] != "" {
+			res.Target += "/" + shown["database"]
 		}
 	case "sqlite", "duckdb":
 		if _, ok := e.fields["token"]; ok {
@@ -301,6 +306,9 @@ func (e ConnectionEntry) Resolve(r Resolver) (Resolved, error) {
 			res.DSN += "?" + q.Encode()
 		}
 		res.Target = path
+		if path == "" {
+			res.Target = shown["path"]
+		}
 	case "s3":
 		f, err := get("bucket", "prefix", "region", "endpoint", "access_key", "secret_key")
 		if err != nil {
@@ -312,7 +320,7 @@ func (e ConnectionEntry) Resolve(r Resolver) (Resolved, error) {
 		cfg := s3Config{Bucket: f["bucket"], Prefix: f["prefix"], Region: f["region"], Endpoint: f["endpoint"], Key: f["access_key"], Secret: f["secret_key"]}
 		b, _ := json.Marshal(cfg)
 		res.DSN = string(b)
-		res.Target = "s3://" + cfg.Bucket + "/" + strings.TrimPrefix(cfg.Prefix, "/")
+		res.Target = "s3://" + shown["bucket"] + "/" + strings.TrimPrefix(shown["prefix"], "/")
 	case "":
 		return res, fmt.Errorf("%s: no type", e.Alias)
 	default:

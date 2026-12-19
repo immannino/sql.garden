@@ -102,6 +102,9 @@ func TestResolveReferencesAnywhere(t *testing.T) {
 	if err != nil || r.DSN != filepath.Join(home, "data/local.duckdb") {
 		t.Fatalf("duckdb: %+v %v", r, err)
 	}
+	if r, _ := es[0].Resolve(Resolver{Env: envOf(nil)}); r.Target != "mysql://$WH_USER@$WH_HOST:3306/analytics" {
+		t.Fatalf("target with nothing set: %s", r.Target)
+	}
 	r, err = es[3].Resolve(Resolver{Env: env})
 	if err != nil || r.DSN != "postgres://u:p@h/db" || r.Target != "postgres://u@h/db" {
 		t.Fatalf("dsn ref: %+v %v", r, err)
@@ -141,6 +144,23 @@ func TestReadConnectionsMissingFile(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, ConnectionsFile), []byte(bad), 0o644)
 		if _, err := ReadConnections(dir); err == nil {
 			t.Errorf("%q: no error", bad)
+		}
+	}
+}
+
+func TestLintRejectsUnsafeKeychainReferences(t *testing.T) {
+	for yml, bad := range map[string]bool{
+		"dsn: { keychain: sql.garden/connection:c1 }":           false,
+		"host: { env: WH_HOST }":                                false,
+		"password: { keychain: sql.garden/connection:c1 }":      true,
+		"dsn: { keychain: Chrome Safe Storage/Chrome }":         true,
+		"dsn: { keychain: sql.garden/setting:ai_settings.key }": true,
+	} {
+		dir := t.TempDir()
+		os.WriteFile(filepath.Join(dir, ConnectionsFile), []byte("connections:\n  - name: X\n    type: postgres\n    "+yml+"\n"), 0o644)
+		got := len(checkConnections(dir)) > 0
+		if got != bad {
+			t.Errorf("%s: problems=%v, want %v", yml, got, bad)
 		}
 	}
 }

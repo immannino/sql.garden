@@ -29,6 +29,7 @@ New to it? Start with [Common tasks](/cli/recipes).
 | **The desktop app** | |
 | [`connection`](/cli/connection) | List, add, change or remove saved connections |
 | [`config`](/cli/config) | Read and change settings |
+| [`env`](/cli/env) | Manage environments: named sets of variables for workspace connections |
 | **The CLI itself** | |
 | [`upgrade`](/cli/upgrade) | Update to the latest release |
 | [`version`](/cli/version) | Print the version |
@@ -115,7 +116,7 @@ sqlgarden test -w ~/sql.garden/sales  # tests another workspace
 | Variable | Used by | Meaning |
 |---|---|---|
 | `SQLGARDEN_APP` | [`open`](/cli/open), [`init --open`](/cli/init) | The sql.garden app to open workspaces with |
-| `SQLGARDEN_APP_DIR` | [`connection`](/cli/connection), [`config`](/cli/config) | The app's data folder (default: sql.garden's folder in your user config directory) |
+| `SQLGARDEN_APP_DIR` | [`connection`](/cli/connection), [`config`](/cli/config), [`env`](/cli/env) | The app's data folder (default: sql.garden's folder in your user config directory) |
 
 ## Exit codes
 

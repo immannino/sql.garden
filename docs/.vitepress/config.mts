@@ -63,6 +63,7 @@ export default defineConfig({
               { text: 'audit', link: '/cli/audit' },
               { text: 'connection', link: '/cli/connection' },
               { text: 'config', link: '/cli/config' },
+              { text: 'env', link: '/cli/env' },
               { text: 'upgrade', link: '/cli/upgrade' },
               { text: 'version', link: '/cli/version' },
             ],

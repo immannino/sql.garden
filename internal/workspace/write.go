@@ -572,7 +572,7 @@ This folder is a sql.garden workspace. You can read and edit it directly.
 Rules:
 - Every node file has an ` + "`id`" + ` that never changes. Other nodes refer to it (a chart's ` + "`source:`" + `). Renaming a node changes its file name, not its id.
 - To add a node, drop a new file into ` + "`nodes/`" + ` with a new unique id, or run ` + "`sqlgarden new query|note|test|chart <name>`" + `. Without a layout line it's placed automatically.
-- Never write secrets (passwords, keys, tokens) anywhere in this folder. ` + "`connections.yml`" + ` lists the connections queries use (by ` + "`alias`" + `, as in ` + "`alias.schema.table`" + `); its secret fields hold a reference, ` + "`{ keychain: ... }`" + ` or ` + "`{ env: ... }`" + `, never a value.
+- Never write secrets (passwords, keys, tokens) anywhere in this folder. ` + "`connections.yml`" + ` lists the connections queries use (by ` + "`alias`" + `, as in ` + "`alias.schema.table`" + `); its secret fields hold a reference, ` + "`{ keychain: ... }`" + ` or ` + "`{ env: ... }`" + `, never a value. Any field can be ` + "`{ env: NAME }`" + ` (for example a host that differs between dev and prod); the user's active environment in the app fills it in when they connect.
 - Check your edits with ` + "`sqlgarden lint`" + ` (run inside the folder) and run its tests with ` + "`sqlgarden test`" + `. ` + "`sqlgarden run <query>`" + ` prints a query's result; ` + "`sqlgarden audit`" + ` looks for secrets.
 - If the folder is open in the sql.garden app, the app reloads your edits within a second or so and never overwrites them. Its previous version is kept in ` + "`.garden/unsaved-canvas.json`" + ` (and the user can undo back to it).
 `

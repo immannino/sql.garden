@@ -101,7 +101,8 @@ connections:
 
 - **Secrets are never written.** A password, an S3 key or a token becomes an `{ env: ... }` reference named after the alias. A connection string the app can't take apart is written as `dsn: { env: ALIAS_DSN }` instead of being copied.
 - **The app only adds.** Entries already in the file are never changed or removed, so you can edit it by hand. Connections no query uses aren't listed.
-- **The app doesn't connect from this file yet.** Your saved connections still come from the app. The file records what the workspace needs.
+- **You can connect from it.** The Connections panel lists the file's connections under **This workspace**, filled in from the active [environment](/guide/connections#environments), so a teammate who opens the folder can connect without adding the connections by hand. See [Workspace connections](/guide/connections#workspace-connections).
+- **Any field can be a reference,** not only secrets: `host: { env: WAREHOUSE_HOST }` lets the same workspace point at dev or prod.
 - [`sqlgarden import`](/cli/import) writes the same file. A connection string kept in the credential store becomes `dsn: { keychain: ... }`, pointing at the app's entry.
 
 ## Limits

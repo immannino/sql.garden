@@ -315,6 +315,7 @@ func (r *runner) runAll() {
 		}
 		required := []string{
 			"list_tables", "list_canvases", "list_canvas_nodes", "run_query", "get_workspace", "list_workspaces",
+			"list_workspace_connections",
 			"create_canvas", "rename_canvas", "switch_canvas", "remove_canvas",
 			"add_query_node", "add_chart_node", "add_markdown_node",
 			"materialize_query",
@@ -1690,6 +1691,39 @@ func (r *runner) runAll() {
 		case strings.HasPrefix(resp, "Storage: folder") && strings.Contains(resp, "\nPath: /"):
 		default:
 			return fmt.Errorf("unexpected get_workspace response: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("list_workspace_connections: read-only, names the environment, never shows secrets", func() error {
+		resp, actions, err := r.call("list_workspace_connections", nil)
+		if err != nil {
+			return err
+		}
+		if len(actions) != 0 {
+			return fmt.Errorf("list_workspace_connections should not change the canvas, got %d actions", len(actions))
+		}
+		switch {
+		case strings.HasPrefix(resp, "This workspace is the app's own storage"):
+		case strings.HasPrefix(resp, "Environment: "):
+		default:
+			return fmt.Errorf("unexpected list_workspace_connections response: %q", resp)
+		}
+		if strings.Contains(strings.ToLower(resp), "password=") {
+			return fmt.Errorf("response shows a connection string: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("list_workspace_connections: there's no tool to connect one", func() error {
+		names, err := toolsList()
+		if err != nil {
+			return err
+		}
+		for _, n := range names {
+			if strings.Contains(n, "connect") && n != "list_workspace_connections" {
+				return fmt.Errorf("unexpected connecting tool %q: workspace connections connect only from the panel", n)
+			}
 		}
 		return nil
 	})

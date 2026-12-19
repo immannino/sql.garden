@@ -467,7 +467,12 @@ func (a *App) ConnectSaved(ctx context.Context, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return a.connect(ctx, conn)
+}
 
+// connect loads any extension the connection needs and attaches it (for S3,
+// creates its httpfs secret) under the alias of its name.
+func (a *App) connect(ctx context.Context, conn appstate.Connection) (string, error) {
 	// S3 connections use httpfs secrets instead of DuckDB ATTACH.
 	if strings.EqualFold(conn.Type, "s3") {
 		var cfg S3ConnConfig
@@ -560,10 +565,12 @@ type ColumnMeta struct {
 	Nullable bool   `json:"nullable"`
 }
 
+// GetDatabaseSchemas lists an attached database's schemas. DuckDB marks the
+// main schema of attached DuckDB and SQLite files internal, so it's let through.
 func (a *App) GetDatabaseSchemas(ctx context.Context, alias string) ([]SchemaInfo, error) {
 	rows, err := a.sess(ctx).duck.QueryContext(a.ctx,
 		`SELECT schema_name FROM duckdb_schemas()
-		 WHERE database_name = ? AND internal = false
+		 WHERE database_name = ? AND (internal = false OR schema_name = 'main')
 		 ORDER BY schema_name`,
 		alias,
 	)
