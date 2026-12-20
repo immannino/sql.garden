@@ -141,10 +141,9 @@ tasks:
     summary: Builds the sqlgarden CLI for the app bundle
     cmds:
       - mkdir -p "{{.BIN_DIR}}/cli"
+      # GOARCH goes on the command line: Task ignores env: on a for loop's command.
       - for: { var: ARCHES, split: ' ' }
-        cmd: go build -tags {{.EXTRA_TAGS}} -trimpath -ldflags "-s -w -X main.version={{.CLI_VERSION}}" -o "{{.BIN_DIR}}/cli/sqlgarden-{{.ITEM}}" ./cmd/sqlgarden
-        env:
-          GOARCH: '{{.ITEM}}'
+        cmd: GOARCH={{.ITEM}} go build -tags {{.EXTRA_TAGS}} -trimpath -ldflags "-s -w -X main.version={{.CLI_VERSION}}" -o "{{.BIN_DIR}}/cli/sqlgarden-{{.ITEM}}" ./cmd/sqlgarden
       - lipo -create -output "{{.BIN_DIR}}/cli/sqlgarden" {{range (splitList " " .ARCHES)}}"{{$.BIN_DIR}}/cli/sqlgarden-{{.}}" {{end}}
       - rm -f "{{.BIN_DIR}}"/cli/sqlgarden-*
     vars:
