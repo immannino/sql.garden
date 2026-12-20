@@ -81,3 +81,14 @@ Right-click any node for context menu options:
 - **Duplicate** — copy the node in place
 - **Export** — download results as CSV or JSON
 - **Delete** — remove the node (does not drop the underlying DuckDB table)
+
+## Export a report
+
+**Export** in the toolbar saves the active canvas as one HTML page you can send to anyone: notes, query results, charts and test results, in reading order (top to bottom, left to right), with each section as a heading. Open it in a browser and **Print → Save as PDF** for a PDF.
+
+- Everything on the canvas is included, even nodes scrolled out of view. Queries that haven't run yet run first.
+- Result tables show the first 100 rows and say how many there are. Each query's SQL sits under a collapsed **SQL** line.
+- The page is self-contained and runs no scripts, so it opens anywhere and is safe to share. Images in your notes still load from their own addresses.
+- Exercise and ingest nodes are left out.
+
+Right-click the canvas for **Export Report…** or **Export as Markdown…**, which saves your notes and query SQL as a Markdown file.

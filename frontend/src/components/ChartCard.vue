@@ -17,6 +17,8 @@ import { exportData, type ExportFormat } from '../lib/exportData'
 import { IS_DESKTOP } from '../lib/env'
 import { useAutoSize } from '../composables/useAutoSize'
 import { fitTableChart } from '../lib/autoSize'
+import { registerReportCapture } from '../composables/useReportCapture'
+import { escapeHtml, type ChartCapture } from '../lib/report'
 
 const props = defineProps<{ node: ChartNode; selected?: boolean }>()
 const emit = defineEmits<{
@@ -716,14 +718,19 @@ function triggerDownload(href: string, filename: string) {
   document.body.removeChild(a)
 }
 
+type SvgPalette = { text: string; muted: string; border: string }
+/** Dark text on white, for reports (which are always light so they print). */
+const REPORT_PALETTE: SvgPalette = { text: '#1f2328', muted: '#656d76', border: '#d0d7de' }
+
 // Resolve CSS variables, fonts, and currentColor so the SVG is self-contained.
-function prepareSvgForExport(svgEl: SVGSVGElement): SVGSVGElement {
+// With a palette, text and currentColor use it instead of the app's theme.
+function prepareSvgForExport(svgEl: SVGSVGElement, palette?: SvgPalette): SVGSVGElement {
   const clone = svgEl.cloneNode(true) as SVGSVGElement
   const docStyle = getComputedStyle(document.documentElement)
 
-  const textColor  = docStyle.getPropertyValue('--text-primary').trim()  || '#e6edf3'
-  const mutedColor = docStyle.getPropertyValue('--text-muted').trim()    || '#6e7681'
-  const borderColor= docStyle.getPropertyValue('--border').trim()        || '#30363d'
+  const textColor  = palette?.text   ?? (docStyle.getPropertyValue('--text-primary').trim()  || '#e6edf3')
+  const mutedColor = palette?.muted  ?? (docStyle.getPropertyValue('--text-muted').trim()    || '#6e7681')
+  const borderColor= palette?.border ?? (docStyle.getPropertyValue('--border').trim()        || '#30363d')
   const fontFamily = getComputedStyle(document.body).fontFamily
     || '"JetBrains Mono", ui-monospace, monospace'
 
@@ -747,9 +754,9 @@ function prepareSvgForExport(svgEl: SVGSVGElement): SVGSVGElement {
   // Resolve any remaining currentColor attributes on paths/lines/rects.
   for (const el of Array.from(clone.querySelectorAll('[fill="currentColor"],[stroke="currentColor"]'))) {
     const src = svgEl.querySelector(`[data-id="${el.getAttribute('data-id')}"]`) ?? el
-    const computed = getComputedStyle(src as Element)
-    if (el.getAttribute('fill') === 'currentColor')   el.setAttribute('fill',   computed.color || textColor)
-    if (el.getAttribute('stroke') === 'currentColor') el.setAttribute('stroke', computed.color || textColor)
+    const color = palette ? textColor : (getComputedStyle(src as Element).color || textColor)
+    if (el.getAttribute('fill') === 'currentColor')   el.setAttribute('fill',   color)
+    if (el.getAttribute('stroke') === 'currentColor') el.setAttribute('stroke', color)
   }
 
   return clone
@@ -758,6 +765,55 @@ function prepareSvgForExport(svgEl: SVGSVGElement): SVGSVGElement {
 function getExportSvg(): SVGSVGElement | null {
   return (chartContainer.value?.querySelector('svg') ?? sankeyContainer.value?.querySelector('svg')) as SVGSVGElement | null
 }
+
+// ── Report capture ────────────────────────────────────────────────────────────
+/** The chart itself: the largest SVG (Plot legends add small swatch SVGs). */
+function largestSvg(el: Element | null | undefined): SVGSVGElement | null {
+  let best: SVGSVGElement | null = null, area = -1
+  for (const svg of Array.from(el?.querySelectorAll('svg') ?? []) as SVGSVGElement[]) {
+    const r = svg.getBoundingClientRect(), a = r.width * r.height
+    if (a > area) { best = svg; area = a }
+  }
+  return best
+}
+
+function svgString(svg: SVGSVGElement): string {
+  return new XMLSerializer().serializeToString(svg)
+}
+
+/** null means "not ready yet": the export waits and asks again. */
+function captureForReport(): ChartCapture | null {
+  if (isMermaidType.value) {
+    const el = mermaidContainer.value
+    const svg = el?.querySelector('svg')
+    if (svg) return { svg: svgString(svg as SVGSVGElement) } // Mermaid's own colours
+    const msg = el?.textContent?.trim()
+    return msg ? { error: msg } : null
+  }
+  const src = props.node.sourceId ? queryResults[props.node.sourceId] : chartResults[props.node.id]
+  if (!props.node.sourceId && !props.node.sql.trim()) return { error: 'No data source' }
+  if (src?.error) return { error: src.error }
+  const data = effectiveData.value
+  if (!data) return null
+  if (isTableType.value) return { table: true }
+  if (isStatType.value) return { html: `<div class="stat">${escapeHtml(formattedStatValue.value)}</div>` }
+  if (isBadgeType.value) {
+    const b = badgeState.value
+    return b ? { html: `<span class="badge" style="background:${escapeHtml(b.color)};color:#fff">${escapeHtml(b.label)}</span>` } : null
+  }
+  if (isScatterMatrix.value) {
+    const grid = matrixContainer.value?.firstElementChild
+    return grid ? { html: `<figure>${grid.outerHTML}</figure>` } : null
+  }
+  const box = chartContainer.value ?? sankeyContainer.value
+  const svg = largestSvg(box)
+  if (svg) return { svg: svgString(prepareSvgForExport(svg, REPORT_PALETTE)) }
+  // Drawn, but as a message ("Can't render — check column types", pick columns…).
+  const msg = box?.textContent?.trim()
+  return msg ? { error: msg } : null
+}
+
+onUnmounted(registerReportCapture(props.node.id, captureForReport))
 
 async function downloadSvg() {
   showExportMenu.value = false

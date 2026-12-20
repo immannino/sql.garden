@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { runAll } from './composables/useRunAll'
+import { useCanvasPins } from './composables/useCanvasPins'
+import { captureChart } from './composables/useReportCapture'
+import { buildReport, type ChartCapture, type ReportData } from './lib/report'
 import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
@@ -244,6 +247,70 @@ function addSection() {
   })
 }
 
+// ── Report export ─────────────────────────────────────────────────────────────
+const exportingReport = ref(false)
+
+/** Save the canvas as a self-contained HTML report (print it for a PDF). */
+async function exportReport() {
+  if (exportingReport.value) return
+  exportingReport.value = true
+  const nodes = [...schemaStore.nodes]
+  const queries = nodes.filter((n) => n.kind === 'query' && n.sql.trim()).map((n) => n.id)
+  const charts = nodes.filter((n) => n.kind === 'chart').map((n) => n.id)
+  // Off-screen cards aren't mounted, so they haven't run or drawn: pin them
+  // until every query has a result and every chart has drawn.
+  const pins = useCanvasPins()
+  const pinnedHere = [...queries, ...charts].filter((id) => !pins.pinned.has(id))
+  pinnedHere.forEach((id) => pins.pin(id))
+  const captured: Record<string, ChartCapture | undefined> = {}
+  try {
+    const deadline = Date.now() + 10_000
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 150))
+      const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
+      let chartsDone = true
+      for (const id of charts) {
+        const c = captureChart(id)
+        if (c) captured[id] = c
+        else chartsDone = false
+      }
+      if ((queriesDone && chartsDone) || Date.now() > deadline) break
+    }
+  } finally {
+    pinnedHere.forEach((id) => pins.unpin(id))
+  }
+
+  const results: Record<string, ReportData | undefined> = {}
+  for (const n of nodes) {
+    if (n.kind === 'query') results[n.id] = queryResults[n.id]
+    if (n.kind === 'chart') results[n.id] = n.sourceId ? queryResults[n.sourceId] : chartResults[n.id]
+  }
+  const canvasName = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
+  const html = buildReport({
+    title: canvasName,
+    subtitle: workspace.value?.name,
+    nodes,
+    results,
+    charts: captured,
+    generatedAt: new Date(),
+  })
+  const file = `${canvasName.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'report'}.html`
+  try {
+    if (IS_DESKTOP) {
+      const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
+      await SaveFileWithDialog(file, html)
+    } else {
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+      const a = document.createElement('a')
+      a.href = url; a.download = file
+      document.body.appendChild(a); a.click(); document.body.removeChild(a)
+      setTimeout(() => URL.revokeObjectURL(url), 150)
+    }
+  } finally {
+    exportingReport.value = false
+  }
+}
+
 async function exportCanvasMarkdown() {
   const parts: string[] = []
   for (const node of schemaStore.nodes) {
@@ -436,6 +503,9 @@ function contextMenuSections(): MenuSection[] {
       { divider: true },
       { label: 'Fit View', shortcut: 'F', action: () => canvasRef.value?.fitView() },
       { label: 'Run All', shortcut: '⇧⌘R', action: runAllNodes },
+      { divider: true },
+      { label: 'Export Report…', action: exportReport },
+      { label: 'Export as Markdown…', action: exportCanvasMarkdown },
     ]
   }
 
@@ -1764,15 +1834,15 @@ onUnmounted(async () => {
 
         <button
           class="toolbar-btn"
-          :disabled="!isReady"
-          title="Export canvas as Markdown"
-          @click="exportCanvasMarkdown"
+          :disabled="!isReady || exportingReport"
+          title="Export a report of this canvas: notes, results and charts as one HTML page (print it for a PDF)"
+          @click="exportReport"
         >
           <svg viewBox="0 0 16 16" fill="none">
             <path d="M8 10V2M5 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
             <path d="M3 11v1a1 1 0 001 1h8a1 1 0 001-1v-1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg>
-          Export
+          {{ exportingReport ? 'Exporting…' : 'Export' }}
         </button>
 
         <button
