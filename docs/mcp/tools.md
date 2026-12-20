@@ -388,6 +388,15 @@ Zoom and pan the canvas viewport.
 
 ---
 
+### `run_canvas`
+Rerun every query, inline chart and test on a canvas, like **Run All** in the app. Use it after the data changed (an import, a materialize, an environment switch). Ingest nodes aren't run. Results appear in the cards; read data with `run_query`.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `canvas_id` | string | | Canvas to run (default: active canvas). Another canvas is switched to first. |
+
+---
+
 ### `clear_canvas`
 Remove all nodes from a canvas. Does not drop DuckDB tables.
 

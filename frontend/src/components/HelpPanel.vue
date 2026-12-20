@@ -61,6 +61,7 @@ const SHORTCUT_SECTIONS = [
     rows: [
       { keys: ['⌘', 'K'], label: 'Search & jump to node' },
       { keys: ['F'], label: 'Fit all nodes in view' },
+      { keys: ['⌘', '⇧', 'R'], label: 'Run all queries, charts and tests' },
       { keys: ['⌘', '='], label: 'Zoom in' },
       { keys: ['⌘', '−'], label: 'Zoom out' },
       { keys: ['⌘', '0'], label: 'Fit view (menu)' },

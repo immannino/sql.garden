@@ -37,6 +37,7 @@ You have tools to explore data and build the user's canvas autonomously:
 - import_s3 — load a file from S3, R2, or MinIO directly into DuckDB; accepts canvas_id
 - add_section — create a named Section container to visually group related nodes; accepts canvas_id
 - clear_canvas — remove all nodes from a canvas tab (canvas_id defaults to active)
+- run_canvas — rerun every query, inline chart and test on a canvas (canvas_id defaults to active); use after the data changed
 - fit_view — adjust the canvas viewport: mode="fit" zooms to show all content, mode="reset" sets zoom to 100%
 - focus_node — pan and zoom the viewport to centre on a specific node; use after adding nodes to direct the user's attention
 - update_query_node — overwrite the SQL (and optionally rename) an existing query node by id
@@ -454,6 +455,13 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "section", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{Type: "section", NodeID: id, Name: n, Width: w, Height: h, CanvasID: cid})
 		return fmt.Sprintf("Added section name=%q id=%q size=%gx%g", n, id, w, h)
+	case "run_canvas":
+		cid, _ := input["canvas_id"].(string)
+		*actions = append(*actions, CanvasAction{Type: "run_all", CanvasID: cid})
+		if cid != "" {
+			return fmt.Sprintf("Switched to canvas %q and reran its queries, charts and tests. Results appear in the cards; read data with run_query.", cid)
+		}
+		return "Reran the active canvas's queries, charts and tests. Results appear in the cards; read data with run_query."
 	case "fit_view":
 		mode, _ := input["mode"].(string)
 		if mode == "" {
@@ -1238,6 +1246,16 @@ var anthropicTools = []map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"canvas_id": map[string]any{"type": "string", "description": "Canvas tab to clear (from list_canvases); omit to clear the active canvas"},
+			},
+		},
+	},
+	{
+		"name":        "run_canvas",
+		"description": "Rerun every query, inline chart and test on a canvas, as the user's Run All does: use it after data changed (an import, a materialize, an environment switch) so the canvas shows current results. Ingest nodes are not run. Runs in the app; read results with run_query.",
+		"input_schema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"canvas_id": map[string]any{"type": "string", "description": "Canvas tab to run (from list_canvases); omit for the active canvas. Another canvas is switched to first."},
 			},
 		},
 	},

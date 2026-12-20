@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, onMounted, onUnmounted } from 'vue'
+import { isStale, takeStale } from '../composables/useRunAll'
 import type { QueryNode, SqlHistoryEntry } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
@@ -382,6 +383,9 @@ function restoreHistory(entry: SqlHistoryEntry) {
   schemaStore.updateQuerySql(props.node.id, entry.sql)
   activeTab.value = 'sql'
 }
+
+// Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
+watch(() => isStale(props.node.id), (s) => { if (s && takeStale(props.node.id)) run() }, { immediate: true })
 
 
 onMounted(() => {

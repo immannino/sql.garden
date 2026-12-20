@@ -74,7 +74,7 @@ When a window shows a workspace folder, the Connections panel lists its `connect
 An environment is a named set of variables, such as `dev` and `prod`. Pick the active one at the top of the Connections panel. Manage them in **Settings → Environments**, or from a terminal with [`sqlgarden env`](/cli/env).
 
 - The active environment fills in `{ env: NAME }` references in workspace connections. Variables it doesn't set come from the app's own environment (an app opened from the Dock or Finder sees very few shell variables).
-- Switching environments reconnects connected workspace connections with the new values.
+- Switching environments reconnects connected workspace connections with the new values, then reruns the canvas ([Run All](/guide/nodes#run-all)) so it shows the new environment's data.
 - Secret values (a variable marked secret, or named like one: `…PASSWORD`, `…TOKEN`, `…KEY`) are kept in your [credential store](#where-secrets-are-stored) and never shown again, in the app or the CLI.
 
 Environments and workspace connections are desktop-only; the [browser sandbox](/guide/installation#browser-sandbox) has neither.

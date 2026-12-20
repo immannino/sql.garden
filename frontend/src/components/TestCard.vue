@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { isStale, takeStale } from '../composables/useRunAll'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
 import type { TestNode, TestOperator, TestAssertionMode } from '../stores/schema'
@@ -178,6 +179,9 @@ async function runTest() {
     isRunning.value = false
   }
 }
+
+// Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
+watch(() => isStale(props.node.id), (s) => { if (s && takeStale(props.node.id)) void runTest() }, { immediate: true })
 
 // ── Auto-run timer ─────────────────────────────────────────────────────────────
 let _timer: ReturnType<typeof setInterval> | null = null

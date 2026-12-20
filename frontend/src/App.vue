@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { runAll } from './composables/useRunAll'
 import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
@@ -341,6 +342,13 @@ const showTests = ref(false)
 const showImport = ref(false)
 const initialPathsForModal = ref<string[]>([])
 
+// ── Run All ───────────────────────────────────────────────────────────────────
+/** Rerun every query, inline chart and test on the active canvas. */
+function runAllNodes() {
+  if (!isReady.value) return
+  runAll(schemaStore.nodes)
+}
+
 // ── Restore defaults ──────────────────────────────────────────────────────────
 const restoreConfirm = ref(false)
 let restoreTimer: ReturnType<typeof setTimeout> | null = null
@@ -427,6 +435,7 @@ function contextMenuSections(): MenuSection[] {
       { label: 'Import nodes from .sql.garden.json…', action: () => jsonImportInputRef.value?.click() },
       { divider: true },
       { label: 'Fit View', shortcut: 'F', action: () => canvasRef.value?.fitView() },
+      { label: 'Run All', shortcut: '⇧⌘R', action: runAllNodes },
     ]
   }
 
@@ -1014,6 +1023,14 @@ function handleCanvasAction(action: main.CanvasAction) {
     }
     return
   }
+  if (action.type === 'run_all') {
+    if (action.canvasId && action.canvasId !== schemaStore.activeCanvasId) {
+      if (!schemaStore.canvases.some((c) => c.id === action.canvasId)) return
+      onTabSwitch(action.canvasId)
+    }
+    nextTick(runAllNodes)
+    return
+  }
   if (action.type === 'fit_view') {
     if (action.name === 'reset') {
       canvasRef.value?.resetZoom()
@@ -1491,6 +1508,7 @@ function onGlobalKey(e: KeyboardEvent) {
     if ((e.key === 'z' && e.shiftKey) || e.key === 'y') { e.preventDefault(); schemaStore.redo(); return }
     if (e.key === 'c' && selectedIds.value.size > 0 && !window.getSelection()?.toString()) { e.preventDefault(); copySelectedToClipboard(); return }
     if (e.key === 'v') { e.preventDefault(); pasteFromClipboard(); return }
+    if (e.key.toLowerCase() === 'r' && e.shiftKey) { e.preventDefault(); runAllNodes(); return }
     if (e.key === ',') { e.preventDefault(); showSettings.value = !showSettings.value }
     if (e.key === 't' && e.shiftKey) { e.preventDefault(); showTests.value = !showTests.value; return }
     if (e.key === 't') { e.preventDefault(); onTabAdd(); return }
@@ -1565,6 +1583,7 @@ onMounted(async () => {
       sidebarRef.value?.refreshWorkspaceConnections()
     })
     EventsOn('menu:fit-view',       () => canvasRef.value?.fitView())
+    EventsOn('menu:run-all',        () => runAllNodes())
     EventsOn('menu:zoom-in',        () => canvasRef.value?.zoomIn())
     EventsOn('menu:zoom-out',       () => canvasRef.value?.zoomOut())
     EventsOn('menu:zoom-reset',     () => canvasRef.value?.fitView())
@@ -1681,6 +1700,17 @@ onUnmounted(async () => {
       </div>
 
       <div class="toolbar-right">
+        <button
+          class="toolbar-btn"
+          :disabled="!isReady"
+          title="Rerun every query, chart and test on this canvas (⇧⌘R)"
+          @click="runAllNodes"
+        >
+          <svg viewBox="0 0 16 16" fill="none">
+            <path d="M4.5 3.2v9.6a.6.6 0 00.9.5l7.6-4.8a.6.6 0 000-1L5.4 2.7a.6.6 0 00-.9.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+          </svg>
+          Run All
+        </button>
         <button
           class="toolbar-btn"
           :disabled="!isReady"

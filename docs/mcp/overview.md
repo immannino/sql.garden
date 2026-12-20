@@ -9,7 +9,7 @@ sql.garden runs a local [Model Context Protocol](https://modelcontextprotocol.io
 - Import files from disk, URLs, or S3
 - Move, resize, and color nodes
 - Materialize query results as persistent tables
-- Clear the canvas or fit the view
+- Clear the canvas, fit the view, or rerun everything on it
 - See whether the canvases are in a [workspace folder](/guide/workspaces), where the agent can also edit the files directly
 - See the workspace's connections and what each needs, without connecting them
 - Work in any open window: tools act on the window you used last, or on the `workspace` they name

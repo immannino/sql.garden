@@ -613,6 +613,16 @@ var mcpToolDefs = []map[string]any{
 		},
 	},
 	{
+		"name":        "run_canvas",
+		"description": "Rerun every query, inline chart and test on a canvas, as the user's Run All does: use it after data changed (an import, a materialize, an environment switch) so the canvas shows current results. Ingest nodes are not run. Runs in the app; read results with run_query.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"canvas_id": map[string]any{"type": "string", "description": "Canvas tab to run (from list_canvases); omit for the active canvas. Another canvas is switched to first."},
+			},
+		},
+	},
+	{
 		"name":        "fit_view",
 		"description": "Adjust the canvas viewport. Use after adding nodes to bring everything into view.",
 		"inputSchema": map[string]any{
