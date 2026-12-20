@@ -248,6 +248,7 @@ func (a *App) buildMenu() *application.Menu {
 	// ── View ──────────────────────────────────────────────────────────────────
 	view := m.AddSubmenu("View")
 	item(view, "Fit View", "CmdOrCtrl+Shift+F", "menu:fit-view")
+	item(view, "Run All", "CmdOrCtrl+Shift+R", "menu:run-all")
 	view.AddSeparator()
 	item(view, "Zoom In", "CmdOrCtrl+=", "menu:zoom-in")
 	item(view, "Zoom Out", "CmdOrCtrl+-", "menu:zoom-out")

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useSchemaStore } from '../stores/schema'
+import { runAll } from '../composables/useRunAll'
 import { useSelection } from '../composables/useSelection'
 import type { CanvasNode } from '../stores/schema'
 import {
@@ -413,13 +414,17 @@ async function toggleWs(c: main.WorkspaceConnection) {
 async function refreshWorkspaceConnections() {
   const before = new Map(wsConns.value.map((c) => [c.alias, c]))
   await loadWorkspaceConnections()
+  let changed = false
   for (const [key, fp] of [...wsLive]) {
     const alias = key.slice(3)
     const now = wsVisible.value.find((c) => c.alias === alias)
     if (now && now.fingerprint && now.fingerprint === fp) continue
     await disconnectWs(alias, before.get(alias)?.type ?? now?.type ?? '')
     if (now && now.fingerprint) await connectWs(now)
+    changed = true
   }
+  // The canvas showed the old environment's data: rerun it.
+  if (changed) runAll(schemaStore.nodes)
 }
 
 async function switchEnvironment(name: string) {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, computed, watchEffect, onMounted, onUnmounted } from 'vue'
+import { isStale, takeStale } from '../composables/useRunAll'
 import * as Plot from '@observablehq/plot'
 import type { ChartNode, TableColumnConfig } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
@@ -802,6 +803,9 @@ async function downloadPng() {
     triggerDownload(dataUrl, name)
   }
 }
+
+// Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
+watch(() => isStale(props.node.id), (s) => { if (s && takeStale(props.node.id)) void (props.node.sourceId ? runLinked() : runInline()) }, { immediate: true })
 
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
 function closeExportMenu() { showExportMenu.value = false }

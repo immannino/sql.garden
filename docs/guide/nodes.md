@@ -9,6 +9,14 @@ The core building block. Contains a SQL editor and displays results in a table b
 - **Run:** `⌘ Enter` / `Ctrl Enter`
 - Results are stored in DuckDB as a view named after the node
 - Results can be referenced by other query nodes: `SELECT * FROM "my_node_name"`
+- Queries run when the canvas opens, so a canvas shows current results without clicking each one.
+- **Auto-refresh:** pick an interval (5 s to 30 min) in the node's footer to rerun it on a timer, for a canvas you keep open as a dashboard. It keeps running while the node is scrolled out of view.
+
+### Run All
+
+**Run All** in the toolbar (`⇧⌘R`, also in the View menu and the canvas's right-click menu) reruns every query, chart and test on the canvas. Use it after the data changed underneath, such as after an import. Ingest nodes aren't run, since they write data.
+
+Switching [environments](/guide/connections#environments) does this for you when it reconnects a connection.
 
 ## Data node
 

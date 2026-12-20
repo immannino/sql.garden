@@ -324,7 +324,7 @@ func (r *runner) runAll() {
 			"focus_node", "update_query_node",
 			"set_node_color", "add_section", "add_ingest_node",
 			"add_exercise_node", "add_test_node",
-			"clear_canvas", "fit_view",
+			"clear_canvas", "fit_view", "run_canvas",
 		}
 		nameSet := make(map[string]bool, len(names))
 		for _, n := range names {
@@ -647,6 +647,41 @@ func (r *runner) runAll() {
 		act := findAction(actions, "clear")
 		if act == nil {
 			return fmt.Errorf("no 'clear' canvas action received")
+		}
+		return nil
+	})
+
+	// ── run_canvas ────────────────────────────────────────────────────────────
+
+	r.run("run_canvas emits run_all for the active canvas", func() error {
+		resp, actions, err := r.call("run_canvas", nil)
+		if err != nil {
+			return err
+		}
+		act := findAction(actions, "run_all")
+		if act == nil {
+			return fmt.Errorf("no 'run_all' canvas action received")
+		}
+		if act.CanvasID != "" {
+			return fmt.Errorf("want no canvasId, got %q", act.CanvasID)
+		}
+		if !strings.Contains(resp, "active canvas") {
+			return fmt.Errorf("unexpected response: %s", resp)
+		}
+		return nil
+	})
+
+	r.run("run_canvas propagates canvas_id", func() error {
+		_, actions, err := r.call("run_canvas", map[string]any{"canvas_id": "mcp_test_no_such_tab"})
+		if err != nil {
+			return err
+		}
+		act := findAction(actions, "run_all")
+		if act == nil {
+			return fmt.Errorf("no 'run_all' canvas action received")
+		}
+		if act.CanvasID != "mcp_test_no_such_tab" {
+			return fmt.Errorf("want canvasId=mcp_test_no_such_tab, got %q", act.CanvasID)
 		}
 		return nil
 	})
