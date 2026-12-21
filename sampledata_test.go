@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -82,5 +83,42 @@ func TestSampleCanvasesLoadAndRun(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A second rule matching the same transactions must not count them twice:
+// each transaction takes its longest matching pattern.
+func TestFinanceOverlappingRulesDontDoubleCount(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	a := newTestApp(t)
+	actions, err := a.LoadSampleDataset(bg, "finance")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := func() map[string]string {
+		out := map[string]string{}
+		for _, ac := range actions {
+			if ac.SQL == "" {
+				continue
+			}
+			res, err := a.Query(bg, ac.SQL)
+			if err != nil {
+				t.Fatalf("%s: %v", ac.Name, err)
+			}
+			out[ac.Name] = fmt.Sprint(res.Rows)
+		}
+		return out
+	}
+	before := snapshot()
+	if _, err := a.sess(bg).duck.Exec(`INSERT INTO fin_rules VALUES ('%BLUE BOTTLE%', 'Coffee', 'Dining')`); err != nil {
+		t.Fatal(err)
+	}
+	after := snapshot()
+	for name, b := range before {
+		if after[name] != b {
+			t.Errorf("%s changed after adding an overlapping rule", name)
+		}
 	}
 }
