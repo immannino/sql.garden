@@ -55,30 +55,31 @@ const (
 // ── Canvas-action SSE buffer ──────────────────────────────────────────────────
 
 type canvasAction struct {
-	Type         string  `json:"type"`
-	NodeID       string  `json:"nodeId"`
-	CanvasID     string  `json:"canvasId"`
-	Name         string  `json:"name"`
-	SQL          string  `json:"sql"`
-	Content      string  `json:"content"`
-	SourceID     string  `json:"sourceId"`
-	ChartType    string  `json:"chartType"`
-	XColumn      string  `json:"xColumn"`
-	YColumn      string  `json:"yColumn"`
-	ColorColumn  string  `json:"colorColumn"`
-	MermaidCode  string  `json:"mermaidCode"`
-	RowCount     int64   `json:"rowCount"`
-	Width        float64 `json:"width"`
-	Height       float64 `json:"height"`
-	X            float64 `json:"x"`
-	Y            float64 `json:"y"`
-	Mode         string  `json:"mode"`
-	URL          string  `json:"url"`
-	TargetTable  string  `json:"targetTable"`
-	ConflictMode string  `json:"conflictMode"`
-	Interval     float64 `json:"interval"`
-	SuccessText  string  `json:"successText"`
-	NextID       string  `json:"nextId"`
+	Type          string   `json:"type"`
+	NodeID        string   `json:"nodeId"`
+	CanvasID      string   `json:"canvasId"`
+	Name          string   `json:"name"`
+	SQL           string   `json:"sql"`
+	Content       string   `json:"content"`
+	SourceID      string   `json:"sourceId"`
+	ChartType     string   `json:"chartType"`
+	XColumn       string   `json:"xColumn"`
+	YColumn       string   `json:"yColumn"`
+	ColorColumn   string   `json:"colorColumn"`
+	MermaidCode   string   `json:"mermaidCode"`
+	MatrixColumns []string `json:"matrixColumns"`
+	RowCount      int64    `json:"rowCount"`
+	Width         float64  `json:"width"`
+	Height        float64  `json:"height"`
+	X             float64  `json:"x"`
+	Y             float64  `json:"y"`
+	Mode          string   `json:"mode"`
+	URL           string   `json:"url"`
+	TargetTable   string   `json:"targetTable"`
+	ConflictMode  string   `json:"conflictMode"`
+	Interval      float64  `json:"interval"`
+	SuccessText   string   `json:"successText"`
+	NextID        string   `json:"nextId"`
 }
 
 type actionBuffer struct {
@@ -595,6 +596,51 @@ func (r *runner) runAll() {
 		}
 		if !strings.Contains(strings.ToLower(resp), "error") {
 			return fmt.Errorf("expected error for mermaid without mermaid_code, got: %q", resp)
+		}
+		if findAction(actions, "chart") != nil {
+			return fmt.Errorf("expected no chart canvas action on error")
+		}
+		return nil
+	})
+
+	r.run("add_chart_node scatter-matrix with matrix_columns emits canvas action", func() error {
+		resp, actions, err := r.call("add_chart_node", map[string]any{
+			"name":           "Metric Matrix",
+			"sql":            "SELECT 1 AS a, 2 AS b, 3 AS c",
+			"chart_type":     "scatter-matrix",
+			"matrix_columns": []string{"a", "b", "c"},
+		})
+		if err != nil {
+			return err
+		}
+		if strings.Contains(strings.ToLower(resp), "error") {
+			return fmt.Errorf("add_chart_node returned error: %q", resp)
+		}
+		act := findAction(actions, "chart")
+		if act == nil {
+			return fmt.Errorf("no 'chart' canvas action received")
+		}
+		if act.ChartType != "scatter-matrix" {
+			return fmt.Errorf("want chartType=scatter-matrix, got %q", act.ChartType)
+		}
+		want := []string{"a", "b", "c"}
+		if len(act.MatrixColumns) != len(want) || act.MatrixColumns[0] != "a" || act.MatrixColumns[1] != "b" || act.MatrixColumns[2] != "c" {
+			return fmt.Errorf("want matrixColumns=%v, got %v", want, act.MatrixColumns)
+		}
+		return nil
+	})
+
+	r.run("add_chart_node scatter-matrix without matrix_columns returns error", func() error {
+		resp, actions, err := r.call("add_chart_node", map[string]any{
+			"name":       "Bad Matrix",
+			"sql":        "SELECT 1 AS a, 2 AS b",
+			"chart_type": "scatter-matrix",
+		})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(strings.ToLower(resp), "error") || !strings.Contains(resp, "matrix_columns") {
+			return fmt.Errorf("expected error naming matrix_columns, got: %q", resp)
 		}
 		if findAction(actions, "chart") != nil {
 			return fmt.Errorf("expected no chart canvas action on error")

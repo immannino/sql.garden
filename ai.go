@@ -71,7 +71,7 @@ The user's workspace has multiple named canvas tabs (like browser tabs). By defa
 - **conditional** — N-state badge (e.g. status, severity); y_column = the category column
 - **waterfall** — running-total bar chart showing incremental changes; x=category/step, y=numeric delta; bars auto-colored green (positive) / red (negative)
 - **heatmap** — 2D density via binning; x=numeric, y=numeric; good for distributions
-- **scatter-matrix** — pairwise grid of scatter plots across multiple numeric columns; set x_column to any one numeric column (the grid uses all numeric columns in the result automatically)
+- **scatter-matrix** — pairwise grid of scatter plots across multiple numeric columns; pass 2 or more numeric column names in matrix_columns
 - **mermaid** — Mermaid.js diagram (flowchart, sequence, ER, etc.); omit sql and source_id, pass diagram syntax in mermaid_code
 - **table** — formatted data table showing all result columns; no x_column or y_column needed
 
@@ -114,21 +114,22 @@ type CanvasColumn struct {
 }
 
 type CanvasAction struct {
-	Type        string         `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
-	NodeID      string         `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
-	CanvasID    string         `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
-	Name        string         `json:"name"`
-	SQL         string         `json:"sql,omitempty"`
-	Content     string         `json:"content,omitempty"`   // markdown body
-	SourceID    string         `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
-	ChartType   string         `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
-	XColumn     string         `json:"xColumn,omitempty"`
-	YColumn     string         `json:"yColumn,omitempty"`
-	ColorColumn string         `json:"colorColumn,omitempty"`
-	LabelColumn string         `json:"labelColumn,omitempty"`
-	MermaidCode string         `json:"mermaidCode,omitempty"`
-	Columns     []CanvasColumn `json:"columns,omitempty"`  // table import: column schema
-	RowCount    int64          `json:"rowCount,omitempty"` // table import: row count
+	Type          string         `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
+	NodeID        string         `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
+	CanvasID      string         `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
+	Name          string         `json:"name"`
+	SQL           string         `json:"sql,omitempty"`
+	Content       string         `json:"content,omitempty"`   // markdown body
+	SourceID      string         `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
+	ChartType     string         `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
+	XColumn       string         `json:"xColumn,omitempty"`
+	YColumn       string         `json:"yColumn,omitempty"`
+	ColorColumn   string         `json:"colorColumn,omitempty"`
+	LabelColumn   string         `json:"labelColumn,omitempty"`
+	MermaidCode   string         `json:"mermaidCode,omitempty"`
+	MatrixColumns []string       `json:"matrixColumns,omitempty"`
+	Columns       []CanvasColumn `json:"columns,omitempty"`  // table import: column schema
+	RowCount      int64          `json:"rowCount,omitempty"` // table import: row count
 	// Explicit canvas position — used by sample datasets for designed layouts.
 	// When HasPosition is false the frontend falls back to auto-placement.
 	HasPosition bool    `json:"hasPosition,omitempty"`
@@ -288,6 +289,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		lc, _ := input["label_column"].(string)
 		mc, _ := input["mermaid_code"].(string)
 		cid, _ := input["canvas_id"].(string)
+		var matrixCols []string
 		switch ct {
 		case "histogram":
 			if strings.TrimSpace(xc) == "" {
@@ -309,7 +311,12 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 			if strings.TrimSpace(yc) == "" {
 				return fmt.Sprintf("error: y_column (the value column) is required for %s charts", ct)
 			}
-		case "table", "scatter-matrix":
+		case "scatter-matrix":
+			matrixCols = parseMatrixColumns(input["matrix_columns"])
+			if len(matrixCols) < 2 {
+				return "error: matrix_columns (at least 2 distinct column names) is required for scatter-matrix charts"
+			}
+		case "table":
 			// No columns required.
 		default:
 			if strings.TrimSpace(xc) == "" || strings.TrimSpace(yc) == "" {
@@ -321,7 +328,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		*actions = append(*actions, CanvasAction{
 			Type: "chart", NodeID: id, Name: n, SQL: s, SourceID: sid,
 			ChartType: ct, XColumn: xc, YColumn: yc, ColorColumn: cc, LabelColumn: lc,
-			MermaidCode: mc, CanvasID: cid,
+			MermaidCode: mc, MatrixColumns: matrixCols, CanvasID: cid,
 		})
 		return fmt.Sprintf("Added chart node name=%q id=%q", n, id)
 	case "add_markdown_node":
@@ -510,6 +517,35 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 	default:
 		return "unknown tool: " + name
 	}
+}
+
+// parseMatrixColumns extracts distinct non-blank column names from a JSON
+// array ([]any) or []string input, preserving first-seen order.
+func parseMatrixColumns(raw any) []string {
+	var items []string
+	switch v := raw.(type) {
+	case []any:
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				items = append(items, s)
+			}
+		}
+	case []string:
+		items = v
+	default:
+		return nil
+	}
+	seen := make(map[string]bool, len(items))
+	var out []string
+	for _, s := range items {
+		s = strings.TrimSpace(s)
+		if s == "" || seen[s] {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	return out
 }
 
 func (a *App) toolMaterializeQuery(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
@@ -1084,16 +1120,17 @@ var anthropicTools = []map[string]any{
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"name":         map[string]any{"type": "string"},
-				"source_id":    map[string]any{"type": "string", "description": "ID of an existing query node whose data this chart visualises (omit for mermaid)"},
-				"sql":          map[string]any{"type": "string", "description": "SQL that produces the chart data — omit when source_id is provided or for mermaid"},
-				"chart_type":   map[string]any{"type": "string", "enum": []string{"barY", "barX", "lineY", "areaY", "dot", "cell", "pie", "donut", "histogram", "boxplot", "sankey", "waterfall", "heatmap", "scatter-matrix", "number", "boolean", "conditional", "mermaid", "table"}, "description": "barY/barX=bar chart, lineY=line, areaY=area, dot=scatter, cell=grid heatmap, pie/donut=pie chart, histogram=1D binned distribution (needs x), boxplot=box-and-whisker distribution (needs y, optional x group), sankey=flow diagram (needs x source + y target, optional color value), waterfall=running-total waterfall (needs x+y), heatmap=2D density heatmap (needs x+y), scatter-matrix=pairwise scatter grid, number=big single value, boolean=true/false badge, conditional=N-state badge, mermaid=Mermaid diagram (needs mermaid_code, no sql/source_id), table=formatted data table (no columns needed)"},
-				"x_column":     map[string]any{"type": "string", "description": "Column for the x-axis / category (required for histogram, sankey source, and standard plots; optional group for boxplot)"},
-				"y_column":     map[string]any{"type": "string", "description": "Column for the y-axis / value (required for boxplot, sankey target, number, boolean, conditional, and standard plots)"},
-				"color_column": map[string]any{"type": "string", "description": "Optional column for grouping/color (flow weight for sankey)"},
-				"label_column": map[string]any{"type": "string", "description": "Optional column for slice labels (pie/donut)"},
-				"mermaid_code": map[string]any{"type": "string", "description": "Mermaid diagram syntax (required when chart_type is mermaid; omit sql and source_id)"},
-				"canvas_id":    map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
+				"name":           map[string]any{"type": "string"},
+				"source_id":      map[string]any{"type": "string", "description": "ID of an existing query node whose data this chart visualises (omit for mermaid)"},
+				"sql":            map[string]any{"type": "string", "description": "SQL that produces the chart data — omit when source_id is provided or for mermaid"},
+				"chart_type":     map[string]any{"type": "string", "enum": []string{"barY", "barX", "lineY", "areaY", "dot", "cell", "pie", "donut", "histogram", "boxplot", "sankey", "waterfall", "heatmap", "scatter-matrix", "number", "boolean", "conditional", "mermaid", "table"}, "description": "barY/barX=bar chart, lineY=line, areaY=area, dot=scatter, cell=grid heatmap, pie/donut=pie chart, histogram=1D binned distribution (needs x), boxplot=box-and-whisker distribution (needs y, optional x group), sankey=flow diagram (needs x source + y target, optional color value), waterfall=running-total waterfall (needs x+y), heatmap=2D density heatmap (needs x+y), scatter-matrix=pairwise scatter grid (needs matrix_columns with 2+ numeric columns), number=big single value, boolean=true/false badge, conditional=N-state badge, mermaid=Mermaid diagram (needs mermaid_code, no sql/source_id), table=formatted data table (no columns needed)"},
+				"x_column":       map[string]any{"type": "string", "description": "Column for the x-axis / category (required for histogram, sankey source, and standard plots; optional group for boxplot)"},
+				"y_column":       map[string]any{"type": "string", "description": "Column for the y-axis / value (required for boxplot, sankey target, number, boolean, conditional, and standard plots)"},
+				"color_column":   map[string]any{"type": "string", "description": "Optional column for grouping/color (flow weight for sankey)"},
+				"label_column":   map[string]any{"type": "string", "description": "Optional column for slice labels (pie/donut)"},
+				"mermaid_code":   map[string]any{"type": "string", "description": "Mermaid diagram syntax (required when chart_type is mermaid; omit sql and source_id)"},
+				"matrix_columns": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered list of 2 or more numeric column names to plot pairwise (required when chart_type is scatter-matrix)"},
+				"canvas_id":      map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"name", "chart_type"},
 		},

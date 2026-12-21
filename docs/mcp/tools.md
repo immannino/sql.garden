@@ -163,6 +163,7 @@ Add a chart node that visualizes query results (or renders a Mermaid diagram).
 | `color_column` | string | | Column to use for color grouping (or flow weight for `sankey`) |
 | `label_column` | string | | Column to use for point labels |
 | `mermaid_code` | string | | Mermaid diagram syntax (required when `chart_type` is `mermaid`; omit `sql` and `source_id`) |
+| `matrix_columns` | string[] | | Ordered list of 2+ numeric column names to plot pairwise (required when `chart_type` is `scatter-matrix`) |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Chart types:**
@@ -182,7 +183,7 @@ Add a chart node that visualizes query results (or renders a Mermaid diagram).
 | `sankey` | Sankey | X: source column · Y: target column · Color: value column (optional) |
 | `waterfall` | Waterfall | X: category · Y: numeric (positive = gain, negative = loss) |
 | `heatmap` | Heatmap | X: numeric · Y: numeric (2D density) |
-| `scatter-matrix` | Scatter matrix | X/Y: two or more numeric columns |
+| `scatter-matrix` | Scatter matrix | `matrix_columns`: two or more numeric columns |
 | `number` | Big number | Y: value column (first row) |
 | `boolean` | Status badge | Y: value column (first row) |
 | `conditional` | Conditional | Y: value column (first row) · rules evaluated top-to-bottom |
