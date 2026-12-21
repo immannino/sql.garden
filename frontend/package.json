@@ -27,19 +27,19 @@
     "dompurify": "^3.5.1",
     "marked": "^18.4.2",
     "mermaid": "^13.0.0",
-    "pinia": "^4.1.0",
-    "vue": "^3.5.47"
+    "pinia": "^4.1.1",
+    "vue": "^3.5.48"
   },
   "devDependencies": {
     "@types/d3-sankey": "^0.12.5",
     "@types/node": "^24.19.5",
-    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "happy-dom": "^21.0.4",
     "typescript": "~6.0.2",
-    "vite": "^8.4.3",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2",
-    "vue-tsc": "^3.4.1"
+    "vue-tsc": "^3.4.3"
   }
 }
