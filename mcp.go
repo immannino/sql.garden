@@ -677,7 +677,7 @@ var mcpToolDefs = []map[string]any{
 			"type": "object",
 			"properties": map[string]any{
 				"name":      map[string]any{"type": "string", "description": "Name for the test node"},
-				"sql":       map[string]any{"type": "string", "description": "SQL query to run as the test"},
+				"sql":       map[string]any{"type": "string", "description": "SQL that returns the rows that break the rule: the test passes when it returns no rows (e.g. SELECT * FROM orders WHERE amount < 0). Other checks (a value, a row count) are set in the app"},
 				"interval":  map[string]any{"type": "number", "description": "Auto-run interval in seconds; 0 = manual only (default)"},
 				"canvas_id": map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},

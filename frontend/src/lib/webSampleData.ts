@@ -51,6 +51,14 @@ export const WEB_DATASETS: WebDataset[] = [
     tables: ['wx_daily'],
     rowCount: 5475,
   },
+  {
+    id: 'finance',
+    name: 'Personal Finance',
+    description: 'A year of bank and credit card transactions with rules that sort them into categories: income vs spending, where the money goes, and a test that catches anything no rule matches.',
+    icon: '💳',
+    tables: ['fin_transactions', 'fin_rules'],
+    rowCount: 628,
+  },
 ]
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -255,6 +263,25 @@ async function loadWeather(): Promise<main.CanvasAction[]> {
   ]
 }
 
+// ── Canvas-file samples ───────────────────────────────────────────────────────
+// A sample folder with a canvas.json: the same file the desktop app embeds
+// (sampledata.go's loadSampleCanvas), so both show the same canvas.
+
+interface SampleCanvasFile {
+  tables: { file: string; name: string; nodeId: string; x: number; y: number }[]
+  nodes: Partial<main.CanvasAction>[]
+}
+
+async function loadSampleCanvas(folder: string): Promise<main.CanvasAction[]> {
+  const base = import.meta.env.BASE_URL + `sampledata/${folder}/`
+  const resp = await fetch(base + 'canvas.json')
+  if (!resp.ok) throw new Error(`Failed to fetch ${folder}/canvas.json: HTTP ${resp.status}`)
+  const sc = (await resp.json()) as SampleCanvasFile
+  await Promise.all(sc.tables.map((t) => fetchAndLoad(base + t.file, t.name)))
+  const tables = await Promise.all(sc.tables.map((t) => tableAction(t.nodeId, t.name, t.x, t.y)))
+  return [...tables, ...sc.nodes.map((n) => at(n, n.x ?? 0, n.y ?? 0))]
+}
+
 export async function loadWebDataset(id: string): Promise<main.CanvasAction[]> {
   switch (id) {
     case 'f1': return loadF1()
@@ -262,6 +289,7 @@ export async function loadWebDataset(id: string): Promise<main.CanvasAction[]> {
     case 'economy': return loadEconomy()
     case 'ecommerce': return loadEcommerce()
     case 'weather': return loadWeather()
+    case 'finance': return loadSampleCanvas('finance')
     default: throw new Error(`Unknown dataset: ${id}`)
   }
 }

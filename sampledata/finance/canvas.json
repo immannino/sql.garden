@@ -1,0 +1,142 @@
+{
+  "tables": [
+    {
+      "file": "transactions.csv",
+      "name": "fin_transactions",
+      "nodeId": "demo_fin_tbl_tx",
+      "x": 0,
+      "y": 160
+    },
+    {
+      "file": "rules.csv",
+      "name": "fin_rules",
+      "nodeId": "demo_fin_tbl_rules",
+      "x": 300,
+      "y": 160
+    }
+  ],
+  "nodes": [
+    {
+      "type": "markdown",
+      "nodeId": "demo_fin_intro",
+      "name": "fin_intro",
+      "content": "# 💳 Personal Finance\n\nA year of transactions from a checking account and a credit card, as a bank exports them: a date, the bank's description and an amount (negative is money out). `fin_rules` turns each description into a merchant and a category, and every query starts from that join. Card payments are **Transfers**: the spending already counts on the card, so they're left out.\n\nNovember and December's shopping and July's trip stand out.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_fin_yours",
+      "name": "fin_your_data",
+      "content": "## Use your own export\n\n1. Drop your bank's CSV on the canvas.\n2. In a new query, select its columns under this sample's names, with money out negative:\n\n   ```sql\n   SELECT row_number() OVER () AS txn_id,\n          \"Date\" AS posted_on, 'Checking' AS account,\n          \"Description\" AS description, \"Amount\" AS amount\n   FROM my_export\n   ```\n\n3. Click **→ Data** on that query and name the table `fin_transactions`. It replaces the sample's transactions.\n4. **Run All** (⌘⇧R). **Every transaction has a category** lists what no rule matches. To add rules, run `SELECT * FROM fin_rules UNION ALL VALUES ('%BLUE BOTTLE%', 'Blue Bottle', 'Dining')` (`%` matches anything) and save it as `fin_rules` with **→ Data**.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_fin_md1",
+      "name": "fin_pipeline_label",
+      "content": "## Query → Chart\nEach query categorizes the transactions with the same join, then sums them its own way.",
+      "hasPosition": true,
+      "y": 310,
+      "x": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_fin_md2",
+      "name": "fin_inline_label",
+      "content": "## Inline SQL → Chart\nTop merchants and the savings rate, written straight into each chart.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 310
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_fin_categorized",
+      "name": "Categorized Transactions",
+      "sql": "WITH tx AS (\n    SELECT t.*, r.merchant, coalesce(r.category, 'Uncategorized') AS category\n    FROM fin_transactions t\n    LEFT JOIN fin_rules r ON t.description ILIKE r.pattern\n)\nSELECT posted_on, account, description, merchant, category, amount\nFROM tx\nORDER BY posted_on, txn_id",
+      "hasPosition": true,
+      "y": 420,
+      "x": 0
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_fin_cashflow",
+      "name": "Monthly Cash Flow",
+      "sql": "WITH tx AS (\n    SELECT t.*, r.merchant, coalesce(r.category, 'Uncategorized') AS category\n    FROM fin_transactions t\n    LEFT JOIN fin_rules r ON t.description ILIKE r.pattern\n)\nSELECT strftime(posted_on, '%Y-%m') AS month,\n       CASE WHEN category = 'Income' THEN 'Income' ELSE 'Spending' END AS flow,\n       round(abs(sum(amount)), 2) AS total\nFROM tx\nWHERE category <> 'Transfer'\nGROUP BY ALL\nORDER BY month, flow",
+      "hasPosition": true,
+      "y": 790,
+      "x": 0
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_fin_cashflow_chart",
+      "name": "Income vs Spending",
+      "sourceId": "demo_fin_cashflow",
+      "chartType": "lineY",
+      "xColumn": "month",
+      "yColumn": "total",
+      "colorColumn": "flow",
+      "hasPosition": true,
+      "x": 360,
+      "y": 790
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_fin_categories",
+      "name": "Spending by Category",
+      "sql": "WITH tx AS (\n    SELECT t.*, r.merchant, coalesce(r.category, 'Uncategorized') AS category\n    FROM fin_transactions t\n    LEFT JOIN fin_rules r ON t.description ILIKE r.pattern\n)\nSELECT category, round(-sum(amount), 2) AS spent\nFROM tx\nWHERE category NOT IN ('Income', 'Transfer')\nGROUP BY category\nORDER BY spent DESC",
+      "hasPosition": true,
+      "y": 1160,
+      "x": 0
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_fin_categories_chart",
+      "name": "Where the Money Goes",
+      "sourceId": "demo_fin_categories",
+      "chartType": "barY",
+      "xColumn": "category",
+      "yColumn": "spent",
+      "hasPosition": true,
+      "x": 360,
+      "y": 1160
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_fin_merchants",
+      "name": "Top 10 Merchants",
+      "sql": "WITH tx AS (\n    SELECT t.*, r.merchant, coalesce(r.category, 'Uncategorized') AS category\n    FROM fin_transactions t\n    LEFT JOIN fin_rules r ON t.description ILIKE r.pattern\n)\nSELECT merchant, category, round(-sum(amount), 2) AS spent, count(*) AS visits\nFROM tx\nWHERE category NOT IN ('Income', 'Transfer', 'Housing')\nGROUP BY merchant, category\nORDER BY spent DESC\nLIMIT 10",
+      "chartType": "barY",
+      "xColumn": "merchant",
+      "yColumn": "spent",
+      "colorColumn": "category",
+      "hasPosition": true,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_fin_savings",
+      "name": "Savings Rate %",
+      "sql": "WITH tx AS (\n    SELECT t.*, r.merchant, coalesce(r.category, 'Uncategorized') AS category\n    FROM fin_transactions t\n    LEFT JOIN fin_rules r ON t.description ILIKE r.pattern\n)\nSELECT strftime(posted_on, '%Y-%m') AS month,\n       round(100 * sum(amount) / sum(amount) FILTER (WHERE category = 'Income'), 1) AS savings_rate_pct\nFROM tx\nWHERE category <> 'Transfer'\nGROUP BY month\nORDER BY month",
+      "chartType": "barY",
+      "xColumn": "month",
+      "yColumn": "savings_rate_pct",
+      "hasPosition": true,
+      "x": 760,
+      "y": 790
+    },
+    {
+      "type": "test",
+      "nodeId": "demo_fin_test",
+      "name": "Every transaction has a category",
+      "sql": "SELECT t.*\nFROM fin_transactions t\nWHERE NOT EXISTS (\n    SELECT 1 FROM fin_rules r WHERE t.description ILIKE r.pattern\n)",
+      "hasPosition": true,
+      "x": 760,
+      "y": 1160
+    }
+  ]
+}
