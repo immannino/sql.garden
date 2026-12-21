@@ -35,6 +35,20 @@ function coerce(v: unknown): unknown {
   return v
 }
 
+/**
+ * Arrow hands back a DECIMAL as its unscaled integer (9.0 as DECIMAL(2,1) is
+ * 90), so place the decimal point by the column's scale. A number, like the
+ * desktop app sends.
+ */
+export function decimalToNumber(v: unknown, scale: number): number | null {
+  if (v === null || v === undefined) return null
+  const s = String(v)
+  if (!scale) return Number(s)
+  const neg = s.startsWith('-')
+  const digits = (neg ? s.slice(1) : s).padStart(scale + 1, '0')
+  return Number(`${neg ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)}`)
+}
+
 export async function wasmInit(): Promise<void> {
   await ensureDB()
 }
@@ -51,9 +65,18 @@ export async function wasmQuery(sql: string, maxRows?: number): Promise<QueryRes
     // Slice the Arrow table before materializing JS row objects.
     const truncated = maxRows !== undefined && total > maxRows
     const source = truncated ? table.slice(0, maxRows) : table
+    // DECIMAL columns, by name, with their scale.
+    const decimals = new Map<string, number>()
+    for (const f of table.schema.fields) {
+      const t = f.type as { scale?: number; toString(): string }
+      if (t.toString().startsWith('Decimal') && typeof t.scale === 'number') decimals.set(f.name, t.scale)
+    }
     const rows: Record<string, unknown>[] = source.toArray().map((row) => {
       const obj: Record<string, unknown> = {}
-      for (const col of columns) obj[col] = coerce(row[col])
+      for (const col of columns) {
+        const scale = decimals.get(col)
+        obj[col] = scale === undefined ? coerce(row[col]) : decimalToNumber(row[col], scale)
+      }
       return obj
     })
     return { columns, columnTypes, rows, rowCount: total, durationMs: performance.now() - t0, truncated }
