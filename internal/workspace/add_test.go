@@ -108,20 +108,82 @@ func TestAddNodeKeepsOrder(t *testing.T) {
 	if !(ys[0] < ys[1] && ys[1] < ys[2]) {
 		t.Fatalf("y %v", ys)
 	}
-	// A canvas.yml whose order is empty ("order:") still takes the new id.
+	// An empty order ("order:"): the existing nodes keep their place (by
+	// file name, as the canvas reads) and the new one goes last.
 	cy := filepath.Join(dir, "canvases", "main", "canvas.yml")
 	b, _ := os.ReadFile(cy)
-	empty := "id: tab_1\nname: Main\norder:\nlayout: {}\n"
 	if !strings.Contains(string(b), "id: tab_1") {
 		t.Fatalf("canvas.yml: %s", b)
 	}
-	os.WriteFile(cy, []byte(empty), 0o644)
+	os.WriteFile(cy, []byte("id: tab_1\nname: Main\norder:\nlayout: {}\n"), 0o644)
 	_, last, err := AddNode(dir, "main", Node{"kind": "query", "name": "Last", "sql": "SELECT 2"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, _ = os.ReadFile(cy)
-	if !strings.Contains(string(b), "order:\n  - "+last) || strings.Count(string(b), "order:") != 1 {
+	if got := canvasIDs(t, dir); len(got) != 4 || got[3] != last {
+		t.Fatalf("order %v: want 4 nodes ending with %s", got, last)
+	}
+	if b, _ = os.ReadFile(cy); strings.Count(string(b), "order:") != 1 {
 		t.Fatalf("canvas.yml after add: %s", b)
+	}
+}
+
+func canvasIDs(t *testing.T, dir string) []string {
+	t.Helper()
+	st, _, _, err := Read(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, n := range st.Canvases[0].Nodes {
+		ids = append(ids, str(n["id"]))
+	}
+	return ids
+}
+
+// Files dropped in by hand (not in order) stay ahead of a node added after
+// them; stale ids are dropped; layout lines are kept.
+func TestAddNodeAfterHandDroppedFiles(t *testing.T) {
+	dir := t.TempDir()
+	if err := Init(dir, "Ops"); err != nil {
+		t.Fatal(err)
+	}
+	_, first, err := AddNode(dir, "main", Node{"kind": "query", "name": "First", "sql": "SELECT 1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodes := filepath.Join(dir, "canvases", "main", "nodes")
+	os.WriteFile(filepath.Join(nodes, "zz-hand.query.sql"), []byte("-- id: q_hand\n-- name: Hand\nSELECT 3\n"), 0o644)
+	cy := filepath.Join(dir, "canvases", "main", "canvas.yml")
+	b, _ := os.ReadFile(cy)
+	b = []byte(strings.Replace(string(b), "order: [", "order: [q_gone, ", 1))
+	b = []byte(strings.Replace(string(b), "layout: {}", "layout:\n  q_hand: {x: 10, y: 20, w: 300, h: 200}", 1))
+	os.WriteFile(cy, b, 0o644)
+
+	_, last, err := AddNode(dir, "main", Node{"kind": "query", "name": "Last", "sql": "SELECT 2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(canvasIDs(t, dir), ","); got != first+",q_hand,"+last {
+		t.Fatalf("order %s, want %s,q_hand,%s", got, first, last)
+	}
+	b, _ = os.ReadFile(cy)
+	if strings.Contains(string(b), "q_gone") || !strings.Contains(string(b), "q_hand:") {
+		t.Fatalf("canvas.yml: %s", b)
+	}
+}
+
+// A canvas.yml AddNode can't update leaves no node file behind.
+func TestAddNodeBadCanvasYML(t *testing.T) {
+	dir := t.TempDir()
+	if err := Init(dir, "Ops"); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(dir, "canvases", "main", "canvas.yml"), []byte("- not\n- a map\n"), 0o644)
+	if _, _, err := AddNode(dir, "main", Node{"kind": "query", "name": "X", "sql": "SELECT 1"}); err == nil {
+		t.Fatal("no error for a canvas.yml that isn't a map")
+	}
+	if des, _ := os.ReadDir(filepath.Join(dir, "canvases", "main", "nodes")); len(des) != 0 {
+		t.Fatalf("left %d file(s) in nodes/", len(des))
 	}
 }
