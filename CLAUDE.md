@@ -14,6 +14,7 @@ The app, its MCP server, the docs site and the file format describe the same pro
 - **MCP:** tool definitions in `mcp.go` and `ai.go`, `docs/mcp/tools.md` and `docs/mcp/overview.md`, plus `cmd/mcp-test` scenarios (the suite must pass).
 - **Docs site:** `docs/guide/*`, the CLI reference in `docs/cli/*` (one page per command: usage, options, examples, exit status; new tasks go in `recipes.md`), and the sidebar in `docs/.vitepress/config.mts`.
 - **Web sandbox:** `usePersistence.web.ts`, web sample data, and `npm run build:web`. Say so in the docs when a feature is desktop-only.
+- **Samples:** each built-in sample is `sampledata/<id>/` (its CSVs and a `canvas.json` of tables and nodes), used by both the desktop app and the web sandbox. Keep `frontend/public/sampledata/` an exact copy, and list a new sample in `sampleDatasets` (`sampledata.go`), `WEB_DATASETS` (`webSampleData.ts`), `SAMPLE_LAYOUTS` and the docs' Sample datasets table. `go test` runs every sample's SQL and checks the copies match.
 - **Workspace format:** `internal/workspace`, the generated `AGENTS.md` text, the `sqlgarden` CLI and `rfcs/0001-workspace-format.md`.
 - **Agent and contributor guides:** this file and `CONTRIBUTING.md`.
 

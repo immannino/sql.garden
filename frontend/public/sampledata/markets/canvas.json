@@ -1,0 +1,115 @@
+{
+  "tables": [
+    {
+      "file": "companies.csv",
+      "name": "mkt_companies",
+      "nodeId": "demo_mkt_tbl_co",
+      "x": 0,
+      "y": 160
+    },
+    {
+      "file": "prices.csv",
+      "name": "mkt_prices",
+      "nodeId": "demo_mkt_tbl_px",
+      "x": 260,
+      "y": 160
+    }
+  ],
+  "nodes": [
+    {
+      "type": "markdown",
+      "nodeId": "demo_mkt_intro",
+      "name": "mkt_intro",
+      "content": "# 📈 Stock Markets\n\nDaily OHLCV data for 10 tickers from January 2020 through December 2024. Explore price history, total returns, volatility, and trading volume with DuckDB's window functions.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_mkt_md1",
+      "name": "mkt_pipeline_label",
+      "content": "## Query → Chart\nPrice history sourced from a QueryNode — change the SQL once, all charts update.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 310
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_mkt_md2",
+      "name": "mkt_inline_label",
+      "content": "## Inline SQL → Chart\nQuick one-off charts with SQL written directly in the node.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 310
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_mkt_history",
+      "name": "Price History",
+      "sql": "SELECT date, ticker, close\nFROM mkt_prices\nORDER BY date, ticker",
+      "hasPosition": true,
+      "x": 0,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_mkt_hist_chart",
+      "name": "Close Price by Ticker",
+      "sourceId": "demo_mkt_history",
+      "chartType": "lineY",
+      "xColumn": "date",
+      "yColumn": "close",
+      "colorColumn": "ticker",
+      "hasPosition": true,
+      "x": 360,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_mkt_returns",
+      "name": "Total Return %",
+      "sql": "WITH first_last AS (\n    SELECT ticker,\n        FIRST(close ORDER BY date) AS price_start,\n        LAST(close  ORDER BY date) AS price_end\n    FROM mkt_prices\n    GROUP BY ticker\n)\nSELECT\n    c.name AS company,\n    c.sector,\n    f.ticker,\n    ROUND((f.price_end - f.price_start) / f.price_start * 100, 1) AS total_return_pct\nFROM first_last f\nJOIN mkt_companies c ON f.ticker = c.ticker\nORDER BY total_return_pct DESC",
+      "chartType": "barY",
+      "xColumn": "ticker",
+      "yColumn": "total_return_pct",
+      "colorColumn": "sector",
+      "hasPosition": true,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_mkt_vol_query",
+      "name": "Volatility",
+      "sql": "WITH daily_returns AS (\n    SELECT\n        ticker,\n        close / LAG(close) OVER (PARTITION BY ticker ORDER BY date) - 1 AS daily_return\n    FROM mkt_prices\n)\nSELECT\n    ticker,\n    ROUND(STDDEV(daily_return) * SQRT(252) * 100, 1) AS annual_vol_pct\nFROM daily_returns\nWHERE daily_return IS NOT NULL\nGROUP BY ticker\nORDER BY annual_vol_pct DESC\nLIMIT 10",
+      "hasPosition": true,
+      "x": 0,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_mkt_vol_chart",
+      "name": "Annualised Volatility %",
+      "sourceId": "demo_mkt_vol_query",
+      "chartType": "barY",
+      "xColumn": "ticker",
+      "yColumn": "annual_vol_pct",
+      "hasPosition": true,
+      "x": 360,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_mkt_avgvol",
+      "name": "Avg Daily Volume (M)",
+      "sql": "SELECT\n    ticker,\n    ROUND(AVG(volume) / 1e6, 2) AS avg_daily_vol_m\nFROM mkt_prices\nGROUP BY ticker\nORDER BY avg_daily_vol_m DESC",
+      "chartType": "barY",
+      "xColumn": "ticker",
+      "yColumn": "avg_daily_vol_m",
+      "hasPosition": true,
+      "x": 760,
+      "y": 790
+    }
+  ]
+}

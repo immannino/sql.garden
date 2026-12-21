@@ -1,0 +1,109 @@
+{
+  "tables": [
+    {
+      "file": "daily.csv",
+      "name": "wx_daily",
+      "nodeId": "demo_wx_tbl",
+      "x": 0,
+      "y": 160
+    }
+  ],
+  "nodes": [
+    {
+      "type": "markdown",
+      "nodeId": "demo_wx_intro",
+      "name": "wx_intro",
+      "content": "# 🌤️ Global Weather\n\nDaily high/low temperature, precipitation, and sky conditions for five cities from 2021–2023. Notice Sydney's inverted seasons and Cairo's consistently low rainfall.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_wx_md1",
+      "name": "wx_pipeline_label",
+      "content": "## Query → Chart\nDaily temperature data sourced from one QueryNode, reused by the trend chart.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 310
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_wx_md2",
+      "name": "wx_inline_label",
+      "content": "## Inline SQL → Chart\nPrecipitation and conditions aggregated with inline SQL.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 310
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_wx_temp",
+      "name": "Daily Temperature",
+      "sql": "SELECT date, city, temp_high_c\nFROM wx_daily\nORDER BY date, city",
+      "hasPosition": true,
+      "x": 0,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_wx_temp_chart",
+      "name": "High Temp by City",
+      "sourceId": "demo_wx_temp",
+      "chartType": "lineY",
+      "xColumn": "date",
+      "yColumn": "temp_high_c",
+      "colorColumn": "city",
+      "hasPosition": true,
+      "x": 360,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_wx_precip",
+      "name": "Monthly Precipitation by City",
+      "sql": "SELECT\n    STRFTIME(date, '%m') AS month_num,\n    CASE STRFTIME(date, '%m')\n        WHEN '01' THEN 'Jan' WHEN '02' THEN 'Feb' WHEN '03' THEN 'Mar'\n        WHEN '04' THEN 'Apr' WHEN '05' THEN 'May' WHEN '06' THEN 'Jun'\n        WHEN '07' THEN 'Jul' WHEN '08' THEN 'Aug' WHEN '09' THEN 'Sep'\n        WHEN '10' THEN 'Oct' WHEN '11' THEN 'Nov' WHEN '12' THEN 'Dec'\n    END AS month,\n    city,\n    ROUND(SUM(precipitation_mm), 1) AS total_mm\nFROM wx_daily\nGROUP BY month_num, month, city\nORDER BY month_num, city",
+      "chartType": "barY",
+      "xColumn": "month",
+      "yColumn": "total_mm",
+      "colorColumn": "city",
+      "hasPosition": true,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_wx_monthly_q",
+      "name": "Monthly Avg Temp",
+      "sql": "SELECT\n    STRFTIME(date, '%Y-%m') AS month,\n    city,\n    ROUND(AVG(temp_high_c), 1) AS avg_high_c\nFROM wx_daily\nGROUP BY month, city\nORDER BY month, city",
+      "hasPosition": true,
+      "x": 0,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_wx_monthly_chart",
+      "name": "Monthly Avg High °C",
+      "sourceId": "demo_wx_monthly_q",
+      "chartType": "lineY",
+      "xColumn": "month",
+      "yColumn": "avg_high_c",
+      "colorColumn": "city",
+      "hasPosition": true,
+      "x": 360,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_wx_cond",
+      "name": "Most Common Conditions",
+      "sql": "SELECT condition, COUNT(*) AS days\nFROM wx_daily\nGROUP BY condition\nORDER BY days DESC\nLIMIT 10",
+      "chartType": "barY",
+      "xColumn": "condition",
+      "yColumn": "days",
+      "hasPosition": true,
+      "x": 760,
+      "y": 790
+    }
+  ]
+}

@@ -1,0 +1,128 @@
+{
+  "tables": [
+    {
+      "file": "drivers.csv",
+      "name": "f1_drivers",
+      "nodeId": "demo_f1_tbl_drivers",
+      "x": 0,
+      "y": 160
+    },
+    {
+      "file": "teams.csv",
+      "name": "f1_teams",
+      "nodeId": "demo_f1_tbl_teams",
+      "x": 250,
+      "y": 160
+    },
+    {
+      "file": "races.csv",
+      "name": "f1_races",
+      "nodeId": "demo_f1_tbl_races",
+      "x": 500,
+      "y": 160
+    },
+    {
+      "file": "results.csv",
+      "name": "f1_results",
+      "nodeId": "demo_f1_tbl_results",
+      "x": 740,
+      "y": 160
+    }
+  ],
+  "nodes": [
+    {
+      "type": "markdown",
+      "nodeId": "demo_f1_intro",
+      "name": "f1_intro",
+      "content": "# 🏎️ F1 2023 Season\n\nFormula 1 race results across all 22 rounds of the 2023 World Championship. Explore driver standings, team performance, and points progression using **QueryNodes** that feed data into **Charts** — or write SQL directly inside a chart.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_f1_md1",
+      "name": "f1_pipeline_label",
+      "content": "## Query → Chart\nA **QueryNode** runs SQL and caches results. A **ChartNode** can source from it — no duplicate queries.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 310
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_f1_md2",
+      "name": "f1_inline_label",
+      "content": "## Inline SQL → Chart\nA ChartNode can also run its own SQL directly — handy for simple one-off visualisations.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 310
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_f1_standings",
+      "name": "Driver Standings",
+      "sql": "SELECT\n    d.name        AS driver,\n    d.team        AS team,\n    SUM(r.points) AS total_points,\n    COUNT(CASE WHEN r.position = 1 THEN 1 END)        AS wins,\n    COUNT(CASE WHEN TRY_CAST(r.position AS INT) <= 3 THEN 1 END) AS podiums\nFROM f1_results r\nJOIN f1_drivers d ON r.driver_id = d.driver_id\nWHERE r.status = 'Finished' OR r.points > 0\nGROUP BY d.driver_id, d.name, d.team\nORDER BY total_points DESC",
+      "hasPosition": true,
+      "x": 0,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_f1_standings_chart",
+      "name": "Championship Points",
+      "sourceId": "demo_f1_standings",
+      "chartType": "barY",
+      "xColumn": "driver",
+      "yColumn": "total_points",
+      "hasPosition": true,
+      "x": 360,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_f1_constructors",
+      "name": "Constructor Standings",
+      "sql": "SELECT\n    d.team AS constructor,\n    SUM(r.points) AS points\nFROM f1_results r\nJOIN f1_drivers d ON r.driver_id = d.driver_id\nGROUP BY d.team\nORDER BY points DESC",
+      "chartType": "barY",
+      "xColumn": "constructor",
+      "yColumn": "points",
+      "hasPosition": true,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_f1_progression",
+      "name": "Points Progression (Top 5)",
+      "sql": "WITH top5 AS (\n    SELECT d.driver_id\n    FROM f1_results r\n    JOIN f1_drivers d ON r.driver_id = d.driver_id\n    GROUP BY d.driver_id\n    ORDER BY SUM(r.points) DESC\n    LIMIT 5\n)\nSELECT\n    ra.round,\n    d.name AS driver,\n    SUM(r.points) OVER (PARTITION BY d.driver_id ORDER BY ra.round) AS cumulative_points\nFROM f1_results r\nJOIN f1_drivers d  ON r.driver_id = d.driver_id\nJOIN f1_races   ra ON r.race_id   = ra.race_id\nWHERE d.driver_id IN (SELECT driver_id FROM top5)\nORDER BY ra.round, cumulative_points DESC",
+      "hasPosition": true,
+      "x": 0,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_f1_progression_chart",
+      "name": "Season Points Race",
+      "sourceId": "demo_f1_progression",
+      "chartType": "lineY",
+      "xColumn": "round",
+      "yColumn": "cumulative_points",
+      "colorColumn": "driver",
+      "hasPosition": true,
+      "x": 360,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_f1_wins",
+      "name": "Race Wins",
+      "sql": "SELECT\n    d.name AS driver,\n    COUNT(*) AS wins\nFROM f1_results r\nJOIN f1_drivers d ON r.driver_id = d.driver_id\nWHERE r.position = 1\nGROUP BY d.driver_id, d.name\nORDER BY wins DESC",
+      "chartType": "barY",
+      "xColumn": "driver",
+      "yColumn": "wins",
+      "hasPosition": true,
+      "x": 760,
+      "y": 790
+    }
+  ]
+}

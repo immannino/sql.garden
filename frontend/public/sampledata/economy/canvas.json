@@ -1,0 +1,106 @@
+{
+  "tables": [
+    {
+      "file": "indicators.csv",
+      "name": "eco_indicators",
+      "nodeId": "demo_eco_tbl",
+      "x": 0,
+      "y": 160
+    }
+  ],
+  "nodes": [
+    {
+      "type": "markdown",
+      "nodeId": "demo_eco_intro",
+      "name": "eco_intro",
+      "content": "# 🏛️ US Macroeconomics\n\nMonthly indicators from 2014–2024. Watch how the Fed funds rate responded to the 2020 COVID shock and 2022 inflation surge. GDP, unemployment, CPI, and S&P 500 all in one table.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_eco_md1",
+      "name": "eco_pipeline_label",
+      "content": "## Query → Chart\nOne QueryNode fetches everything; individual charts slice different columns from the same result.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 310
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_eco_md2",
+      "name": "eco_inline_label",
+      "content": "## Inline SQL → Chart\nFed funds rate and GDP aggregated with inline SQL — no shared QueryNode needed.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 310
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_eco_all",
+      "name": "All Indicators",
+      "sql": "SELECT date, gdp_growth_pct, unemployment_pct, cpi_yoy_pct, fed_funds_rate, sp500_close\nFROM eco_indicators ORDER BY date",
+      "hasPosition": true,
+      "x": 0,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_eco_unemp",
+      "name": "Unemployment Rate %",
+      "sourceId": "demo_eco_all",
+      "chartType": "lineY",
+      "xColumn": "date",
+      "yColumn": "unemployment_pct",
+      "hasPosition": true,
+      "x": 360,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_eco_cpi_inline",
+      "name": "CPI Inflation YoY %",
+      "sql": "SELECT date, cpi_yoy_pct FROM eco_indicators ORDER BY date",
+      "chartType": "lineY",
+      "xColumn": "date",
+      "yColumn": "cpi_yoy_pct",
+      "hasPosition": true,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_eco_ffr_query",
+      "name": "Fed Funds Rate",
+      "sql": "SELECT date, fed_funds_rate FROM eco_indicators ORDER BY date",
+      "hasPosition": true,
+      "x": 0,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_eco_ffr_chart",
+      "name": "Fed Funds Rate %",
+      "sourceId": "demo_eco_ffr_query",
+      "chartType": "areaY",
+      "xColumn": "date",
+      "yColumn": "fed_funds_rate",
+      "hasPosition": true,
+      "x": 360,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_eco_gdp",
+      "name": "Avg GDP Growth by Year",
+      "sql": "SELECT\n    STRFTIME(date, '%Y') AS year,\n    ROUND(AVG(gdp_growth_pct), 2) AS avg_gdp_growth\nFROM eco_indicators\nGROUP BY year ORDER BY year",
+      "chartType": "barY",
+      "xColumn": "year",
+      "yColumn": "avg_gdp_growth",
+      "hasPosition": true,
+      "x": 760,
+      "y": 790
+    }
+  ]
+}

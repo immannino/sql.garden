@@ -1,0 +1,129 @@
+{
+  "tables": [
+    {
+      "file": "users.csv",
+      "name": "ec_users",
+      "nodeId": "demo_ec_tbl_u",
+      "x": 0,
+      "y": 160
+    },
+    {
+      "file": "products.csv",
+      "name": "ec_products",
+      "nodeId": "demo_ec_tbl_p",
+      "x": 240,
+      "y": 160
+    },
+    {
+      "file": "orders.csv",
+      "name": "ec_orders",
+      "nodeId": "demo_ec_tbl_o",
+      "x": 480,
+      "y": 160
+    },
+    {
+      "file": "items.csv",
+      "name": "ec_items",
+      "nodeId": "demo_ec_tbl_i",
+      "x": 720,
+      "y": 160
+    }
+  ],
+  "nodes": [
+    {
+      "type": "markdown",
+      "nodeId": "demo_ec_intro",
+      "name": "ec_intro",
+      "content": "# 🛒 E-commerce\n\nA small online store with users, products, orders, and line items across 12 months. Great for practising multi-table JOINs, GROUP BY aggregations, and revenue analysis.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_ec_md1",
+      "name": "ec_pipeline_label",
+      "content": "## Query → Chart\nRevenue by product sourced from a shared QueryNode that also powers the units-sold view.",
+      "hasPosition": true,
+      "x": 0,
+      "y": 310
+    },
+    {
+      "type": "markdown",
+      "nodeId": "demo_ec_md2",
+      "name": "ec_inline_label",
+      "content": "## Inline SQL → Chart\nCategory breakdown and monthly trend written directly in each chart.",
+      "hasPosition": true,
+      "x": 760,
+      "y": 310
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_ec_revenue",
+      "name": "Revenue by Product",
+      "sql": "SELECT\n    p.name    AS product,\n    p.category,\n    SUM(i.quantity * i.unit_price) AS revenue,\n    SUM(i.quantity)                AS units_sold\nFROM ec_items i\nJOIN ec_products p ON i.product_id = p.product_id\nGROUP BY p.product_id, p.name, p.category\nORDER BY revenue DESC",
+      "hasPosition": true,
+      "x": 0,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_ec_rev_chart",
+      "name": "Product Revenue",
+      "sourceId": "demo_ec_revenue",
+      "chartType": "barY",
+      "xColumn": "product",
+      "yColumn": "revenue",
+      "colorColumn": "category",
+      "hasPosition": true,
+      "x": 360,
+      "y": 420
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_ec_cat",
+      "name": "Revenue by Category",
+      "sql": "SELECT\n    p.category,\n    ROUND(SUM(i.quantity * i.unit_price), 2) AS revenue\nFROM ec_items i\nJOIN ec_products p ON i.product_id = p.product_id\nGROUP BY p.category\nORDER BY revenue DESC",
+      "chartType": "barY",
+      "xColumn": "category",
+      "yColumn": "revenue",
+      "hasPosition": true,
+      "x": 760,
+      "y": 420
+    },
+    {
+      "type": "query",
+      "nodeId": "demo_ec_monthly_q",
+      "name": "Monthly Revenue",
+      "sql": "SELECT\n    STRFTIME(o.created_at, '%Y-%m') AS month,\n    COUNT(DISTINCT o.order_id)      AS orders,\n    ROUND(SUM(o.total), 2)          AS revenue\nFROM ec_orders o\nWHERE o.status != 'cancelled'\nGROUP BY month ORDER BY month",
+      "hasPosition": true,
+      "x": 0,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_ec_monthly_chart",
+      "name": "Monthly Revenue Trend",
+      "sourceId": "demo_ec_monthly_q",
+      "chartType": "lineY",
+      "xColumn": "month",
+      "yColumn": "revenue",
+      "hasPosition": true,
+      "x": 360,
+      "y": 790
+    },
+    {
+      "type": "chart",
+      "nodeId": "demo_ec_ltv",
+      "name": "Customer Lifetime Value",
+      "sql": "SELECT\n    u.name,\n    u.plan,\n    COUNT(DISTINCT o.order_id)    AS orders,\n    ROUND(SUM(o.total), 2)        AS lifetime_value\nFROM ec_orders o\nJOIN ec_users u ON o.user_id = u.user_id\nWHERE o.status != 'cancelled'\nGROUP BY u.user_id, u.name, u.plan\nORDER BY lifetime_value DESC",
+      "chartType": "barY",
+      "xColumn": "name",
+      "yColumn": "lifetime_value",
+      "colorColumn": "plan",
+      "hasPosition": true,
+      "x": 760,
+      "y": 790
+    }
+  ]
+}
