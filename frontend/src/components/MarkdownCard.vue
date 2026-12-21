@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, nextTick, watch, onMounted } from 'vue'
-import { marked } from 'marked'
+import { renderMarkdown } from '../lib/markdown'
 import type { MarkdownNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import NodeColorPicker from './NodeColorPicker.vue'
@@ -27,7 +27,7 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null)
 
 watch(() => props.node.content, (v) => { if (v !== localContent.value) localContent.value = v })
 
-const rendered = computed(() => String(marked.parse(localContent.value || '')))
+const rendered = computed(() => renderMarkdown(localContent.value))
 
 // Auto-size: once rendered, report the content height so an auto-sized note
 // fits its text (grows into free space, shrinks freely).

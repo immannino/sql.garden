@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue'
-import { marked } from 'marked'
+import { renderMarkdown } from '../lib/markdown'
 import { useSchemaStore } from '../stores/schema'
 import type { ExerciseNode, ExerciseCheck, ExerciseCheckKind } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
@@ -69,7 +69,7 @@ const editorMode = ref<'student' | 'edit'>('student')
 // ── Prompt ────────────────────────────────────────────────────────────────────
 const promptDraft = ref(props.node.prompt)
 watch(() => props.node.prompt, (v) => { promptDraft.value = v })
-const renderedPrompt = computed(() => String(marked.parse(props.node.prompt || '')))
+const renderedPrompt = computed(() => renderMarkdown(props.node.prompt))
 
 function savePrompt() {
   schemaStore.updateExerciseNode(props.node.id, { prompt: promptDraft.value })
@@ -78,7 +78,7 @@ function savePrompt() {
 // ── Success text ──────────────────────────────────────────────────────────────
 const successDraft = ref(props.node.successText ?? '')
 watch(() => props.node.successText, (v) => { successDraft.value = v ?? '' })
-const renderedSuccessText = computed(() => String(marked.parse(props.node.successText || '')))
+const renderedSuccessText = computed(() => renderMarkdown(props.node.successText))
 
 function saveSuccessText() {
   schemaStore.updateExerciseNode(props.node.id, { successText: successDraft.value })

@@ -1,4 +1,4 @@
-import { marked } from 'marked'
+import { renderMarkdown } from './markdown'
 import type { CanvasNode, SectionNode } from '../stores/schema'
 import { getNodeCanvasBounds } from './canvasGeometry'
 import { sectionMembership } from './sectionGrow'
@@ -115,7 +115,7 @@ function nodeHtml(n: CanvasNode, input: ReportInput): string {
   const title = `<h3>${escapeHtml(n.name)}</h3>`
   switch (n.kind) {
     case 'markdown':
-      return `<div class="note">${String(marked.parse(n.content || ''))}</div>`
+      return `<div class="note">${renderMarkdown(n.content)}</div>`
     case 'query': {
       const d = input.results[n.id]
       const sql = `<details><summary>SQL</summary><pre><code>${escapeHtml(n.sql)}</code></pre></details>`

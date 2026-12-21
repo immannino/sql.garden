@@ -538,12 +538,20 @@ watchEffect(() => {
 const mermaidContainer = ref<HTMLDivElement | null>(null)
 let _mermaidReady = false
 
+// As text, not HTML: a parse error can quote the diagram's source.
+function showChartError(el: HTMLElement, message: string) {
+  const p = document.createElement('p')
+  p.className = 'chart-err'
+  p.textContent = message
+  el.replaceChildren(p)
+}
+
 async function renderMermaid(code: string, el: HTMLDivElement) {
   if (!code.trim()) { el.innerHTML = '<p class="chart-placeholder-msg">Enter a diagram in the properties panel</p>'; return }
   try {
     if (!_mermaidReady) {
       const { default: mermaid } = await import('mermaid')
-      mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'loose' })
+      mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' })
       _mermaidReady = true
     }
     const { default: mermaid } = await import('mermaid')
@@ -551,7 +559,7 @@ async function renderMermaid(code: string, el: HTMLDivElement) {
     const { svg } = await mermaid.render(safeId, code)
     el.innerHTML = svg
   } catch (err) {
-    el.innerHTML = `<p class="chart-err">${err instanceof Error ? err.message.split('\n')[0] : String(err)}</p>`
+    showChartError(el, err instanceof Error ? err.message.split('\n')[0] : String(err))
   }
 }
 
@@ -654,7 +662,7 @@ async function renderSankey(el: HTMLDivElement) {
 
     el.replaceChildren(svg)
   } catch (err) {
-    el.innerHTML = `<p class="chart-err">${err instanceof Error ? err.message.split('\n')[0] : 'Sankey render error'}</p>`
+    showChartError(el, err instanceof Error ? err.message.split('\n')[0] : 'Sankey render error')
   }
 }
 
