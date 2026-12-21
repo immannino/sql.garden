@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { withDateColumn } from './chartData'
+import { withDateColumn, bandAxisFit } from './chartData'
 
 describe('withDateColumn', () => {
   it('turns ISO-style month, date and timestamp text into Dates', () => {
@@ -20,5 +20,19 @@ describe('withDateColumn', () => {
     }
     const rows = [{ x: '2025-01' }]
     expect(withDateColumn(rows, '')).toBe(rows)
+  })
+})
+
+describe('bandAxisFit', () => {
+  it('keeps labels flat when they fit', () => {
+    expect(bandAxisFit(['a', 'b', 'c'], 300)).toEqual({ marginBottom: 36 })
+  })
+
+  it('angles crowded labels and cuts long ones', () => {
+    const fit = bandAxisFit(['Dining', 'Groceries', 'Subscriptions', 'Transport', 'A very long category name'], 200)
+    expect(fit.tickRotate).toBe(-35)
+    expect(fit.marginBottom).toBeGreaterThan(36)
+    expect(fit.tickFormat?.('A very long category name')).toBe('A very long c…')
+    expect(fit.tickFormat?.('Dining')).toBe('Dining')
   })
 })

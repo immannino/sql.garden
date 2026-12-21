@@ -25,3 +25,22 @@ export function withDateColumn<T extends Record<string, unknown>>(rows: T[], col
     return Number.isNaN(d.getTime()) ? row : { ...row, [column]: d }
   })
 }
+
+/**
+ * Axis options for a category (band) x axis: when the labels won't fit side
+ * by side in `width`, angle them and make room below, cutting long ones.
+ */
+export function bandAxisFit(values: unknown[], width: number): { tickRotate?: number; tickFormat?: (v: unknown) => string; marginBottom: number } {
+  const labels = [...new Set(values.map((v) => String(v ?? '')))]
+  const longest = labels.reduce((n, l) => Math.max(n, l.length), 0)
+  const CHAR = 6 // px per character at the chart's 10px font
+  if (!labels.length || labels.length * (longest * CHAR + 6) <= width) return { marginBottom: 36 }
+  const MAX = 14
+  const shown = Math.min(longest, MAX)
+  return {
+    tickRotate: -35,
+    tickFormat: (v) => { const s = String(v ?? ''); return s.length > MAX ? s.slice(0, MAX - 1) + '…' : s },
+    // the angled label's height, plus room for the axis title
+    marginBottom: Math.min(110, Math.ceil(shown * CHAR * Math.sin(Math.PI * 35 / 180)) + 28),
+  }
+}

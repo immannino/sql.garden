@@ -19,7 +19,7 @@ import { useAutoSize } from '../composables/useAutoSize'
 import { fitTableChart } from '../lib/autoSize'
 import { registerReportCapture } from '../composables/useReportCapture'
 import { escapeHtml, type ChartCapture } from '../lib/report'
-import { withDateColumn } from '../lib/chartData'
+import { withDateColumn, bandAxisFit } from '../lib/chartData'
 
 // preview: drawn in the chart preview window from a draft copy of the node,
 // so the card can't be moved, resized or changed from its header there.
@@ -481,7 +481,13 @@ watchEffect(() => {
     const continuousX = chartType === 'lineY' || chartType === 'areaY' || chartType === 'histogram' || chartType === 'dot'
     const rows = continuousX ? withDateColumn(data.rows, xColumn) : data.rows
     const scales: Pick<Plot.PlotOptions, 'x' | 'y'> = {}
-    if (chartType === 'barY' || chartType === 'waterfall' || chartType === 'cell') scales.x = { type: 'band' }
+    // A time axis puts the year on a second line under the first tick.
+    let marginBottom = rows !== data.rows ? 46 : 36
+    if (chartType === 'barY' || chartType === 'waterfall' || chartType === 'cell') {
+      const fit = bandAxisFit(rows.map((r) => r[xColumn]), plotW - 42)
+      marginBottom = fit.marginBottom
+      scales.x = { type: 'band', tickRotate: fit.tickRotate, tickFormat: fit.tickFormat }
+    }
     if (chartType === 'barX' || chartType === 'cell') scales.y = { type: 'band' }
     const marks: Plot.Markish[] = []
     let colorOptions: Record<string, unknown> | undefined = colorColumn ? { legend: showLegend.value } : undefined
@@ -516,7 +522,7 @@ watchEffect(() => {
       marks.push(Plot.text(rows, { x: xColumn, y: yColumn, text: labelColumn, fontSize: 9, fill: 'currentColor', dy: -6 }))
     }
     const el = Plot.plot({
-      width: plotW, height: plotH, marginBottom: 36, marginLeft: 42,
+      width: plotW, height: plotH, marginBottom, marginLeft: 42,
       color: colorOptions as Plot.PlotOptions['color'],
       style: { background: 'none', color: '#8b949e', fontSize: '10px', overflow: 'visible' },
       ...scales,
