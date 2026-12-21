@@ -19,6 +19,7 @@ import { useAutoSize } from '../composables/useAutoSize'
 import { fitTableChart } from '../lib/autoSize'
 import { registerReportCapture } from '../composables/useReportCapture'
 import { escapeHtml, type ChartCapture } from '../lib/report'
+import { withDateColumn } from '../lib/chartData'
 
 // preview: drawn in the chart preview window from a draft copy of the node,
 // so the card can't be moved, resized or changed from its header there.
@@ -475,19 +476,26 @@ watchEffect(() => {
       chartContainer.value.replaceChildren(el); return
     }
     const fill = colorColumn ?? color, stroke = colorColumn ?? color
+    // A continuous x axis reads date-like text as dates (a time axis); a
+    // category axis keeps it as text and says so, which keeps Plot quiet.
+    const continuousX = chartType === 'lineY' || chartType === 'areaY' || chartType === 'histogram' || chartType === 'dot'
+    const rows = continuousX ? withDateColumn(data.rows, xColumn) : data.rows
+    const scales: Pick<Plot.PlotOptions, 'x' | 'y'> = {}
+    if (chartType === 'barY' || chartType === 'waterfall' || chartType === 'cell') scales.x = { type: 'band' }
+    if (chartType === 'barX' || chartType === 'cell') scales.y = { type: 'band' }
     const marks: Plot.Markish[] = []
     let colorOptions: Record<string, unknown> | undefined = colorColumn ? { legend: showLegend.value } : undefined
     switch (chartType) {
-      case 'barY':      marks.push(Plot.barY(data.rows, { x: xColumn, y: yColumn, fill }), Plot.ruleY([0])); break
-      case 'barX':      marks.push(Plot.barX(data.rows, { x: xColumn, y: yColumn, fill }), Plot.ruleX([0])); break
-      case 'lineY':     marks.push(Plot.lineY(data.rows, { x: xColumn, y: yColumn, stroke }), Plot.ruleY([0])); break
-      case 'areaY':     marks.push(Plot.areaY(data.rows, { x: xColumn, y: yColumn, fill, fillOpacity: 0.4, stroke }), Plot.ruleY([0])); break
-      case 'cell':      marks.push(Plot.cell(data.rows, { x: xColumn, y: yColumn, fill })); break
-      case 'histogram': marks.push(Plot.rectY(data.rows, { ...Plot.binX({ y: 'count' }, { x: xColumn }), fill: fill ?? '#4e79a7' } as Parameters<typeof Plot.rectY>[1]), Plot.ruleY([0])); break
-      case 'boxplot':   marks.push(Plot.boxY(data.rows, { x: xColumn || undefined, y: yColumn, fill: fill ?? '#4e79a7' })); break
+      case 'barY':      marks.push(Plot.barY(rows, { x: xColumn, y: yColumn, fill }), Plot.ruleY([0])); break
+      case 'barX':      marks.push(Plot.barX(rows, { x: xColumn, y: yColumn, fill }), Plot.ruleX([0])); break
+      case 'lineY':     marks.push(Plot.lineY(rows, { x: xColumn, y: yColumn, stroke }), Plot.ruleY([0])); break
+      case 'areaY':     marks.push(Plot.areaY(rows, { x: xColumn, y: yColumn, fill, fillOpacity: 0.4, stroke }), Plot.ruleY([0])); break
+      case 'cell':      marks.push(Plot.cell(rows, { x: xColumn, y: yColumn, fill })); break
+      case 'histogram': marks.push(Plot.rectY(rows, { ...Plot.binX({ y: 'count' }, { x: xColumn }), fill: fill ?? '#4e79a7' } as Parameters<typeof Plot.rectY>[1]), Plot.ruleY([0])); break
+      case 'boxplot':   marks.push(Plot.boxY(rows, { x: xColumn || undefined, y: yColumn, fill: fill ?? '#4e79a7' })); break
       case 'waterfall': {
         let cum = 0
-        const wd = data.rows.map((row) => {
+        const wd = rows.map((row) => {
           const v = Number(row[yColumn!]) || 0; const s = cum; cum += v
           return { ...row, _s: s, _e: cum, _pos: v >= 0 }
         })
@@ -498,19 +506,20 @@ watchEffect(() => {
         break
       }
       case 'heatmap': {
-        marks.push(Plot.rect(data.rows, { ...Plot.bin({ fill: 'count' }, { x: xColumn, y: yColumn }) } as Parameters<typeof Plot.rect>[1]))
+        marks.push(Plot.rect(rows, { ...Plot.bin({ fill: 'count' }, { x: xColumn, y: yColumn }) } as Parameters<typeof Plot.rect>[1]))
         colorOptions = { scheme: 'YlOrRd', legend: showLegend.value }
         break
       }
-      default:          marks.push(Plot.dot(data.rows, { x: xColumn, y: yColumn, fill })); break
+      default:          marks.push(Plot.dot(rows, { x: xColumn, y: yColumn, fill })); break
     }
     if (labelColumn && chartType !== 'histogram' && chartType !== 'boxplot' && chartType !== 'waterfall') {
-      marks.push(Plot.text(data.rows, { x: xColumn, y: yColumn, text: labelColumn, fontSize: 9, fill: 'currentColor', dy: -6 }))
+      marks.push(Plot.text(rows, { x: xColumn, y: yColumn, text: labelColumn, fontSize: 9, fill: 'currentColor', dy: -6 }))
     }
     const el = Plot.plot({
       width: plotW, height: plotH, marginBottom: 36, marginLeft: 42,
       color: colorOptions as Plot.PlotOptions['color'],
       style: { background: 'none', color: '#8b949e', fontSize: '10px', overflow: 'visible' },
+      ...scales,
       marks,
     })
     chartContainer.value.replaceChildren(el)
