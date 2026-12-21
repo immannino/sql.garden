@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted, ref } from 'vue'
 
 export interface MenuItem {
   label: string
@@ -19,16 +19,26 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: [] }>()
 
-const menuStyle = computed(() => ({
-  left: `${Math.min(props.x, window.innerWidth - 200)}px`,
-  top: `${Math.min(props.y, window.innerHeight - 20)}px`,
-}))
+// Open at the pointer, then move up or left if the menu would run off the window.
+const menuRef = ref<HTMLElement | null>(null)
+const menuStyle = ref({ left: `${props.x}px`, top: `${props.y}px` })
+function place() {
+  const el = menuRef.value
+  if (!el) return
+  const { width, height } = el.getBoundingClientRect()
+  const left = Math.max(4, Math.min(props.x, window.innerWidth - width - 4))
+  const top = Math.max(4, Math.min(props.y, window.innerHeight - height - 4))
+  menuStyle.value = { left: `${left}px`, top: `${top}px` }
+}
 
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
 }
 
-onMounted(() => window.addEventListener('keydown', onKey))
+onMounted(() => {
+  window.addEventListener('keydown', onKey)
+  place()
+})
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 
 function isDivider(s: MenuSection): s is { divider: true } {
@@ -41,6 +51,7 @@ function isDivider(s: MenuSection): s is { divider: true } {
     <!-- backdrop: click outside closes -->
     <div class="ctx-backdrop" @mousedown.self="emit('close')" @contextmenu.prevent.self="emit('close')">
       <div
+        ref="menuRef"
         class="ctx-menu"
         :style="menuStyle"
         @mousedown.stop
@@ -72,6 +83,8 @@ function isDivider(s: MenuSection): s is { divider: true } {
 }
 
 .ctx-menu {
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   position: absolute;
   min-width: 192px;
   background: #1c2128;
