@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"sql.garden/internal/workspace"
+	"sql.garden/sampledata"
 )
 
 // makeStateDB builds a state.db like the app's, with one saved table.
@@ -362,8 +363,14 @@ func TestRunNewInfoAuditOnTheSampleTemplate(t *testing.T) {
 
 func TestInitTemplates(t *testing.T) {
 	base := t.TempDir()
-	if code, _, stderr := runCLI("init", filepath.Join(base, "x"), "-t", "fancy"); code != 2 || !strings.Contains(stderr, "--template") {
+	code, _, stderr := runCLI("init", filepath.Join(base, "x"), "-t", "fancy")
+	if code != exitUsage || !strings.Contains(stderr, "--template") {
 		t.Fatalf("unknown template: %d %s", code, stderr)
+	}
+	for _, want := range []string{"blank", "sample", "ci", "f1", "markets", "economy", "ecommerce", "weather", "finance"} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("unknown template error missing %q: %s", want, stderr)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(base, "x")); !os.IsNotExist(err) {
 		t.Fatal("an unknown template still created the folder")
@@ -382,5 +389,160 @@ func TestInitTemplates(t *testing.T) {
 	}
 	if code, stdout, _ := runCLI("lint", ci); code != 0 {
 		t.Fatalf("lint: %d %s", code, stdout)
+	}
+}
+
+func TestInitSampleDatasetTemplates(t *testing.T) {
+	wantSections := map[string][]string{
+		"f1":        {"Overview", "Data", "Queries", "Charts"},
+		"ecommerce": {"Overview", "Data", "Queries", "Charts"},
+		"markets":   {"Overview", "Data", "Price History", "Volatility", "Inline SQL → Chart"},
+		"economy":   {"Overview", "Data", "All Indicators", "Fed Funds Rate", "Inline SQL → Chart"},
+		"weather":   {"Overview", "Data", "Daily Temperature", "Monthly Avg Temp", "Inline SQL → Chart"},
+		"finance":   {"Overview", "Data", "Categorized Transactions", "Monthly Cash Flow", "Spending by Category", "Inline SQL → Chart", "Tests"},
+	}
+
+	rectsOverlap := func(a, b workspace.Rect) bool {
+		return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
+	}
+	insideSection := func(r, s workspace.Rect) bool {
+		return r.X >= s.X+workspace.SectionPad-0.5 &&
+			r.Y >= s.Y+workspace.SectionTop-0.5 &&
+			r.X+r.W <= s.X+s.W+0.5 &&
+			r.Y+r.H <= s.Y+s.H+0.5
+	}
+
+	for _, ds := range sampledata.Datasets {
+		t.Run(ds.ID, func(t *testing.T) {
+			ws := filepath.Join(t.TempDir(), ds.ID)
+			if code, _, stderr := runCLI("init", ws, "-t", ds.ID); code != exitOK {
+				t.Fatalf("init -t %s: exit %d: %s", ds.ID, code, stderr)
+			}
+
+			// Every sample table is written as Parquet in data/.
+			for _, tbl := range ds.Tables {
+				if _, err := os.Stat(filepath.Join(ws, "data", tbl+".parquet")); err != nil {
+					t.Errorf("missing parquet for %s: %v", tbl, err)
+				}
+			}
+
+			// Lint is clean (0 errors, 0 warnings).
+			if code, stdout, stderr := runCLI("lint", ws); code != exitOK || !strings.Contains(stdout, "valid (0 warning(s))") {
+				t.Fatalf("lint %s: exit %d stdout=%q stderr=%q", ds.ID, code, stdout, stderr)
+			}
+
+			// Audit is clean (0 errors, 0 warnings).
+			if code, stdout, stderr := runCLI("audit", ws); code != exitOK || !strings.Contains(stdout, "0 error(s), 0 warning(s)") {
+				t.Fatalf("audit %s: exit %d stdout=%q stderr=%q", ds.ID, code, stdout, stderr)
+			}
+
+			// Test passes (and finance actually runs its test node).
+			code, stdout, stderr := runCLI("test", ws)
+			if code != exitOK {
+				t.Fatalf("test %s: exit %d stdout=%q stderr=%q", ds.ID, code, stdout, stderr)
+			}
+			if ds.ID == "finance" && !strings.Contains(stdout, "1 test(s): 1 passed, 0 failed") {
+				t.Errorf("finance test output = %q", stdout)
+			}
+
+			// Workspace nodes match canvas.json (tables + nodes) plus laid-out sections,
+			// with positions, sizes and colors written to canvas.yml.
+			sc, err := sampledata.ReadCanvas(ds.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st, _, probs, err := workspace.Read(ws)
+			if err != nil || len(probs) != 0 {
+				t.Fatalf("workspace.Read: err=%v probs=%v", err, probs)
+			}
+			nodes := st.Canvases[0].Nodes
+
+			var sections, members []workspace.Node
+			var sectionNames []string
+			seenMember := false
+			byID := map[string]workspace.Node{}
+			for _, n := range nodes {
+				id := str(n["id"])
+				byID[id] = n
+				if str(n["color"]) == "" {
+					t.Errorf("node %s has no color", id)
+				}
+				for _, key := range []string{"x", "y", "w", "h"} {
+					if _, ok := n[key]; !ok {
+						t.Errorf("node %s missing %s in layout", id, key)
+					}
+				}
+				if str(n["kind"]) == "section" {
+					if seenMember {
+						t.Errorf("section %s appears after non-section nodes", id)
+					}
+					sections = append(sections, n)
+					sectionNames = append(sectionNames, str(n["name"]))
+				} else {
+					seenMember = true
+					members = append(members, n)
+				}
+			}
+
+			if want := len(sc.Tables) + len(sc.Nodes); len(members) != want {
+				t.Fatalf("got %d non-section nodes, want %d", len(members), want)
+			}
+			if !slices.Equal(sectionNames, wantSections[ds.ID]) {
+				t.Errorf("sections = %v, want %v", sectionNames, wantSections[ds.ID])
+			}
+
+			// No two non-section nodes overlap, and every non-section node sits inside
+			// exactly one section; sections themselves do not overlap.
+			secRects := make([]workspace.Rect, len(sections))
+			for i, s := range sections {
+				secRects[i] = workspace.NodeCanvasBounds(s)
+			}
+			for i := 0; i < len(secRects); i++ {
+				for j := i + 1; j < len(secRects); j++ {
+					if rectsOverlap(secRects[i], secRects[j]) {
+						t.Errorf("section %q overlaps %q", sections[i]["name"], sections[j]["name"])
+					}
+				}
+			}
+			memberRects := make([]workspace.Rect, len(members))
+			for i, m := range members {
+				memberRects[i] = workspace.NodeCanvasBounds(m)
+				inside := 0
+				for _, sr := range secRects {
+					if insideSection(memberRects[i], sr) {
+						inside++
+					}
+				}
+				if inside != 1 {
+					t.Errorf("node %s (%s) sits inside %d sections, want 1", m["id"], m["name"], inside)
+				}
+			}
+			for i := 0; i < len(memberRects); i++ {
+				for j := i + 1; j < len(memberRects); j++ {
+					if rectsOverlap(memberRects[i], memberRects[j]) {
+						t.Errorf("node %s overlaps %s", members[i]["id"], members[j]["id"])
+					}
+				}
+			}
+
+			for _, tbl := range sc.Tables {
+				n := byID[tbl.NodeID]
+				if n == nil || n["kind"] != "table" || n["name"] != tbl.Name {
+					t.Errorf("table node %s = %+v", tbl.NodeID, n)
+				}
+				if cols, _ := n["columns"].([]any); len(cols) == 0 {
+					t.Errorf("table node %s has no columns", tbl.NodeID)
+				}
+			}
+			// Every query node executes cleanly via sqlgarden run.
+			for _, n := range members {
+				if n["kind"] != "query" {
+					continue
+				}
+				if code, _, stderr := runCLI("run", "-w", ws, str(n["id"]), "-f", "json"); code != exitOK {
+					t.Errorf("run %s (%s): exit %d: %s", n["id"], n["name"], code, stderr)
+				}
+			}
+		})
 	}
 }

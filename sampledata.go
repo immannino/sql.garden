@@ -2,16 +2,16 @@ package main
 
 import (
 	"context"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
+
+	"sql.garden/sampledata"
 )
 
-//go:embed sampledata
-var sampleDataFS embed.FS
-
-// SampleDataset describes a bundled demo dataset.
+// SampleDataset describes a bundled demo dataset. Kept in package main so
+// Wails bindings keep the generated type in models.ts; data lives in
+// sampledata.Datasets.
 type SampleDataset struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
@@ -21,64 +21,24 @@ type SampleDataset struct {
 	RowCount    int      `json:"rowCount"`
 }
 
-var sampleDatasets = []SampleDataset{
-	{
-		ID:          "f1",
-		Name:        "F1 2023 Season",
-		Description: "Driver standings, race results, and team performance across all 22 rounds of the 2023 Formula 1 World Championship.",
-		Icon:        "🏎️",
-		Tables:      []string{"f1_drivers", "f1_teams", "f1_races", "f1_results"},
-		RowCount:    492,
-	},
-	{
-		ID:          "markets",
-		Name:        "Stock Markets",
-		Description: "Daily OHLCV price data for 10 tickers — AAPL, MSFT, GOOGL, AMZN, TSLA, NVDA and more — from January 2020 through December 2024.",
-		Icon:        "📈",
-		Tables:      []string{"mkt_companies", "mkt_prices"},
-		RowCount:    13050,
-	},
-	{
-		ID:          "economy",
-		Name:        "Macroeconomics",
-		Description: "Monthly US economic indicators from 2014–2024: GDP growth, unemployment, CPI inflation, Fed funds rate, and S&P 500.",
-		Icon:        "🏛️",
-		Tables:      []string{"eco_indicators"},
-		RowCount:    132,
-	},
-	{
-		ID:          "ecommerce",
-		Name:        "E-commerce",
-		Description: "A small online store: 10 users, 10 products, 66 orders, and 175 line items across 12 months. Great for exploring JOIN patterns.",
-		Icon:        "🛒",
-		Tables:      []string{"ec_users", "ec_products", "ec_orders", "ec_items"},
-		RowCount:    261,
-	},
-	{
-		ID:          "weather",
-		Name:        "Global Weather",
-		Description: "Daily high/low temperature, precipitation, and conditions for New York, London, Tokyo, Sydney, and Cairo from 2021–2023.",
-		Icon:        "🌤️",
-		Tables:      []string{"wx_daily"},
-		RowCount:    5475,
-	},
-	{
-		ID:          "finance",
-		Name:        "Personal Finance",
-		Description: "A year of bank and credit card transactions with rules that sort them into categories: income vs spending, where the money goes, and a test that catches anything no rule matches.",
-		Icon:        "💳",
-		Tables:      []string{"fin_transactions", "fin_rules"},
-		RowCount:    628,
-	},
-}
-
 func (a *App) ListSampleDatasets() []SampleDataset {
-	return sampleDatasets
+	out := make([]SampleDataset, len(sampledata.Datasets))
+	for i, ds := range sampledata.Datasets {
+		out[i] = SampleDataset{
+			ID:          ds.ID,
+			Name:        ds.Name,
+			Description: ds.Description,
+			Icon:        ds.Icon,
+			Tables:      ds.Tables,
+			RowCount:    ds.RowCount,
+		}
+	}
+	return out
 }
 
 // loadEmbeddedCSV writes an embedded CSV to a temp file and CREATE TABLE AS SELECTs it into DuckDB.
 func (a *App) loadEmbeddedCSV(ctx context.Context, fsPath, tableName string) error {
-	data, err := sampleDataFS.ReadFile(fsPath)
+	data, err := sampledata.FS.ReadFile(fsPath)
 	if err != nil {
 		return fmt.Errorf("reading %s: %w", fsPath, err)
 	}
@@ -137,10 +97,8 @@ func (a *App) tableAction(ctx context.Context, nodeID, tableName string, x, y fl
 // LoadSampleDataset imports the dataset's tables and returns its canvas, read
 // from sampledata/<id>/canvas.json (see loadSampleCanvas).
 func (a *App) LoadSampleDataset(ctx context.Context, id string) ([]CanvasAction, error) {
-	for _, ds := range sampleDatasets {
-		if ds.ID == id {
-			return a.loadSampleCanvas(ctx, id)
-		}
+	if _, ok := sampledata.Find(id); ok {
+		return a.loadSampleCanvas(ctx, id)
 	}
 	return nil, fmt.Errorf("unknown dataset: %s", id)
 }
@@ -714,38 +672,21 @@ func (a *App) loadLearnSQLBoltLesson1(ctx context.Context) ([]CanvasAction, erro
 // file (frontend/public/sampledata, a copy of sampledata/), so desktop and web
 // show the same canvas. Every built-in sample is one of these.
 
-// sampleCanvasFile is the shape of a sample folder's canvas.json.
-type sampleCanvasFile struct {
-	Tables []struct {
-		File   string  `json:"file"`
-		Name   string  `json:"name"`
-		NodeID string  `json:"nodeId"`
-		X      float64 `json:"x"`
-		Y      float64 `json:"y"`
-	} `json:"tables"`
-	Nodes []CanvasAction `json:"nodes"`
-}
-
-func readSampleCanvas(folder string) (sampleCanvasFile, error) {
-	var sc sampleCanvasFile
-	b, err := sampleDataFS.ReadFile("sampledata/" + folder + "/canvas.json")
-	if err != nil {
-		return sc, err
-	}
-	if err := json.Unmarshal(b, &sc); err != nil {
-		return sc, fmt.Errorf("sampledata/%s/canvas.json: %w", folder, err)
-	}
-	return sc, nil
-}
-
 func (a *App) loadSampleCanvas(ctx context.Context, folder string) ([]CanvasAction, error) {
-	sc, err := readSampleCanvas(folder)
+	raw, err := sampledata.CanvasJSON(folder)
 	if err != nil {
 		return nil, err
 	}
+	var sc struct {
+		Tables []sampledata.Table `json:"tables"`
+		Nodes  []CanvasAction     `json:"nodes"`
+	}
+	if err := json.Unmarshal(raw, &sc); err != nil {
+		return nil, fmt.Errorf("sampledata/%s/canvas.json: %w", folder, err)
+	}
 	actions := make([]CanvasAction, 0, len(sc.Tables)+len(sc.Nodes))
 	for _, t := range sc.Tables {
-		if err := a.loadEmbeddedCSV(ctx, "sampledata/"+folder+"/"+t.File, t.Name); err != nil {
+		if err := a.loadEmbeddedCSV(ctx, folder+"/"+t.File, t.Name); err != nil {
 			return nil, err
 		}
 		a.SaveTableData(ctx, t.Name) //nolint:errcheck

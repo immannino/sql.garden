@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"sql.garden/internal/workspace"
+	"sql.garden/sampledata"
 )
 
 // Templates for sqlgarden init --template.
@@ -17,7 +18,119 @@ var templates = map[string]func(dir string) error{
 	"ci":     ciTemplate,
 }
 
-const templateNames = "blank, sample or ci"
+var templateNames = func() string {
+	names := []string{"blank", "sample", "ci"}
+	for _, ds := range sampledata.Datasets {
+		id := ds.ID
+		templates[id] = func(dir string) error { return sampleDatasetTemplate(dir, id) }
+		names = append(names, id)
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " or " + names[len(names)-1]
+}()
+
+// sampleDatasetTemplate populates dir from one of the built-in samples in
+// sampledata/<id>/: each table CSV becomes data/<name>.parquet plus a table
+// node, and the canvas.json nodes are written with their positions and colors.
+func sampleDatasetTemplate(dir, id string) error {
+	sc, err := sampledata.ReadCanvas(id)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "data"), 0o755); err != nil {
+		return err
+	}
+	tmpDir, err := os.MkdirTemp("", "sqg-sample-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmpDir)
+
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+
+	actions := make([]workspace.CanvasAction, 0, len(sc.Tables)+len(sc.Nodes))
+	for _, t := range sc.Tables {
+		raw, err := sampledata.FS.ReadFile(id + "/" + t.File)
+		if err != nil {
+			return fmt.Errorf("reading %s/%s: %w", id, t.File, err)
+		}
+		csvPath := filepath.Join(tmpDir, t.File)
+		if err := os.WriteFile(csvPath, raw, 0o600); err != nil {
+			return err
+		}
+		if _, err := db.Exec(fmt.Sprintf(
+			`CREATE TABLE %s AS SELECT * FROM read_csv_auto(%s, header=true)`,
+			ident(t.Name), literal(csvPath),
+		)); err != nil {
+			return fmt.Errorf("loading table %s: %w", t.Name, err)
+		}
+		cols, err := tableColumns(db, t.Name)
+		if err != nil {
+			return fmt.Errorf("reading schema for %s: %w", t.Name, err)
+		}
+		var count int64
+		if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, ident(t.Name))).Scan(&count); err != nil {
+			return fmt.Errorf("counting rows for %s: %w", t.Name, err)
+		}
+		parquetPath := filepath.Join(dir, "data", t.Name+".parquet")
+		if _, err := db.Exec(fmt.Sprintf(
+			`COPY %s TO %s (FORMAT PARQUET)`,
+			ident(t.Name), literal(parquetPath),
+		)); err != nil {
+			return fmt.Errorf("writing %s: %w", parquetPath, err)
+		}
+		actions = append(actions, workspace.CanvasAction{
+			Type:        "table",
+			NodeID:      t.NodeID,
+			Name:        t.Name,
+			Columns:     cols,
+			RowCount:    count,
+			HasPosition: true,
+			X:           t.X,
+			Y:           t.Y,
+		})
+	}
+	for _, n := range sc.Nodes {
+		n.HasPosition = true
+		actions = append(actions, n)
+	}
+
+	st, m, _, err := workspace.Read(dir)
+	if err != nil {
+		return err
+	}
+	nodes := workspace.NodesFromActions(actions)
+	if style, ok := workspace.SampleLayouts[id]; ok {
+		nodes = workspace.ApplySampleLayout(nodes, style)
+	}
+	st.Canvases[0].Nodes = nodes
+	return workspace.Write(dir, st, workspace.WriteOptions{Name: m.Name})
+}
+
+func tableColumns(db *sql.DB, tableName string) ([]workspace.CanvasColumn, error) {
+	rows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", literal(tableName)))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var cols []workspace.CanvasColumn
+	for rows.Next() {
+		var cid int
+		var name, typ string
+		var notnull bool
+		var dflt any
+		var pk bool
+		if err := rows.Scan(&cid, &name, &typ, &notnull, &dflt, &pk); err != nil {
+			return nil, err
+		}
+		cols = append(cols, workspace.CanvasColumn{Name: name, Type: typ})
+	}
+	return cols, rows.Err()
+}
 
 // sampleTemplate adds a small orders table and a note, query, chart and test
 // that use it, so the canvas has something to show and sqlgarden test passes.
