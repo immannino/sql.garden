@@ -25,7 +25,7 @@ Created when you import a file, URL, S3 object, or pasted data. Shows the table'
 
 Created when you materialize a query's results with **→ Data** in a query node's footer (or the MCP tool `materialize_query`). Shows the materialized table's schema and row count, marks the card **stale** if its source query changes, and lets you refresh it from that query.
 
-Both imported and materialized tables are saved with your canvas and reload when you open it. Changes you make to them with SQL (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on, from a query node, an ingest node or an AI agent) are saved too. In the browser sandbox, tables last only until you close the tab.
+Both imported and materialized tables are saved with your canvas and reload when you open it. Changes you make to them with SQL (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on, from a query node, an ingest node or an AI agent) are saved too. `DROP TABLE` deletes the saved copy as well (in a workspace folder, the table's file in `data/`), so the table is gone the next time you open the canvas. If you run `BEGIN`, `DROP TABLE` and `COMMIT` one at a time, the saved copy stays. In the browser sandbox, tables last only until you close the tab.
 
 ## Chart node
 

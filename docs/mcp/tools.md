@@ -28,6 +28,8 @@ Execute a SQL query and return the results.
 |-----------|------|----------|-------------|
 | `sql` | string | ✓ | SQL to execute |
 
+Changes to a saved table (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on) are saved. `DROP TABLE` also deletes the table's saved data file.
+
 ---
 
 ### `materialize_query`
