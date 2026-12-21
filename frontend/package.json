@@ -24,6 +24,7 @@
     "canvas-confetti": "^1.9.4",
     "codemirror": "^6.0.2",
     "d3-sankey": "^0.12.3",
+    "dompurify": "^3.5.1",
     "marked": "^18.4.2",
     "mermaid": "^13.0.0",
     "pinia": "^4.1.0",
