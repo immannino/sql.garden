@@ -1,6 +1,6 @@
 # Connections
 
-sql.garden can query live databases in addition to imported files. Connections are managed in **Settings → Connections**.
+sql.garden can query live databases in addition to imported files. Connections are managed in the **Connections** tab of the left sidebar.
 
 ## Supported sources
 
@@ -13,12 +13,12 @@ sql.garden can query live databases in addition to imported files. Connections a
 
 ## Adding a connection
 
-1. Open **Settings → Connections**
-2. Click **Add Connection**
+1. Open the **Connections** tab in the left sidebar
+2. Click **+ Add connection**
 3. Choose the database type and enter connection details
-4. Click **Test** to verify, then **Save**
+4. Click **Save**, then click **Connect** on the saved connection
 
-Once saved, the connection appears in the sidebar. Click it to browse tables — each table opens as a data node on the canvas.
+Once connected, expand a schema in the sidebar to browse tables — click **+** next to a table to create a query node on the canvas.
 
 You can also manage saved connections from a terminal, for example in a setup script, with [`sqlgarden connection`](/cli/connection):
 
@@ -34,12 +34,12 @@ S3 credentials are separate from database connections. Configure them in **Setti
 
 | Field | Description |
 |-------|-------------|
-| Endpoint | Leave blank for AWS S3; set for R2 (`https://<account>.r2.cloudflarestorage.com`) or MinIO |
-| Key ID | AWS access key ID or equivalent |
-| Secret | AWS secret access key or equivalent |
+| Access Key ID | AWS access key ID or equivalent |
+| Secret Access Key | AWS secret access key or equivalent |
 | Region | Required for AWS SigV4 signing (e.g. `us-east-1`) |
+| Endpoint URL | Leave blank for AWS S3; set for R2 (`https://<account>.r2.cloudflarestorage.com`) or MinIO |
 
-Once configured, you can import files via the `s3://` URI scheme or browse your buckets in the S3 panel.
+Once configured, you can import files via the `s3://` URI scheme. To browse files in a bucket, add an **Amazon S3 / R2** connection in the sidebar's **Connections** tab.
 
 ## Where secrets are stored
 

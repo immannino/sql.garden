@@ -1,10 +1,10 @@
 # Educational / Exercise Packs
 
-sql.garden's **AssertionNode** lets you build interactive SQL exercises directly on the canvas. Students write SQL inside the card, press **Run**, and see immediate pass/fail feedback per check. You can chain exercises into a guided lesson, add success text that reveals on completion, and export everything as a single `.sql.garden.json` file to share with others.
+sql.garden's **Exercise node** lets you build interactive SQL exercises directly on the canvas. Students write SQL inside the card, press **Run**, and see immediate pass/fail feedback per check. You can chain exercises into a guided lesson, add success text that reveals on completion, and export everything as a single `.sql.garden.json` file to share with others.
 
-## AssertionNode basics
+## Exercise node basics
 
-An AssertionNode is a self-contained exercise card. It contains:
+An Exercise node is a self-contained exercise card. It contains:
 
 - **Prompt** — Markdown instructions shown to the student (e.g. *"Write a query that returns all rows from `products`"*)
 - **SQL editor** — pre-filled starter SQL that the student edits (e.g. `SELECT ??? FROM products`)
@@ -28,11 +28,11 @@ In Edit mode, open the **Checks** section. Each check has a kind and optional pa
 
 | Kind | Validates |
 |------|-----------|
-| `row_count` | Exact number of rows returned |
+| `row_count` | Number of rows returned matches a comparison (`==`, `>=`, `<=`, `>`, `<`) |
 | `non_empty` | At least one row returned |
 | `no_nulls` | No NULL values in specified column |
 | `column_exists` | A column with the given name is present |
-| `column_value` | A specific cell value matches |
+| `column_value` | A SQL expression evaluated against the result matches an expected value (with optional numeric tolerance) |
 | `set_match` | Result set matches an expected set (order-independent) |
 | `sql_pattern` | Student's SQL contains a required keyword or pattern |
 
@@ -63,7 +63,7 @@ In Edit mode, paste your Markdown into the **Success text** textarea. It support
 
 Open the Exercises Panel with **⇧⌘E** (macOS), **View → Exercises Panel**, or the checklist button in the left rail. It shows:
 
-- All assertion nodes in the current canvas, in chain order
+- All exercise nodes in the current canvas, in chain order
 - Pass / Fail / Pending status for each exercise
 - Attempt count and pass rate per exercise
 - A progress bar across the full set
@@ -73,19 +73,19 @@ Click any exercise row to focus that node on the canvas.
 
 ## Exporting an exercise pack
 
-Right-click any canvas tab → **Export tab**. This downloads a `.sql.garden.json` file containing every node on that tab — QueryNodes, MarkdownNodes, AssertionNodes, and their configuration — ready to share.
+Right-click any canvas tab → **Export tab as .sql.garden.json**. This downloads a `.sql.garden.json` file containing every node on that tab — query nodes, markdown nodes, exercise nodes, and their configuration — ready to share.
 
 The export includes all fields: prompt, starter SQL, checks, success text, and next-lesson links.
 
 ## Importing a pack
 
-Drag-and-drop a `.sql.garden.json` file onto the canvas, or use **File → Import**. The pack is added as a new set of nodes on the active tab.
+Right-click the canvas → **Import nodes from .sql.garden.json…** to pick a `.sql.garden.json` file. On the desktop app, you can also drag-and-drop the file onto the canvas. The pack is added as a new set of nodes on the active tab.
 
-This works on both the **desktop app** and the **web sandbox** at [sql.garden/sandbox](https://sql.garden/sandbox). To share an exercise pack publicly, host the `.sql.garden.json` file anywhere (GitHub Gist, S3, personal site) and tell your students to import it.
+Importing via the canvas menu works on both the **desktop app** and the **web sandbox** at [sql.garden/sandbox](https://sql.garden/sandbox). To share an exercise pack publicly, host the `.sql.garden.json` file anywhere (GitHub Gist, S3, personal site) and tell your students to import it.
 
 ## Creating a pack with MCP
 
-The `add_assertion_node` tool supports all fields needed to author a full lesson programmatically:
+The `add_exercise_node` tool supports all fields needed to author a full lesson programmatically:
 
 ```json
 {
@@ -101,9 +101,9 @@ The `add_assertion_node` tool supports all fields needed to author a full lesson
 A typical workflow:
 1. Use `create_canvas` to make a dedicated canvas tab for the lesson
 2. Add a `add_markdown_node` intro card with context and attribution
-3. Call `add_assertion_node` for each exercise, setting `next_id` to chain them
+3. Call `add_exercise_node` for each exercise, setting `next_id` to chain them
 4. Call `fit_view` so everything is visible
-5. Right-click the tab → **Export tab** to download the finished pack
+5. Right-click the tab → **Export tab as .sql.garden.json** to download the finished pack
 
 ## Attribution and licensing
 

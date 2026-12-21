@@ -14,7 +14,7 @@ sqlgarden config unset <setting>
 
 ## Description
 
-These are the settings from the app's Settings window. If the app is open, it applies a change within a second.
+`theme` and `s3.*` are the settings from the app's Settings window; `ai.*` configures the app's backend AI settings in `state.db`. If the app is open, it applies a change within a second.
 
 ### Settings
 

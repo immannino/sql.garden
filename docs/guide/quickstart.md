@@ -6,12 +6,11 @@ Launch sql.garden. You'll land on an empty infinite canvas.
 
 ## 2. Import some data
 
-**Drag and drop** a CSV or Parquet file onto the canvas — it loads instantly into DuckDB and appears as a data node.
+**Drag and drop** a CSV or Parquet file onto the canvas — it loads instantly into DuckDB and appears as a table node.
 
 Or click **Import** in the toolbar (**File → Import Data…**, **⌘I**):
-- **File** — opens a file picker (CSV, Parquet, JSON, NDJSON)
-- **URL** — paste a public URL to a data file
-- **S3** — load from S3, R2, or MinIO (configure credentials in Settings → S3)
+- **Files** — click the drop zone to pick local files (CSV, TSV, Parquet, JSON, JSONL), or paste a public URL or `s3://` URI (configure S3 credentials in **Settings → S3 Storage**)
+- **Paste** — paste CSV, TSV, or JSON directly from the clipboard
 
 To explore first, **File → Open Sample…** opens a ready-made canvas.
 

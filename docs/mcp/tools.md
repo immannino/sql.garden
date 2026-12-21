@@ -81,7 +81,7 @@ _No parameters._
 ---
 
 ### `list_canvas_nodes`
-Return all nodes on the canvas with their IDs, kinds, positions, and sizes.
+Return query and data nodes on the canvas with their kind, ID, name, and canvas ID.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -96,7 +96,7 @@ Create a new canvas tab and switch to it.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `name` | string | | Display name for the new tab (default: `Canvas N`) |
+| `name` | string | | Display name for the new tab (default: `New Canvas`) |
 
 Returns the new canvas ID in the response text — capture it to target subsequent node-creation calls.
 
@@ -174,17 +174,12 @@ Add a chart node that visualizes query results.
 | `cell` | Cell grid | X: category · Y: category · Color: numeric |
 | `pie` | Pie | X: label column · Y: value column |
 | `donut` | Donut | X: label column · Y: value column |
-| `histogram` | Histogram | X: numeric column to bin |
-| `boxplot` | Box plot | X: category (group) · Y: numeric |
-| `sankey` | Sankey | X: source column · Y: target column · Color: value column |
 | `waterfall` | Waterfall | X: category · Y: numeric (positive = gain, negative = loss) |
-| `heatmap` | Heatmap | X: column · Y: row · Color: numeric value |
+| `heatmap` | Heatmap | X: numeric · Y: numeric (2D density) |
 | `scatter-matrix` | Scatter matrix | X/Y: two or more numeric columns |
-| `number` | Big number | First row · first numeric column |
-| `boolean` | Status badge | First row · first boolean-like column |
-| `conditional` | Conditional | Any column · rules evaluated top-to-bottom |
-| `mermaid` | Mermaid diagram | No data — write diagram syntax directly in chart SQL field |
-| `table` | Table | All result columns shown (configurable per-column) |
+| `number` | Big number | Y: value column (first row) |
+| `boolean` | Status badge | Y: value column (first row) |
+| `conditional` | Conditional | Y: value column (first row) · rules evaluated top-to-bottom |
 
 ---
 
@@ -280,12 +275,12 @@ Create a TestNode that runs a SQL query on a schedule or manually and validates 
 ## Node manipulation
 
 ### `update_query_node`
-Edit an existing query node's SQL or display name in place.
+Overwrite an existing query node's SQL and optionally rename it in place.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `node_id` | string | ✓ | ID from `list_canvas_nodes` |
-| `sql` | string | | New SQL (omit to keep current) |
+| `sql` | string | ✓ | New SQL |
 | `name` | string | | New display name (omit to keep current) |
 
 ---

@@ -98,7 +98,7 @@ Then, in a query: `SELECT * FROM warehouse.public.orders LIMIT 10`.
 Change things later:
 
 ```sh
-sqlgarden connection set warehouse --rename "Warehouse (prod)"
+sqlgarden connection set warehouse --rename "Warehouse Prod"
 sqlgarden connection set warehouse_prod --dsn     # asks for the new connection string
 sqlgarden connection rm lake
 ```

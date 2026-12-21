@@ -4,11 +4,11 @@
 
 Drop any supported file directly onto the canvas. sql.garden detects the format and loads it into DuckDB automatically.
 
-**Supported formats:** CSV, TSV, Parquet, JSON, NDJSON
+**Supported formats:** CSV, TSV, Parquet, JSON, JSONL (plus SQLite `.sqlite`/`.db` and DuckDB `.duckdb` files on desktop)
 
 ## Import File
 
-Use the toolbar **Import → File** to open a file picker. The file is read once and the data is stored in DuckDB — the original file is not needed after import.
+Click **Import** in the toolbar (or **File → Import Data…**) and click the drop zone in the **Files** tab to open a file picker. The file is read once and the data is stored in DuckDB — the original file is not needed after import.
 
 ## Import URL
 
@@ -32,9 +32,9 @@ s3://my-bucket/data/orders.parquet
 s3://my-bucket/logs/2024/events.json
 ```
 
-## Import CSV data
+## Paste data
 
-Paste raw CSV text directly from the clipboard. Useful for quick one-off exploration without creating a file.
+Open the **Paste** tab in the Import modal to paste raw CSV, TSV, or JSON directly from the clipboard. Useful for quick one-off exploration without creating a file.
 
 ## Sample datasets
 
