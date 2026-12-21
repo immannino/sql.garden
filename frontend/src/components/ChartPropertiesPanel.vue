@@ -3,28 +3,49 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import SqlEditor from './SqlEditor.vue'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 import { useSchemaStore } from '../stores/schema'
-import type { TableColumnConfig, ColumnFormatType, ColumnAlign, DatePattern } from '../stores/schema'
+import type { ChartNode, TableColumnConfig, ColumnFormatType, ColumnAlign, DatePattern } from '../stores/schema'
 import { useChartPanel } from '../composables/useChartPanel'
 import { useChartResults } from '../composables/useChartResults'
 import { useQueryResults } from '../composables/useQueryResults'
 import { useDuckDB } from '../composables/useDuckDB'
 
+// The panel edits the chart open in the sidebar, or, in the preview window
+// (embedded), a draft copy that the window saves on Apply.
+const props = defineProps<{ draft?: ChartNode | null; embedded?: boolean }>()
+
 const schemaStore = useSchemaStore()
 const { sqlSchema } = useSchemaCompletions()
-const { panelChartId, closePanel } = useChartPanel()
+const { panelChartId, closePanel, openPreview } = useChartPanel()
 const { chartResults, setChartResult } = useChartResults()
 const { results: queryResults, setResult } = useQueryResults()
 const { queryPreview } = useDuckDB()
 
 // ── Current chart node ────────────────────────────────────────────────────────
 const node = computed(() => {
+  if (props.draft) return props.draft
   if (!panelChartId.value) return null
   const n = schemaStore.nodes.find((n) => n.id === panelChartId.value)
   return n?.kind === 'chart' ? n : null
 })
 
 // Close if chart node is deleted
-watch(node, (n) => { if (!n) closePanel() })
+watch(node, (n) => { if (!n && !props.embedded) closePanel() })
+
+// ── Applying edits ────────────────────────────────────────────────────────────
+type ChartPatch = Parameters<typeof schemaStore.updateChartConfig>[1]
+
+// The sidebar edits the chart as you go; the first edit to a chart marks an
+// undo step, so one ⌘Z takes back that round of edits.
+let undoMarkedFor: string | null = null
+watch(() => node.value?.id, () => { undoMarkedFor = null })
+
+function update(patch: ChartPatch) {
+  const n = node.value
+  if (!n) return
+  if (props.draft) { Object.assign(props.draft, patch); return }
+  if (undoMarkedFor !== n.id) { schemaStore.snapshot(); undoMarkedFor = n.id }
+  schemaStore.updateChartConfig(n.id, patch)
+}
 
 // ── Chart type info ───────────────────────────────────────────────────────────
 const CHART_TYPES = [
@@ -108,7 +129,7 @@ watch(node, (n) => { if (n) localSql.value = n.sql }, { immediate: true })
 
 function onSqlChange(value: string) {
   localSql.value = value
-  if (node.value) schemaStore.updateChartConfig(node.value.id, { sql: localSql.value })
+  if (node.value) update({ sql: localSql.value })
 }
 
 // ── Run inline SQL ────────────────────────────────────────────────────────────
@@ -124,7 +145,7 @@ async function runInline() {
   setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const result = await queryPreview(sql)
-    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
+    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg
@@ -177,32 +198,32 @@ async function runLinked() {
 // ── Config helpers ────────────────────────────────────────────────────────────
 function setChartType(type: ChartTypeValue) {
   if (!node.value) return
-  schemaStore.updateChartConfig(node.value.id, { chartType: type })
+  update({ chartType: type })
 }
 
 function setSource(mode: 'inline' | string) {
   if (!node.value) return
-  schemaStore.updateChartConfig(node.value.id, { sourceId: mode === 'inline' ? null : mode })
+  update({ sourceId: mode === 'inline' ? null : mode })
 }
 
 function setColumn(field: 'xColumn' | 'yColumn' | 'colorColumn' | 'labelColumn', val: string) {
   if (!node.value) return
-  schemaStore.updateChartConfig(node.value.id, { [field]: val || undefined })
+  update({ [field]: val || undefined })
 }
 
 function updateMatrixColumns(cols: string[]) {
   if (!node.value) return
-  schemaStore.updateChartConfig(node.value.id, { matrixColumns: cols })
+  update({ matrixColumns: cols })
 }
 
 function setTextField(field: 'chartLabel' | 'trueText' | 'falseText', val: string) {
   if (!node.value) return
-  schemaStore.updateChartConfig(node.value.id, { [field]: val || undefined })
+  update({ [field]: val || undefined })
 }
 
 function setColor(field: 'trueColor' | 'falseColor', val: string) {
   if (!node.value) return
-  schemaStore.updateChartConfig(node.value.id, { [field]: val })
+  update({ [field]: val })
 }
 
 // ── Mermaid code local state ──────────────────────────────────────────────────
@@ -211,28 +232,28 @@ watch(node, (n) => { if (n) localMermaid.value = n.mermaidCode ?? '' }, { immedi
 
 function onMermaidInput(e: Event) {
   localMermaid.value = (e.target as HTMLTextAreaElement).value
-  if (node.value) schemaStore.updateChartConfig(node.value.id, { mermaidCode: localMermaid.value })
+  if (node.value) update({ mermaidCode: localMermaid.value })
 }
 
 // ── Condition rules ───────────────────────────────────────────────────────────
 function addCondition() {
   if (!node.value) return
   const conds = [...(node.value.conditions ?? []), { match: '', label: '', color: '#6b7280' }]
-  schemaStore.updateChartConfig(node.value.id, { conditions: conds })
+  update({ conditions: conds })
 }
 
 function updateCondition(i: number, field: 'match' | 'label' | 'color', val: string) {
   if (!node.value) return
   const conds = [...(node.value.conditions ?? [])]
   conds[i] = { ...conds[i], [field]: val }
-  schemaStore.updateChartConfig(node.value.id, { conditions: conds })
+  update({ conditions: conds })
 }
 
 function removeCondition(i: number) {
   if (!node.value) return
   const conds = [...(node.value.conditions ?? [])]
   conds.splice(i, 1)
-  schemaStore.updateChartConfig(node.value.id, { conditions: conds })
+  update({ conditions: conds })
 }
 
 // ── Table column config ───────────────────────────────────────────────────────
@@ -244,7 +265,7 @@ function setColConfig(col: string, patch: Partial<TableColumnConfig>) {
   if (!node.value) return
   const current = { ...(node.value.tableColumnConfigs ?? {}) }
   current[col] = { ...current[col], ...patch }
-  schemaStore.updateChartConfig(node.value.id, { tableColumnConfigs: current })
+  update({ tableColumnConfigs: current })
 }
 
 function toggleColHidden(col: string) {
@@ -271,7 +292,7 @@ const DATE_PATTERNS: { value: DatePattern; label: string }[] = [
 
 // ── Escape key ────────────────────────────────────────────────────────────────
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') closePanel()
+  if (e.key === 'Escape' && !props.embedded) closePanel()
 }
 
 onMounted(() => window.addEventListener('keydown', onKeydown))
@@ -282,9 +303,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 <template>
   <Transition name="panel-slide">
-    <div v-if="node" class="props-panel" @mousedown.stop>
+    <div v-if="node" class="props-panel" :class="{ embedded }" @mousedown.stop>
       <!-- Header -->
-      <div class="pp-header">
+      <div v-if="!embedded" class="pp-header">
         <svg class="pp-header-icon" viewBox="0 0 12 12" fill="none">
           <line x1="1" y1="3" x2="11" y2="3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
           <line x1="1" y1="6" x2="11" y2="6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
@@ -293,7 +314,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <circle cx="8" cy="9" r="1.5" fill="var(--surface-2)" stroke="currentColor" stroke-width="1.1"/>
         </svg>
         <span class="pp-header-title">{{ node.name }}</span>
-        <button class="pp-close" title="Close (Esc)" @click="closePanel">
+        <button
+          v-if="!embedded"
+          class="pp-expand"
+          title="Edit with a larger preview, and Apply or Cancel"
+          @click="openPreview(node.id)"
+        >
+          <svg viewBox="0 0 10 10" fill="none">
+            <path d="M6 1.5h2.5V4M4 8.5H1.5V6M8.5 1.5L5.5 4.5M1.5 8.5l3-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Preview
+        </button>
+        <button v-if="!embedded" class="pp-close" title="Close (Esc)" @click="closePanel">
           <svg viewBox="0 0 10 10" fill="none">
             <path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg>
@@ -363,7 +395,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <template v-if="!node.sourceId">
             <SqlEditor
               :model-value="localSql"
-              :height="120"
+              :height="embedded ? 260 : 120"
               :schema="sqlSchema"
               @update:model-value="onSqlChange"
               @run="runInline"
@@ -830,6 +862,34 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   flex-shrink: 0;
 }
 .pp-close svg { width: 9px; height: 9px; }
+
+.pp-expand {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  font-size: 11px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.pp-expand svg { width: 9px; height: 9px; }
+.pp-expand:hover { color: var(--text-primary); background: var(--surface-2); }
+
+/* In the preview window the panel is the left pane, not a drawer. */
+.props-panel.embedded .mermaid-editor { max-height: none; min-height: 320px; }
+.props-panel.embedded {
+  position: static;
+  width: auto;
+  height: 100%;
+  border-left: none;
+  box-shadow: none;
+  z-index: auto;
+}
 .pp-close:hover { color: var(--text-primary); background: var(--surface-2); }
 
 .pp-body {

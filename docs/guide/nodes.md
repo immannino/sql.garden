@@ -26,6 +26,12 @@ Created automatically when you import a file or connect to a database table. Sho
 
 Visualizes query results. Pick a chart type, then map your columns to the available axes.
 
+### Editing a chart
+
+The sliders button in a chart's header (or right-click → **Edit Chart…**) opens its settings in a sidebar: chart type, data source and columns, plus options for the chosen type. Changes show on the canvas as you make them, and **⌘Z** takes back one round of edits.
+
+For a closer look, click **Preview** in the sidebar (or right-click → **Edit with Preview…**). The same settings open in a larger window, next to a preview of the chart that can fill the window or show the chart at its size on the canvas. Nothing changes on the canvas until you click **Apply** (**⌘S**). **Cancel** (**Esc**) throws your changes away. This works well for charts with many settings, such as tables, Status rules, Mermaid diagrams and charts with their own SQL.
+
 ### Plot charts
 
 | Type | Value | Best for |

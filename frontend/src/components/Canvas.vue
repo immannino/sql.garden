@@ -13,6 +13,7 @@ import TestCard from './TestCard.vue'
 import CanvasLineage from './canvas/CanvasLineage.vue'
 import CanvasHud from './canvas/CanvasHud.vue'
 import CanvasGrid from './canvas/CanvasGrid.vue'
+import { useChartPanel } from '../composables/useChartPanel'
 import NodePlaceholder from './canvas/NodePlaceholder.vue'
 import type { CanvasView, DragOffset } from './canvas/types'
 import { useSchemaStore } from '../stores/schema'
@@ -33,6 +34,7 @@ const autoSize = useAutoSize()
 const { selectedIds, selectNode, clearSelection } = useSelection()
 const { openCanvasMenu } = useContextMenu()
 const { dropTable } = useTableOps()
+const { previewChartId } = useChartPanel()
 const { pinned } = useCanvasPins()
 const { pendingFullscreenId } = usePendingFullscreen()
 
@@ -494,6 +496,8 @@ function onMouseUp() {
 }
 
 function onKeyDown(e: KeyboardEvent) {
+  // The chart preview window is open over the canvas: leave its keys alone.
+  if (previewChartId.value) return
   const tag = (document.activeElement as HTMLElement)?.tagName
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || (document.activeElement as HTMLElement)?.isContentEditable
 

@@ -20,7 +20,9 @@ import { fitTableChart } from '../lib/autoSize'
 import { registerReportCapture } from '../composables/useReportCapture'
 import { escapeHtml, type ChartCapture } from '../lib/report'
 
-const props = defineProps<{ node: ChartNode; selected?: boolean }>()
+// preview: drawn in the chart preview window from a draft copy of the node,
+// so the card can't be moved, resized or changed from its header there.
+const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean }>()
 const emit = defineEmits<{
   dragStart: [{ id: string; mouseX: number; mouseY: number; shiftKey: boolean }]
   resizeStart: [{ id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }]
@@ -48,7 +50,7 @@ function toggleChartOnly(e: MouseEvent) {
 
 // ── Drag ──────────────────────────────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
-  if (e.button !== 0) return
+  if (e.button !== 0 || props.preview) return
   e.stopPropagation()
   emit('dragStart', { id: props.node.id, mouseX: e.clientX, mouseY: e.clientY, shiftKey: e.shiftKey })
 }
@@ -281,10 +283,12 @@ function tableFit(): { w: number; h: number } | null {
 }
 watch([effectiveData, isTableType, () => props.node.tableColumnConfigs], () => {
   const fit = tableFit()
-  if (fit) autoSize.fitToData(props.node.id, fit)
+  if (fit && !props.preview) autoSize.fitToData(props.node.id, fit)
 }, { deep: true })
-const unregisterFitter = autoSize.registerContentFitter(props.node.id, tableFit)
-onUnmounted(unregisterFitter)
+if (!props.preview) {
+  const unregisterFitter = autoSize.registerContentFitter(props.node.id, tableFit)
+  onUnmounted(unregisterFitter)
+}
 
 function relativeTime(d: Date): string {
   const diff = Date.now() - d.getTime()
@@ -813,7 +817,7 @@ function captureForReport(): ChartCapture | null {
   return msg ? { error: msg } : null
 }
 
-onUnmounted(registerReportCapture(props.node.id, captureForReport))
+if (!props.preview) onUnmounted(registerReportCapture(props.node.id, captureForReport))
 
 async function downloadSvg() {
   showExportMenu.value = false
@@ -892,11 +896,11 @@ onUnmounted(() => {
 <template>
   <div
     class="chart-card"
-    :class="{ selected }"
+    :class="{ selected, preview }"
     :data-node-id="node.id"
     :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w ?? 340}px` }"
     @mousedown="onMouseDown"
-    @contextmenu.prevent.stop="openNodeMenu(node.id, $event.clientX, $event.clientY)"
+    @contextmenu.prevent.stop="!preview && openNodeMenu(node.id, $event.clientX, $event.clientY)"
   >
     <!-- Header -->
     <div class="card-header" :style="{ background: node.color }">
@@ -914,11 +918,12 @@ onUnmounted(() => {
         @keydown="onRenameKeydown"
         @blur="commitRename"
       />
-      <span v-else class="card-name" title="Double-click to rename" @mousedown.stop @dblclick="startRename">
+      <span v-else class="card-name" :title="preview ? undefined : 'Double-click to rename'" @mousedown.stop @dblclick="!preview && startRename($event)">
         {{ node.name }}
       </span>
 
       <!-- Properties panel toggle -->
+      <template v-if="!preview">
       <button
         class="collapse-btn props-btn"
         title="Edit chart properties"
@@ -947,8 +952,10 @@ onUnmounted(() => {
         </svg>
       </button>
 
+      </template>
+
       <!-- Chart image export -->
-      <div v-if="isPlotType || isSankeyType || isScatterMatrix" class="export-img-wrap">
+      <div v-if="!preview && (isPlotType || isSankeyType || isScatterMatrix)" class="export-img-wrap">
         <button
           class="collapse-btn"
           title="Export chart image"
@@ -983,6 +990,7 @@ onUnmounted(() => {
         </svg>
       </button>
 
+      <template v-if="!preview">
       <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
 
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
@@ -1006,6 +1014,7 @@ onUnmounted(() => {
           <path d="M3.5 3.5l.7 6h3.6l.7-6" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
+      </template>
     </div>
 
     <!-- Result truncated to RESULT_ROW_LIMIT: say so rather than chart a silent subset -->
@@ -1155,7 +1164,7 @@ onUnmounted(() => {
     </div>
 
     <!-- Resize handles -->
-    <template v-if="!isCollapsed">
+    <template v-if="!isCollapsed && !preview">
       <div class="rh-e"  @mousedown.stop="startResize($event, 'e')" />
       <div class="rh-s"  @mousedown.stop="startResize($event, 's')" />
       <div class="rh-se" @mousedown.stop="startResize($event, 'se')">
@@ -1181,6 +1190,7 @@ onUnmounted(() => {
   transition: box-shadow 0.15s, border-color 0.15s;
 }
 .chart-card:active { cursor: grabbing; }
+.chart-card.preview { position: relative; cursor: default; user-select: text; }
 .chart-card.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2), 0 4px 16px rgba(0, 0, 0, 0.4);
