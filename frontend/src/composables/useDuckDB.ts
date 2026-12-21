@@ -129,7 +129,7 @@ async function importTableFromJSON(tableName: string, jsonRows: string): Promise
   // Web (WASM): register as a virtual file and read with DuckDB
   const buf = new TextEncoder().encode(jsonRows)
   await registerFile('_sqg_import.json', buf)
-  await exec(`CREATE OR REPLACE TABLE "${tableName}" AS FROM read_json_auto('_sqg_import.json')`)
+  await exec(`CREATE OR REPLACE TABLE "${tableName.replace(/"/g, '""')}" AS FROM read_json_auto('_sqg_import.json')`)
 }
 
 async function importSqliteFromPath(filePath: string, prefix = ''): Promise<string[]> {

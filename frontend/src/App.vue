@@ -15,6 +15,7 @@ import SettingsModal from './components/SettingsModal.vue'
 import DatasetPickerModal from './components/DatasetPickerModal.vue'
 import ChartPropertiesPanel from './components/ChartPropertiesPanel.vue'
 import ChartPreviewModal from './components/ChartPreviewModal.vue'
+import ImportReviewModal from './components/ImportReviewModal.vue'
 import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
 import HelpPanel from './components/HelpPanel.vue'
 import SearchPalette from './components/SearchPalette.vue'
@@ -41,6 +42,7 @@ import { useExerciseResults } from './composables/useExerciseResults'
 import { useAutoSize, installAutoSize } from './composables/useAutoSize'
 import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
+import { parseBundle, cleanNodes, type BundleNode } from './lib/bundle'
 import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
@@ -442,12 +444,7 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
     try {
       const { ReadTextFile } = await import('../bindings/sql.garden/app')
       const text = await ReadTextFile(path)
-      const bundle = JSON.parse(text)
-      if (bundle.version === 1 && Array.isArray(bundle.nodes)) {
-        await importNodeBundle(bundle.nodes)
-      } else {
-        throw new Error('Not a valid node bundle')
-      }
+      await reviewAndImport(path, parseBundle(text))
     } catch (err) {
       loadError.value = `Node import failed: ${err instanceof Error ? err.message : String(err)}`
       setTimeout(() => { loadError.value = null }, 6000)
@@ -610,12 +607,18 @@ function serializeForExport(node: CanvasNode): Record<string, unknown> {
 
 const CLIPBOARD_TAG = '__sqlgarden_nodes__'
 
+// What this window last copied. Nodes from anywhere else (another window, or a
+// web page that wrote to the clipboard) are reviewed before they're pasted.
+let lastCopied = ''
+
 async function copySelectedToClipboard() {
   const ids = [...selectedIds.value]
   if (!ids.length) return
   const toCopy = schemaStore.nodes.filter(n => ids.includes(n.id))
   try {
-    await navigator.clipboard.writeText(JSON.stringify({ [CLIPBOARD_TAG]: true, nodes: toCopy.map(serializeForExport) }))
+    const text = JSON.stringify({ [CLIPBOARD_TAG]: true, nodes: toCopy.map(serializeForExport) })
+    await navigator.clipboard.writeText(text)
+    lastCopied = text
   } catch { /* clipboard access denied */ }
 }
 
@@ -625,7 +628,9 @@ async function pasteFromClipboard() {
     if (!text) return
     const data = JSON.parse(text)
     if (data[CLIPBOARD_TAG] !== true || !Array.isArray(data.nodes)) return
-    await importNodeBundle(data.nodes)
+    const nodes = cleanNodes(data.nodes)
+    if (text === lastCopied) await importNodeBundle(nodes)
+    else await reviewAndImport('Clipboard', nodes)
   } catch { /* not our format or access denied */ }
 }
 
@@ -694,28 +699,51 @@ async function onNodeImportFile(e: Event) {
   if (!file) return
   try {
     const text = await file.text()
-    const bundle = JSON.parse(text)
-    if (bundle.version !== 1 || !Array.isArray(bundle.nodes)) throw new Error('Not a valid node bundle (expected version:1)')
-    await importNodeBundle(bundle.nodes)
+    await reviewAndImport(file.name, parseBundle(text))
   } catch (err) {
     loadError.value = `Node import failed: ${err instanceof Error ? err.message : String(err)}`
     setTimeout(() => { loadError.value = null }, 6000)
   }
 }
 
-async function importNodeBundle(rawNodes: Record<string, unknown>[]) {
+// ── Import review ─────────────────────────────────────────────────────────────
+const pendingReview = ref<{ source: string; nodes: BundleNode[]; done: (ok: boolean) => void } | null>(null)
+let reviews: Promise<unknown> = Promise.resolve()
+
+/** Shows the code in nodes, and imports them if the user accepts. One at a time. */
+function reviewAndImport(source: string, nodes: BundleNode[]): Promise<void> {
+  if (!nodes.length) return Promise.reject(new Error('The file has no cards in it'))
+  const next = reviews.then(async () => {
+    const ok = await new Promise<boolean>((done) => { pendingReview.value = { source, nodes, done } })
+    pendingReview.value = null
+    if (ok) await importNodeBundle(nodes)
+  })
+  reviews = next.catch(() => {})
+  return next
+}
+
+async function importNodeBundle(rawNodes: BundleNode[]) {
   if (!rawNodes.length) return
   schemaStore.snapshot()
 
   const idMap: Record<string, string> = {}
-  const existingNames = new Set(schemaStore.nodes.map((n) => n.name))
+  // Cards that bring their own rows create a table, replacing any of the same
+  // name, so those also avoid the tables on other canvases. (A pasted card has
+  // no rows and keeps using the table it names.) DuckDB names ignore case.
+  const hasRows = (n: BundleNode) => (n.kind === 'data' || n.kind === 'table') && Array.isArray(n._rows) && n._rows.length > 0
+  const tableNames = new Set<string>()
+  const existingNames = new Set(schemaStore.nodes.map((n) => n.name.toLowerCase()))
+  if (rawNodes.some(hasRows)) {
+    const tables = await query('SELECT table_name FROM duckdb_tables() UNION SELECT view_name FROM duckdb_views() WHERE NOT internal')
+    for (const row of tables.rows) tableNames.add(String(row.table_name).toLowerCase())
+  }
   const ts = Date.now()
 
-  function uniqueName(base: string): string {
+  function uniqueName(base: string, newTable: boolean): string {
     let name = base
     let i = 2
-    while (existingNames.has(name)) name = `${base}_${i++}`
-    existingNames.add(name)
+    while (existingNames.has(name.toLowerCase()) || (newTable && tableNames.has(name.toLowerCase()))) name = `${base}_${i++}`
+    existingNames.add(name.toLowerCase())
     return name
   }
 
@@ -737,7 +765,7 @@ async function importNodeBundle(rawNodes: Record<string, unknown>[]) {
     const oldId = String(node.id ?? '')
     const newId = `${node.kind}_imp_${ts}_${i}`
     if (oldId) idMap[oldId] = newId
-    const name = uniqueName(String(node.name ?? `imported_${i}`))
+    const name = uniqueName(String(node.name ?? `imported_${i}`), hasRows(node))
     const x = (typeof node.x === 'number' ? node.x : 0) + dx
     const y = (typeof node.y === 'number' ? node.y : 0) + dy
     const base = { id: newId, name, x, y, color: node.color, w: node.w, h: node.h, viewMode: node.viewMode }
@@ -761,6 +789,7 @@ async function importNodeBundle(rawNodes: Record<string, unknown>[]) {
         labelColumn: node.labelColumn,
         chartLabel: node.chartLabel,
         mermaidCode: node.mermaidCode,
+        matrixColumns: Array.isArray(node.matrixColumns) ? node.matrixColumns.map(String) : undefined,
         conditions: node.conditions,
         tableColumnConfigs: node.tableColumnConfigs,
         trueText: node.trueText,
@@ -778,6 +807,16 @@ async function importNodeBundle(rawNodes: Record<string, unknown>[]) {
         conflictMode: node.conflictMode ?? 'append',
         interval: node.interval ?? 0,
       })
+    } else if (node.kind === 'test') {
+      schemaStore.addTestNode({
+        ...base,
+        sql: node.sql ?? '',
+        assertionMode: node.assertionMode ?? 'no_rows',
+        expectedValue: node.expectedValue,
+        operator: node.operator,
+        interval: node.interval ?? 0,
+        history: [],
+      })
     } else if (node.kind === 'exercise') {
       schemaStore.addExerciseNode({
         ...base,
@@ -791,10 +830,10 @@ async function importNodeBundle(rawNodes: Record<string, unknown>[]) {
     } else if (node.kind === 'data' || node.kind === 'table') {
       let columns = Array.isArray(node.columns) ? node.columns : []
       let rowCount = typeof node.rowCount === 'number' ? node.rowCount : 0
-      if (Array.isArray(node._rows) && node._rows.length > 0) {
+      if (hasRows(node)) {
         await importTableFromJSON(name, JSON.stringify(node._rows))
         columns = await getTableInfo(name)
-        const rc = await query(`SELECT COUNT(*) AS n FROM "${name}"`)
+        const rc = await query(`SELECT COUNT(*) AS n FROM "${name.replace(/"/g, '""')}"`)
         rowCount = Number(rc.rows[0]?.n ?? 0)
       }
       if (node.kind === 'data') {
@@ -820,10 +859,9 @@ async function confirmPackImport() {
       if (!resp.ok) throw new Error(`Server returned ${resp.status}`)
       text = await resp.text()
     }
-    const bundle = JSON.parse(text)
-    if (bundle.version !== 1 || !Array.isArray(bundle.nodes)) throw new Error('Not a valid sql.garden pack (expected version:1)')
-    await importNodeBundle(bundle.nodes)
+    const nodes = parseBundle(text)
     pendingPackUrl.value = null
+    await reviewAndImport(packURL, nodes)
   } catch (err) {
     loadError.value = `Pack import failed: ${err instanceof Error ? err.message : String(err)}`
     setTimeout(() => { loadError.value = null }, 8000)
@@ -2080,18 +2118,25 @@ onUnmounted(async () => {
 
     <!-- sqlgarden:// deep-link import confirmation -->
     <Teleport to="body">
+      <ImportReviewModal
+        v-if="pendingReview"
+        :source="pendingReview.source"
+        :nodes="pendingReview.nodes"
+        @cancel="pendingReview.done(false)"
+        @confirm="pendingReview.done(true)"
+      />
       <div v-if="pendingPackUrl" class="pack-import-backdrop" @mousedown.self="pendingPackUrl = null">
         <div class="pack-import-dialog">
-          <h3 class="pack-import-title">Import pack?</h3>
+          <h3 class="pack-import-title">Download this file?</h3>
           <p class="pack-import-body">
-            The following URL wants to add nodes and SQL to your canvas.
-            Only import packs from sources you trust.
+            A link asked sql.garden to import cards from this address.
+            You can review their SQL before anything is added.
           </p>
           <code class="pack-import-url">{{ pendingPackUrl }}</code>
           <div class="pack-import-actions">
             <button class="pack-btn-cancel" :disabled="packImporting" @click="pendingPackUrl = null">Cancel</button>
             <button class="pack-btn-import" :disabled="packImporting" @click="confirmPackImport">
-              {{ packImporting ? 'Importing…' : 'Import' }}
+              {{ packImporting ? 'Downloading…' : 'Download' }}
             </button>
           </div>
         </div>

@@ -81,6 +81,10 @@ The export includes all fields: prompt, starter SQL, checks, success text, and n
 
 Right-click the canvas → **Import nodes from .sql.garden.json…** to pick a `.sql.garden.json` file. On the desktop app, you can also drag-and-drop the file onto the canvas. The pack is added as a new set of nodes on the active tab.
 
+Before anything is added, sql.garden shows all the SQL in the file, when each piece runs, and which pieces use files or the network or change data. Queries and charts run as soon as you import them, so import only what you trust. The SQL behind an exercise's checks is folded, since it can give away the answer. You see the same review for `sqlgarden://import` links and for nodes pasted from another window.
+
+If the pack has a table with the same name as one you already have, it's added under a new name (`orders_2`) and yours is left alone.
+
 Importing via the canvas menu works on both the **desktop app** and the **web sandbox** at [sql.garden/sandbox](https://sql.garden/sandbox). To share an exercise pack publicly, host the `.sql.garden.json` file anywhere (GitHub Gist, S3, personal site) and tell your students to import it.
 
 ## Creating a pack with MCP
