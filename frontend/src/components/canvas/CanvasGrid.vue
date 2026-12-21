@@ -13,10 +13,21 @@ const patternId = `canvas-grid-${useId()}`
 
 const GRID = 24
 const DOT_R = 1.5 // screen px, constant across zoom levels
+const MIN_GAP = 20 // screen px between dots; the gap stays in [MIN_GAP, 2 * MIN_GAP)
 
+// The dots keep their size and spacing on screen at every zoom: zoomed out,
+// every 2nd, 4th… dot is drawn; zoomed in, dots fill in between. They stay on
+// the canvas lattice (GRID / 2 + n * GRID), so they still line up with nodes.
+const cell = computed(() => {
+  const k = Math.ceil(Math.log2(MIN_GAP / (GRID * props.view.zoom.value)))
+  return GRID * 2 ** k
+})
 const transform = computed(() => {
   const { x, y } = props.view.pan.value
-  return `translate(${x} ${y}) scale(${props.view.zoom.value})`
+  const z = props.view.zoom.value
+  // The dot sits mid-cell; shift the pattern so it lands on GRID / 2 + n * cell.
+  const off = (GRID / 2 - cell.value / 2) * z
+  return `translate(${x + off} ${y + off}) scale(${z})`
 })
 const dotR = computed(() => DOT_R / props.view.zoom.value)
 </script>
@@ -25,8 +36,8 @@ const dotR = computed(() => DOT_R / props.view.zoom.value)
   <div class="canvas-grid">
     <svg v-if="showGrid" class="canvas-grid-svg" aria-hidden="true">
       <defs>
-        <pattern :id="patternId" :width="GRID" :height="GRID" patternUnits="userSpaceOnUse" :patternTransform="transform">
-          <circle :cx="GRID / 2" :cy="GRID / 2" :r="dotR" fill="#2d3748" />
+        <pattern :id="patternId" :width="cell" :height="cell" patternUnits="userSpaceOnUse" :patternTransform="transform">
+          <circle :cx="cell / 2" :cy="cell / 2" :r="dotR" fill="#2d3748" />
         </pattern>
       </defs>
       <rect width="100%" height="100%" :fill="`url(#${patternId})`" />
