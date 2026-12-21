@@ -27,7 +27,10 @@ func NewID(prefix string) string {
 
 // AddNode writes one node file into a canvas folder's nodes/ and adds its id
 // to the end of canvas.yml's order, so nodes keep the order they were added
-// in. It adds no layout line: the app places the node below the others, as it
+// in. The order is rewritten as the canvas reads now (nodes missing from it,
+// such as files dropped in by hand, keep their place ahead of the new one;
+// ids with no file are dropped), and canvas.yml is checked before the node
+// file is written, so a canvas.yml it can't update leaves no file behind. It adds no layout line: the app places the node below the others, as it
 // does for any dropped-in file. n needs "kind" and "name"; an id is generated
 // when it has none. It returns the file's path and the node's id.
 func AddNode(dir, canvasFolder string, n Node) (string, string, error) {
@@ -88,47 +91,52 @@ func AddNode(dir, canvasFolder string, n Node) (string, string, error) {
 	file := uniqueName(base+"."+spec.token+"."+spec.ext, used, func(s string, i int) string {
 		return fmt.Sprintf("%s-%d.%s.%s", base, i, spec.token, spec.ext)
 	})
+	order := make([]string, 0, len(st.Canvases[ci].Nodes)+1)
+	for _, x := range st.Canvases[ci].Nodes {
+		order = append(order, str(x["id"]))
+	}
+	cyml := filepath.Join(dir, "canvases", canvasFolder, "canvas.yml")
+	cdata, err := withOrder(cyml, append(order, id))
+	if err != nil {
+		return "", "", err
+	}
 	path := filepath.Join(nodesDir, file)
 	if err := writeFileAtomic(path, data); err != nil {
 		return "", "", err
 	}
-	if err := appendToOrder(filepath.Join(dir, "canvases", canvasFolder, "canvas.yml"), id); err != nil {
+	if err := writeFileAtomic(cyml, cdata); err != nil {
 		return "", "", err
 	}
 	return path, id, nil
 }
 
-// appendToOrder adds id to the end of a canvas.yml's order list, keeping the
-// rest of the file as it is.
-func appendToOrder(path, id string) error {
+// withOrder returns canvas.yml with its order list set to ids, keeping the
+// rest of the file (layout, comments elsewhere) as it is.
+func withOrder(path string, ids []string) ([]byte, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(b, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return fmt.Errorf("%s: can't read it to add the node to its order", path)
+		return nil, fmt.Errorf("%s: can't read it to add the node to its order", path)
 	}
 	root := doc.Content[0]
-	var order *yaml.Node
+	order := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle} // as the app writes it
+	for _, id := range ids {
+		order.Content = append(order.Content, scalar(id))
+	}
+	found := false
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		if root.Content[i].Value == "order" {
-			if root.Content[i+1].Kind != yaml.SequenceNode { // "order:" with nothing after it
-				root.Content[i+1] = &yaml.Node{Kind: yaml.SequenceNode}
-			}
-			order = root.Content[i+1]
+			root.Content[i+1] = order
+			found = true
 		}
 	}
-	if order == nil {
-		order = &yaml.Node{Kind: yaml.SequenceNode}
+	if !found {
 		root.Content = append(root.Content, scalar("order"), order)
 	}
-	order.Content = append(order.Content, scalar(id))
-	out, err := marshalYAML(&doc)
-	if err != nil {
-		return err
-	}
-	return writeFileAtomic(path, out)
+	return marshalYAML(&doc)
 }
 
 // AddCanvas adds an empty canvas (a tab in the app) after the others and
