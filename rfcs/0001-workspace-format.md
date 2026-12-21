@@ -90,7 +90,7 @@ layout:
 
 - One line per node, sorted by ID, so moving a node is a one-line diff.
 - Sections are entries in the layout with a `section:` name. Membership stays geometric, as it is today.
-- A layout entry without a node file is ignored with a warning. A node file without a layout entry is placed automatically. This makes it safe for an agent to just drop a new file in.
+- A layout entry without a node file is ignored with a warning. A node file without a layout entry is placed automatically, below the others, in `order` and then by file name. This makes it safe for an agent to just drop a new file in. `sqlgarden new` also adds the new id to the end of `order`, so nodes it adds stack in the order they were added.
 
 ### Node files
 

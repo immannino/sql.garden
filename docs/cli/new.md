@@ -14,7 +14,7 @@ sqlgarden new canvas <name>
 
 ## Description
 
-Each node is a file in a canvas's `nodes/` folder. `new` writes that file with a new id and prints its path. If the workspace is open, the app places the node below the others within a second; otherwise it does the next time it opens the workspace.
+Each node is a file in a canvas's `nodes/` folder. `new` writes that file with a new id and prints its path. It also adds the node to the end of the canvas's order, so nodes you add one after another stack in that order. If the workspace is open, the app places the node below the others within a second; otherwise it does the next time it opens the workspace.
 
 A node goes on the canvas whose folder you're in, or the one `--canvas` names; otherwise on the workspace's active canvas. `new canvas` adds a canvas (a tab in the app) after the others.
 
