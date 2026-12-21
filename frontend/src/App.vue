@@ -14,6 +14,7 @@ import TestsPanel from './components/TestsPanel.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import DatasetPickerModal from './components/DatasetPickerModal.vue'
 import ChartPropertiesPanel from './components/ChartPropertiesPanel.vue'
+import ChartPreviewModal from './components/ChartPreviewModal.vue'
 import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
 import HelpPanel from './components/HelpPanel.vue'
 import SearchPalette from './components/SearchPalette.vue'
@@ -48,7 +49,7 @@ const { markAppReady } = useAppReady()
 const { loadTheme, reloadTheme } = useTheme()
 const { selectedIds } = useSelection()
 const { contextMenu, close: closeContextMenu } = useContextMenu()
-const { openPanel, closePanel } = useChartPanel()
+const { openPanel, closePanel, previewChartId, openPreview } = useChartPanel()
 const { results: queryResults } = useQueryResults()
 const { chartResults } = useChartResults()
 const { pendingFullscreenId } = usePendingFullscreen()
@@ -514,6 +515,12 @@ function contextMenuSections(): MenuSection[] {
   if (multiNonSection) {
     items.push({ label: 'Wrap in Section', action: wrapInSection })
     items.push({ label: 'Arrange as Mosaic', shortcut: accelLabel('CmdOrCtrl+Shift+M'), action: autoMosaic })
+    items.push({ divider: true })
+  }
+
+  if (node.kind === 'chart') {
+    items.push({ label: 'Edit Chart…', action: () => openPanel(id) })
+    items.push({ label: 'Edit with Preview…', action: () => openPreview(id) })
     items.push({ divider: true })
   }
 
@@ -1505,6 +1512,8 @@ const ACCEL_COMMANDS = menuCommands().filter((i) => i.accel && commands[i.id!])
 const SINGLE_KEYS = singleKeyCommands()
 
 function onGlobalKey(e: KeyboardEvent) {
+  // The chart preview window handles its own keys.
+  if (previewChartId.value) return
   // Cmd+K opens the search palette from anywhere — check before the input guard
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
@@ -2039,6 +2048,7 @@ onUnmounted(async () => {
 
     <!-- Chart properties panel (Figma-style right rail) -->
     <ChartPropertiesPanel />
+    <ChartPreviewModal v-if="previewChartId" :key="previewChartId" />
 
     <!-- Data node schema panel -->
     <DataPropertiesPanel />
