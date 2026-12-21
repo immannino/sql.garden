@@ -1054,6 +1054,7 @@ function handleCanvasAction(action: main.CanvasAction) {
       yColumn: action.yColumn ?? '',
       colorColumn: action.colorColumn || undefined,
       labelColumn: action.labelColumn || undefined,
+      mermaidCode: action.mermaidCode || undefined,
     }))
   } else if (action.type === 'markdown') {
     withTarget(() => schemaStore.addMarkdownNode({ id, name: action.name, ...pos, content: action.content ?? '' }))

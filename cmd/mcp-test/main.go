@@ -65,6 +65,8 @@ type canvasAction struct {
 	ChartType    string  `json:"chartType"`
 	XColumn      string  `json:"xColumn"`
 	YColumn      string  `json:"yColumn"`
+	ColorColumn  string  `json:"colorColumn"`
+	MermaidCode  string  `json:"mermaidCode"`
 	RowCount     int64   `json:"rowCount"`
 	Width        float64 `json:"width"`
 	Height       float64 `json:"height"`
@@ -506,6 +508,96 @@ func (r *runner) runAll() {
 		}
 		if act.ChartType != "number" {
 			return fmt.Errorf("want chartType=number, got %q", act.ChartType)
+		}
+		return nil
+	})
+
+	r.run("add_chart_node histogram with inline SQL emits canvas action", func() error {
+		resp, actions, err := r.call("add_chart_node", map[string]any{
+			"name":       "Latency Histogram",
+			"sql":        "SELECT 10 AS latency UNION ALL SELECT 20 UNION ALL SELECT 30",
+			"chart_type": "histogram",
+			"x_column":   "latency",
+		})
+		if err != nil {
+			return err
+		}
+		if strings.Contains(strings.ToLower(resp), "error") {
+			return fmt.Errorf("add_chart_node returned error: %q", resp)
+		}
+		act := findAction(actions, "chart")
+		if act == nil {
+			return fmt.Errorf("no 'chart' canvas action received")
+		}
+		if act.ChartType != "histogram" {
+			return fmt.Errorf("want chartType=histogram, got %q", act.ChartType)
+		}
+		if act.XColumn != "latency" {
+			return fmt.Errorf("want xColumn=latency, got %q", act.XColumn)
+		}
+		return nil
+	})
+
+	r.run("add_chart_node histogram without x_column returns error", func() error {
+		resp, actions, err := r.call("add_chart_node", map[string]any{
+			"name":       "Bad Histogram",
+			"sql":        "SELECT 10 AS latency",
+			"chart_type": "histogram",
+		})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(strings.ToLower(resp), "error") {
+			return fmt.Errorf("expected error for histogram without x_column, got: %q", resp)
+		}
+		if findAction(actions, "chart") != nil {
+			return fmt.Errorf("expected no chart canvas action on error")
+		}
+		return nil
+	})
+
+	r.run("add_chart_node mermaid with mermaid_code emits canvas action", func() error {
+		code := "graph TD\n  A[Start] --> B[End]"
+		resp, actions, err := r.call("add_chart_node", map[string]any{
+			"name":         "Flow Diagram",
+			"chart_type":   "mermaid",
+			"mermaid_code": code,
+		})
+		if err != nil {
+			return err
+		}
+		if strings.Contains(strings.ToLower(resp), "error") {
+			return fmt.Errorf("add_chart_node returned error: %q", resp)
+		}
+		act := findAction(actions, "chart")
+		if act == nil {
+			return fmt.Errorf("no 'chart' canvas action received")
+		}
+		if act.ChartType != "mermaid" {
+			return fmt.Errorf("want chartType=mermaid, got %q", act.ChartType)
+		}
+		if act.MermaidCode != code {
+			return fmt.Errorf("want mermaidCode=%q, got %q", code, act.MermaidCode)
+		}
+		if act.SQL != "" || act.SourceID != "" {
+			return fmt.Errorf("expected empty sql/sourceId for mermaid, got sql=%q sourceId=%q", act.SQL, act.SourceID)
+		}
+		return nil
+	})
+
+	r.run("add_chart_node mermaid without mermaid_code returns error", func() error {
+		resp, actions, err := r.call("add_chart_node", map[string]any{
+			"name":       "Bad Mermaid",
+			"chart_type": "mermaid",
+		})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(strings.ToLower(resp), "error") {
+			return fmt.Errorf("expected error for mermaid without mermaid_code, got: %q", resp)
+		}
+		if findAction(actions, "chart") != nil {
+			return fmt.Errorf("expected no chart canvas action on error")
 		}
 		return nil
 	})
