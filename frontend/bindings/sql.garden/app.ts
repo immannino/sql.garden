@@ -36,7 +36,8 @@ export function AutoConnectAll(): $CancellablePromise<$models.AutoConnectResult[
 }
 
 /**
- * CheckForUpdate queries the GitHub releases API and returns version info.
+ * CheckForUpdate looks up the latest release and whether this copy of the
+ * app can install it itself.
  */
 export function CheckForUpdate(): $CancellablePromise<$models.UpdateInfo> {
     return $Call.ByID(2347956003);
@@ -313,6 +314,15 @@ export function ImportTableFromJSON(tableName: string, jsonRows: string): $Cance
  */
 export function IngestFromUrl(rawURL: string, tableName: string, conflictMode: string): $CancellablePromise<number> {
     return $Call.ByID(81293694, rawURL, tableName, conflictMode);
+}
+
+/**
+ * InstallUpdate downloads the latest release, checks it, replaces this copy
+ * of the app with it, and restarts. It returns only if something went wrong;
+ * then nothing has changed.
+ */
+export function InstallUpdate(): $CancellablePromise<void> {
+    return $Call.ByID(2443992793);
 }
 
 /**

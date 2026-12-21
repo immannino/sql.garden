@@ -14,7 +14,7 @@ Downloads the release for your platform from GitHub, checks it against the relea
 
 If `sqlgarden` is in a folder only an administrator can write to, such as `/usr/local/bin`, run `sudo sqlgarden upgrade`.
 
-The CLI that comes with the Mac app (installed with **Install Command Line Tool…**) updates with the app instead; `upgrade` tells you when a new release is out. A copy Homebrew installed updates with `brew upgrade`.
+The CLI that comes with the Mac app (installed with **Install Command Line Tool…**) updates with the app instead (see [Updating](/guide/installation#updating)); `upgrade` tells you when a new release is out. A copy Homebrew installed updates with `brew upgrade`.
 
 ## Options
 

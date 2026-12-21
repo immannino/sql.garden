@@ -12,7 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,6 +26,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"sql.garden/internal/appstate"
+	"sql.garden/internal/release"
 	"sql.garden/internal/workspace"
 )
 
@@ -72,6 +73,7 @@ func NewApp() *App {
 // ServiceStartup runs before the window loads. ctx is cancelled at shutdown.
 func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
 	a.ctx = ctx
+	go cleanUpOldUpdates()
 
 	pdb, err := appstate.OpenDefault()
 	if err != nil {
@@ -786,54 +788,53 @@ type UpdateInfo struct {
 	LatestVersion  string `json:"latestVersion"`
 	HasUpdate      bool   `json:"hasUpdate"`
 	ReleaseURL     string `json:"releaseURL"`
+	// CanInstall: InstallUpdate can update this copy in place. When it can't,
+	// InstallNote says why (the release page is the way to update then).
+	CanInstall  bool   `json:"canInstall"`
+	InstallNote string `json:"installNote"`
 }
 
-// CheckForUpdate queries the GitHub releases API and returns version info.
+// CheckForUpdate looks up the latest release and whether this copy of the
+// app can install it itself.
 func (a *App) CheckForUpdate() (UpdateInfo, error) {
-	const repo = "immannino/sql.garden"
 	info := UpdateInfo{
 		CurrentVersion: appVersion,
-		ReleaseURL:     "https://github.com/" + repo + "/releases",
+		ReleaseURL:     "https://github.com/" + release.Repo + "/releases",
 	}
-
-	client := &http.Client{Timeout: 8 * time.Second}
-	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet,
-		"https://api.github.com/repos/"+repo+"/releases/latest", nil)
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	c := updateClient
+	c.HTTP = &http.Client{Timeout: 8 * time.Second}
+	rel, err := c.Fetch(ctx, "")
 	if err != nil {
 		return info, err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return info, err
+	info.LatestVersion = strings.TrimPrefix(rel.TagName, "v")
+	if rel.HTMLURL != "" {
+		info.ReleaseURL = rel.HTMLURL
 	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusNotFound {
-		// No releases published yet
-		return info, nil
+	info.HasUpdate = release.Compare(rel.TagName, appVersion) > 0
+	if info.HasUpdate {
+		info.CanInstall, info.InstallNote = canInstall(rel)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return info, fmt.Errorf("GitHub API returned %d", resp.StatusCode)
-	}
-
-	var payload struct {
-		TagName string `json:"tag_name"`
-		HTMLURL string `json:"html_url"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return info, err
-	}
-
-	latest := strings.TrimPrefix(payload.TagName, "v")
-	info.LatestVersion = latest
-	if payload.HTMLURL != "" {
-		info.ReleaseURL = payload.HTMLURL
-	}
-	info.HasUpdate = isNewerVersion(latest, strings.TrimPrefix(appVersion, "v"))
 	return info, nil
+}
+
+// canInstall reports whether InstallUpdate can install rel here, and why not.
+func canInstall(rel release.Release) (bool, string) {
+	exe, err := appExecutable()
+	if err != nil {
+		return false, err.Error()
+	}
+	if _, err := installTarget(runtime.GOOS, exe); err != nil {
+		return false, err.Error()
+	}
+	if !rel.Has(appAsset(runtime.GOOS)) || !rel.Has("SHA256SUMS") {
+		return false, "this release has no app download to install"
+	}
+	return true, ""
 }
 
 // MCPConfigStatus describes whether the Claude Desktop MCP config already
@@ -922,37 +923,6 @@ func claudeDesktopConfigPath() (string, error) {
 		}
 	}
 	return "", fmt.Errorf("claude_desktop_config.json not found")
-}
-
-// isNewerVersion returns true if candidate is strictly newer than current.
-// Compares major.minor.patch numerically; ignores pre-release suffixes.
-func isNewerVersion(candidate, current string) bool {
-	parse := func(v string) [3]int {
-		// strip pre-release suffix (e.g. "-beta")
-		if i := strings.IndexByte(v, '-'); i >= 0 {
-			v = v[:i]
-		}
-		parts := strings.SplitN(v, ".", 3)
-		var out [3]int
-		for i, p := range parts {
-			if i >= 3 {
-				break
-			}
-			n, _ := strconv.Atoi(p)
-			out[i] = n
-		}
-		return out
-	}
-	c, cur := parse(candidate), parse(current)
-	for i := range c {
-		if c[i] > cur[i] {
-			return true
-		}
-		if c[i] < cur[i] {
-			return false
-		}
-	}
-	return false
 }
 
 // RestoreSavedTables loads every table that has a parquet snapshot back into

@@ -9,9 +9,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -19,32 +16,38 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/urfave/cli/v3"
-)
 
-const releasesRepo = "immannino/sql.garden"
+	"sql.garden/internal/release"
+)
 
 // Replaced in tests.
 var (
-	releasesAPI = "https://api.github.com/repos/" + releasesRepo + "/releases"
+	releasesAPI = release.DefaultAPI
 	httpClient  = &http.Client{Timeout: 2 * time.Minute}
 	executable  = os.Executable
 )
 
-const maxDownload = 200 << 20
+const maxDownload = release.MaxDownload
 
-type release struct {
-	TagName string `json:"tag_name"`
-	HTMLURL string `json:"html_url"`
-	Assets  []struct {
-		Name string `json:"name"`
-		URL  string `json:"browser_download_url"`
-	} `json:"assets"`
+func releases() release.Client {
+	return release.Client{API: releasesAPI, HTTP: httpClient, UserAgent: "sqlgarden/" + version}
 }
+
+func fetchRelease(ctx context.Context, tag string) (release.Release, error) {
+	return releases().Fetch(ctx, tag)
+}
+
+func download(ctx context.Context, rel release.Release, name string) ([]byte, error) {
+	return releases().Download(ctx, rel, name)
+}
+
+func verify(name string, data, sums []byte) error { return release.Verify(name, data, sums) }
+
+func compareVersions(a, b string) int { return release.Compare(a, b) }
 
 func upgradeCommand() *cli.Command {
 	return &cli.Command{
@@ -142,68 +145,6 @@ func upgradeAction(ctx context.Context, cmd *cli.Command) error {
 	return nil
 }
 
-func fetchRelease(ctx context.Context, tag string) (release, error) {
-	u := releasesAPI + "/latest"
-	if tag != "" {
-		if !strings.HasPrefix(tag, "v") {
-			tag = "v" + tag
-		}
-		u = releasesAPI + "/tags/" + tag
-	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return release{}, err
-	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("User-Agent", "sqlgarden/"+version)
-	resp, err := httpClient.Do(req)
-	if err != nil {
-		return release{}, fmt.Errorf("checking for releases: %w", err)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotFound && tag != "":
-		return release{}, fmt.Errorf("no release %s", tag)
-	case resp.StatusCode != http.StatusOK:
-		return release{}, fmt.Errorf("checking for releases: GitHub answered %s", resp.Status)
-	}
-	var r release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
-		return release{}, fmt.Errorf("reading the release: %w", err)
-	}
-	return r, nil
-}
-
-func download(ctx context.Context, rel release, name string) ([]byte, error) {
-	for _, a := range rel.Assets {
-		if a.Name != name {
-			continue
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.URL, nil)
-		if err != nil {
-			return nil, err
-		}
-		req.Header.Set("User-Agent", "sqlgarden/"+version)
-		resp, err := httpClient.Do(req)
-		if err != nil {
-			return nil, fmt.Errorf("downloading %s: %w", name, err)
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			return nil, fmt.Errorf("downloading %s: %s", name, resp.Status)
-		}
-		b, err := io.ReadAll(io.LimitReader(resp.Body, maxDownload+1))
-		if err != nil {
-			return nil, fmt.Errorf("downloading %s: %w", name, err)
-		}
-		if len(b) > maxDownload {
-			return nil, fmt.Errorf("downloading %s: larger than expected", name)
-		}
-		return b, nil
-	}
-	return nil, fmt.Errorf("release %s has no %s", rel.TagName, name)
-}
-
 func assetName(goos, goarch string) (string, error) {
 	switch {
 	case goos == "darwin":
@@ -214,21 +155,6 @@ func assetName(goos, goarch string) (string, error) {
 		return "sqlgarden-linux-amd64.tar.gz", nil
 	}
 	return "", fmt.Errorf("there's no release build for %s/%s; build from source (see the docs)", goos, goarch)
-}
-
-// verify checks data against its line in a SHA256SUMS file.
-func verify(name string, data, sums []byte) error {
-	got := sha256.Sum256(data)
-	for _, line := range strings.Split(string(sums), "\n") {
-		f := strings.Fields(line)
-		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name {
-			if !strings.EqualFold(f[0], hex.EncodeToString(got[:])) {
-				return fmt.Errorf("%s doesn't match the release's checksum; not installing it", name)
-			}
-			return nil
-		}
-	}
-	return fmt.Errorf("the release's checksums file doesn't list %s; not installing it", name)
 }
 
 func extractBinary(name string, archive []byte) ([]byte, error) {
@@ -322,46 +248,4 @@ func enclosingApp(path string) string {
 		return filepath.FromSlash(p[:i+len(".app")])
 	}
 	return ""
-}
-
-// compareVersions compares release tags like v0.3.1 (missing parts count as
-// 0). Anything that doesn't parse, such as "dev", is older than any release.
-func compareVersions(a, b string) int {
-	pa, okA := parseVersion(a)
-	pb, okB := parseVersion(b)
-	switch {
-	case !okA && !okB:
-		return 0
-	case !okA:
-		return -1
-	case !okB:
-		return 1
-	}
-	for i := range 3 {
-		if pa[i] != pb[i] {
-			if pa[i] > pb[i] {
-				return 1
-			}
-			return -1
-		}
-	}
-	return 0
-}
-
-func parseVersion(s string) ([3]int, bool) {
-	var v [3]int
-	s = strings.TrimPrefix(s, "v")
-	s, _, _ = strings.Cut(s, "-")
-	parts := strings.Split(s, ".")
-	if len(parts) == 0 || len(parts) > 3 {
-		return v, false
-	}
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 {
-			return v, false
-		}
-		v[i] = n
-	}
-	return v, true
 }

@@ -333,6 +333,13 @@ export interface UpdateInfo {
     "latestVersion": string;
     "hasUpdate": boolean;
     "releaseURL": string;
+
+    /**
+     * CanInstall: InstallUpdate can update this copy in place. When it can't,
+     * InstallNote says why (the release page is the way to update then).
+     */
+    "canInstall": boolean;
+    "installNote": string;
 }
 
 /**
