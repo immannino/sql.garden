@@ -645,7 +645,7 @@ onUnmounted(() => {
     @mousedown="onMouseDown"
     @contextmenu.prevent="openCanvasMenu($event.clientX, $event.clientY)"
   >
-    <CanvasGrid :view="view" />
+    <CanvasGrid />
 
     <div ref="layerRef" class="canvas-layer">
       <!-- Lineage arrows — rendered below all node cards -->
