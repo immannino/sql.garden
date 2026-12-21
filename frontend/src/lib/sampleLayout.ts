@@ -1,5 +1,9 @@
 // Section layouts for sample canvases.
 //
+// Ported to Go in internal/workspace/sample_layout.go (which also mirrors card
+// bounds from ./canvasGeometry.ts). Keep both in step when changing section
+// grouping, spacing constants, or SAMPLE_LAYOUTS.
+//
 // Samples are hand-placed twice (Go for desktop, TS for web) and those
 // positions don't survive content-fit sizing. Instead, after a sample loads,
 // its nodes are grouped into named sections and laid out from their real

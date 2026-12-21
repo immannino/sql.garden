@@ -8,7 +8,13 @@ Short recipes for things people do with [`sqlgarden`](/cli/). Each links to the 
 sqlgarden init ~/sql.garden/shop --template sample --open
 ```
 
-This creates a workspace with a small `orders` table, a query, a chart and a passing test, then opens it in the app. Use `--template blank` (the default) for an empty canvas. See [`init`](/cli/init) and [`open`](/cli/open).
+This creates a workspace with a small `orders` table, a query, a chart and a passing test, then opens it in the app. Use `--template blank` (the default) for an empty canvas, or pass any built-in sample (`f1`, `markets`, `economy`, `ecommerce`, `weather` or `finance`):
+
+```sh
+sqlgarden init ~/sql.garden/finance --template finance --open
+```
+
+See [`init`](/cli/init) and [`open`](/cli/open).
 
 To open a workspace you already have:
 

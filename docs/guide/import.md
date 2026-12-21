@@ -38,7 +38,7 @@ Open the **Paste** tab in the Import modal to paste raw CSV, TSV, or JSON direct
 
 ## Sample datasets
 
-**File → Open Sample…** opens a canvas built on a ready-made dataset, with notes, queries, charts and tests to start from. They work in the web sandbox too.
+**File → Open Sample…** opens a canvas built on a ready-made dataset, with notes, queries, charts and tests to start from. They work in the web sandbox too, and [`sqlgarden init --template <id>`](/cli/init) creates a workspace folder from any of them (`f1`, `markets`, `economy`, `ecommerce`, `weather` or `finance`).
 
 | Sample | What's in it |
 |--------|--------------|
