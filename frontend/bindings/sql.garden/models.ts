@@ -90,13 +90,14 @@ export interface CanvasAction {
     "sourceId"?: string;
 
     /**
-     * "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"number"|"boolean"|"conditional"|"waterfall"|"heatmap"|"scatter-matrix"
+     * "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
      */
     "chartType"?: string;
     "xColumn"?: string;
     "yColumn"?: string;
     "colorColumn"?: string;
     "labelColumn"?: string;
+    "mermaidCode"?: string;
 
     /**
      * table import: column schema

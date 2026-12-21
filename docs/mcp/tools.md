@@ -148,18 +148,19 @@ Returns a node ID — pass it as `source_id` to `add_chart_node`.
 ---
 
 ### `add_chart_node`
-Add a chart node that visualizes query results.
+Add a chart node that visualizes query results (or renders a Mermaid diagram).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | Display label |
 | `chart_type` | string | ✓ | See chart types below |
-| `x_column` | string | ✓ | Column for the X axis (or labels for pie/donut) |
-| `y_column` | string | ✓ | Column for the Y axis (or values for pie/donut) |
-| `source_id` | string | | Node ID of a query/data node to source data from |
-| `sql` | string | | Inline SQL (alternative to `source_id`) |
-| `color_column` | string | | Column to use for color grouping |
+| `x_column` | string | | Column for the X axis (labels for pie/donut). Which types need it is in the table below |
+| `y_column` | string | | Column for the Y axis (values for pie/donut). Which types need it is in the table below |
+| `source_id` | string | | Node ID of a query/data node to source data from (omit for `mermaid`) |
+| `sql` | string | | Inline SQL (alternative to `source_id`; omit for `mermaid`) |
+| `color_column` | string | | Column to use for color grouping (or flow weight for `sankey`) |
 | `label_column` | string | | Column to use for point labels |
+| `mermaid_code` | string | | Mermaid diagram syntax (required when `chart_type` is `mermaid`; omit `sql` and `source_id`) |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Chart types:**
@@ -174,12 +175,17 @@ Add a chart node that visualizes query results.
 | `cell` | Cell grid | X: category · Y: category · Color: numeric |
 | `pie` | Pie | X: label column · Y: value column |
 | `donut` | Donut | X: label column · Y: value column |
+| `histogram` | Histogram | X: numeric column to bin |
+| `boxplot` | Box plot | Y: numeric · X: optional category (group) |
+| `sankey` | Sankey | X: source column · Y: target column · Color: value column (optional) |
 | `waterfall` | Waterfall | X: category · Y: numeric (positive = gain, negative = loss) |
 | `heatmap` | Heatmap | X: numeric · Y: numeric (2D density) |
 | `scatter-matrix` | Scatter matrix | X/Y: two or more numeric columns |
 | `number` | Big number | Y: value column (first row) |
 | `boolean` | Status badge | Y: value column (first row) |
 | `conditional` | Conditional | Y: value column (first row) · rules evaluated top-to-bottom |
+| `mermaid` | Mermaid diagram | No data — pass diagram syntax in `mermaid_code` |
+| `table` | Table | None — all result columns shown |
 
 ---
 
