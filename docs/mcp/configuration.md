@@ -2,7 +2,10 @@
 
 ## Claude Desktop
 
-Add to `~/.claude/claude_desktop_config.json`:
+Add to your Claude Desktop config file:
+- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
+- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+- **Linux:** `~/.config/Claude/claude_desktop_config.json`
 
 ```json
 {
@@ -14,6 +17,8 @@ Add to `~/.claude/claude_desktop_config.json`:
 }
 ```
 
+Or open **Settings → MCP** inside sql.garden and click **Auto-configure Claude Desktop** to update it for you.
+
 Restart Claude Desktop after saving.
 
 ## Claude Code
@@ -21,8 +26,6 @@ Restart Claude Desktop after saving.
 ```bash
 claude mcp add --transport http sql-garden http://127.0.0.1:37421/mcp
 ```
-
-Or open **Settings → MCP** inside sql.garden and click **Auto-configure Claude Code** to run this for you.
 
 ## Cursor
 

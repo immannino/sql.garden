@@ -7,8 +7,7 @@ Everything on the canvas is a node. Nodes can be moved, resized, colored, and co
 The core building block. Contains a SQL editor and displays results in a table below the query.
 
 - **Run:** `⌘ Enter` / `Ctrl Enter`
-- Results are stored in DuckDB as a view named after the node
-- Results can be referenced by other query nodes: `SELECT * FROM "my_node_name"`
+- **View:** click **View** in the node's footer to publish the query as a DuckDB view named after the node, so other query nodes can reference it (`SELECT * FROM "my_node_name"`)
 - Queries run when the canvas opens, so a canvas shows current results without clicking each one.
 - **Auto-refresh:** pick an interval (5 s to 30 min) in the node's footer to rerun it on a timer, for a canvas you keep open as a dashboard. It keeps running while the node is scrolled out of view.
 
@@ -18,11 +17,15 @@ The core building block. Contains a SQL editor and displays results in a table b
 
 Switching [environments](/guide/connections#environments) does this for you when it reconnects a connection.
 
+## Table node
+
+Created when you import a file, URL, S3 object, or pasted data. Shows the table's schema (column names and types) and row count, with a **Query** button to open a query against it. Connected database tables from the Connections sidebar open as **Query** nodes instead.
+
 ## Data node
 
-Created automatically when you import a file or connect to a database table. Shows the schema (column names + types) and row count. You can't edit its SQL directly — it represents a raw source.
+Created when you materialize a query's results with **→ Data** in a query node's footer (or the MCP tool `materialize_query`). Shows the materialized table's schema and row count, marks the card **stale** if its source query changes, and lets you refresh it from that query.
 
-Imported tables are saved with your canvas and reload when you open it. Changes you make to them with SQL (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on, from a query node, an ingest node or an AI agent) are saved too. In the browser sandbox, tables last only until you close the tab.
+Both imported and materialized tables are saved with your canvas and reload when you open it. Changes you make to them with SQL (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on, from a query node, an ingest node or an AI agent) are saved too. In the browser sandbox, tables last only until you close the tab.
 
 ## Chart node
 
@@ -50,6 +53,9 @@ For a closer look, click **Preview** in the sidebar (or right-click → **Edit w
 | Donut | `donut` | Like Pie with a center hole showing the total |
 | Histogram | `histogram` | Distribution of a single numeric column — bins are automatic |
 | Box Plot | `boxplot` | Median, IQR, and outliers; compare distributions across groups |
+| Waterfall | `waterfall` | Running totals — show how a value builds up or breaks down |
+| Heatmap | `heatmap` | 2D density across numeric X and Y bins |
+| Matrix | `scatter-matrix` | Pairwise scatter plots across two or more numeric columns |
 
 ### Flow charts
 
@@ -84,13 +90,19 @@ A node belongs to the section its centre sits in. When a node in a section gets 
 
 ## Node actions
 
-Right-click any node for context menu options:
+Right-click any node for context menu options (depending on the node type and selection):
 
-- **Rename** — change the display label
-- **Set color** — pick an accent color for the node header
-- **Duplicate** — copy the node in place
-- **Export** — download results as CSV or JSON
-- **Delete** — remove the node (does not drop the underlying DuckDB table)
+- **Edit Chart…** / **Edit with Preview…** — open a chart's settings sidebar or preview window (charts)
+- **Fit to Contents** / **Mosaic Contents** — resize or arrange nodes inside a section (sections)
+- **Wrap in Section** / **Arrange as Mosaic** — group or lay out multiple selected nodes
+- **Fit to Content** — resize an expanded node to fit its content
+- **Duplicate** (`⌘D` / `Ctrl+D`) — copy the node in place
+- **Copy to "…"** — copy selected nodes to another canvas tab
+- **Bring to Front** / **Send to Back** — change stacking order
+- **Export node…** — save the node (or selected nodes) as a `.sql.garden.json` bundle
+- **Delete** (`Backspace`) — remove the node (does not drop the underlying DuckDB table)
+
+Double-click a node's title in its header to rename it, or use the header color swatch to set its accent color. To export query or chart data as CSV, TSV, JSON, or Markdown, use a query node's **Results** tab or a chart node's **Export** menu.
 
 ## Export a report
 
