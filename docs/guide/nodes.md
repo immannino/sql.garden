@@ -22,6 +22,8 @@ Switching [environments](/guide/connections#environments) does this for you when
 
 Created automatically when you import a file or connect to a database table. Shows the schema (column names + types) and row count. You can't edit its SQL directly — it represents a raw source.
 
+Imported tables are saved with your canvas and reload when you open it. Changes you make to them with SQL (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on, from a query node, an ingest node or an AI agent) are saved too. In the browser sandbox, tables last only until you close the tab.
+
 ## Chart node
 
 Visualizes query results. Pick a chart type, then map your columns to the available axes.
