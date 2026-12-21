@@ -383,7 +383,6 @@ watch(() => props.node.checks, resetState, { deep: true })
       />
       <span v-else class="card-name" @dblclick.stop="startRename">{{ node.name }}</span>
       <span class="spacer" />
-      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button
         class="mode-btn"
         :class="{ active: editorMode === 'edit' }"
@@ -396,6 +395,7 @@ watch(() => props.node.checks, resetState, { deep: true })
           <line x1="8" y1="2" x2="10" y2="4" stroke="currentColor" stroke-width="1.2"/>
         </svg>
       </button>
+      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button class="delete-btn" :class="{ confirm: deleteConfirm }" @click.stop="onDeleteClick" @mousedown.stop>
         {{ deleteConfirm ? '?' : '×' }}
       </button>

@@ -37,15 +37,10 @@ const { isAppReady } = useAppReady()
 
 // ── View mode ─────────────────────────────────────────────────────────────────
 const isCollapsed = computed(() => props.node.viewMode === 'collapsed')
-const isChartOnly = computed(() => props.node.viewMode === 'chart-only')
 
 function toggleCollapsed(e: MouseEvent) {
   e.stopPropagation()
   schemaStore.updateViewMode(props.node.id, isCollapsed.value ? 'default' : 'collapsed')
-}
-function toggleChartOnly(e: MouseEvent) {
-  e.stopPropagation()
-  schemaStore.updateViewMode(props.node.id, isChartOnly.value ? 'default' : 'chart-only')
 }
 
 // ── Drag ──────────────────────────────────────────────────────────────────────
@@ -180,6 +175,15 @@ const isMermaidType    = computed(() => props.node.chartType === 'mermaid')
 const isTableType      = computed(() => props.node.chartType === 'table')
 const isSankeyType     = computed(() => props.node.chartType === 'sankey')
 const isScatterMatrix  = computed(() => props.node.chartType === 'scatter-matrix')
+
+// Whether the columns a plot needs are set: a histogram bins X alone, and a
+// box plot with no X draws one box for all of Y.
+const columnsReady = computed(() => {
+  const { chartType, xColumn, yColumn } = props.node
+  if (chartType === 'histogram') return !!xColumn
+  if (chartType === 'boxplot') return !!yColumn
+  return !!xColumn && !!yColumn
+})
 
 // ── Stat (number) computed ────────────────────────────────────────────────────
 const statValue = computed(() => {
@@ -462,8 +466,7 @@ watchEffect(() => {
   if (!isPlotType.value) { chartContainer.value.innerHTML = ''; return }
   const data = effectiveData.value
   const { chartType, xColumn, yColumn, colorColumn, labelColumn, color } = props.node
-  const needsY = chartType !== 'histogram'
-  if (!data || !xColumn || (needsY && !yColumn)) { chartContainer.value.innerHTML = ''; return }
+  if (!data || !columnsReady.value) { chartContainer.value.innerHTML = ''; return }
   try {
     const plotW = (renderW.value ?? 340) - 32
     const plotH = renderH.value ?? 180
@@ -481,7 +484,7 @@ watchEffect(() => {
       case 'areaY':     marks.push(Plot.areaY(data.rows, { x: xColumn, y: yColumn, fill, fillOpacity: 0.4, stroke }), Plot.ruleY([0])); break
       case 'cell':      marks.push(Plot.cell(data.rows, { x: xColumn, y: yColumn, fill })); break
       case 'histogram': marks.push(Plot.rectY(data.rows, { ...Plot.binX({ y: 'count' }, { x: xColumn }), fill: fill ?? '#4e79a7' } as Parameters<typeof Plot.rectY>[1]), Plot.ruleY([0])); break
-      case 'boxplot':   marks.push(Plot.boxY(data.rows, { x: xColumn, y: yColumn, fill: fill ?? '#4e79a7' })); break
+      case 'boxplot':   marks.push(Plot.boxY(data.rows, { x: xColumn || undefined, y: yColumn, fill: fill ?? '#4e79a7' })); break
       case 'waterfall': {
         let cum = 0
         const wd = data.rows.map((row) => {
@@ -704,7 +707,17 @@ watchEffect(() => {
 })
 
 // ── Export ────────────────────────────────────────────────────────────────────
+const canExportImage = computed(() => isPlotType.value || isSankeyType.value || isScatterMatrix.value)
+const hasRows = computed(() => !!effectiveData.value?.rows.length)
+
+/** Rerun what the chart draws: its own SQL, or the query or table it's linked to. */
+function refresh() {
+  if (props.node.sourceId) runLinked()
+  else runInline()
+}
+
 function onExport(fmt: ExportFormat) {
+  showExportMenu.value = false
   const d = effectiveData.value
   if (!d || !d.rows.length) return
   exportData(fmt, d.columns, d.rows as Record<string, unknown>[], props.node.name)
@@ -940,25 +953,26 @@ onUnmounted(() => {
       </button>
 
       <button
-        class="collapse-btn chartonly-btn"
-        :class="{ active: isChartOnly }"
-        title="Chart only / show header"
+        class="collapse-btn"
+        :class="{ spinning: isRunning }"
+        :disabled="isRunning || (!node.sourceId && !node.sql.trim())"
+        :title="node.sourceId ? 'Refresh: rerun the linked query' : 'Refresh: rerun this chart\'s SQL'"
         @mousedown.stop
-        @click.stop="toggleChartOnly"
+        @click.stop="refresh"
       >
         <svg viewBox="0 0 10 10" fill="none">
-          <rect x="1" y="1" width="8" height="8" rx="1" stroke="white" stroke-width="1.2"/>
-          <polyline points="2,6.5 3.8,4.5 5.5,5.8 7.5,3" stroke="white" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M8.2 3.6A3.5 3.5 0 1 0 8.5 6" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
+          <path d="M8.6 1.4v2.4H6.2" stroke="white" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
 
       </template>
 
-      <!-- Chart image export -->
-      <div v-if="!preview && (isPlotType || isSankeyType || isScatterMatrix)" class="export-img-wrap">
+      <!-- Export: the chart as an image, its data as a file -->
+      <div v-if="!preview && (canExportImage || hasRows)" class="export-img-wrap">
         <button
           class="collapse-btn"
-          title="Export chart image"
+          title="Export the chart or its data"
           @mousedown.stop
           @click.stop="showExportMenu = !showExportMenu"
         >
@@ -968,8 +982,20 @@ onUnmounted(() => {
           </svg>
         </button>
         <div v-if="showExportMenu" class="export-img-menu" @mousedown.stop>
-          <button class="export-img-item" @click.stop="downloadPng">PNG</button>
-          <button class="export-img-item" @click.stop="downloadSvg">SVG</button>
+          <template v-if="canExportImage">
+            <div class="export-img-label">Image</div>
+            <button class="export-img-item" @click.stop="downloadPng">PNG</button>
+            <button class="export-img-item" @click.stop="downloadSvg">SVG</button>
+          </template>
+          <template v-if="hasRows">
+            <div class="export-img-label">Data</div>
+            <button
+              v-for="fmt in (['csv', 'tsv', 'json', 'md'] as const)"
+              :key="fmt"
+              class="export-img-item"
+              @click.stop="onExport(fmt)"
+            >{{ fmt === 'md' ? 'Markdown' : fmt.toUpperCase() }}</button>
+          </template>
         </div>
       </div>
 
@@ -1029,7 +1055,7 @@ onUnmounted(() => {
     <!-- Observable Plot area -->
     <div v-if="!isCollapsed && isPlotType" class="chart-area" :style="{ height: `${(node.h ?? 180) + 36}px` }">
       <div ref="chartContainer" class="chart-plot" />
-      <div v-if="!effectiveData || !node.xColumn || !node.yColumn" class="chart-placeholder">
+      <div v-if="!effectiveData || !columnsReady" class="chart-placeholder">
         <svg viewBox="0 0 32 32" fill="none">
           <rect x="2" y="2" width="28" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/>
           <polyline points="6,22 11,14 16,18 22,10 26,13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1154,13 +1180,6 @@ onUnmounted(() => {
       @mousedown.stop
     >
       <span class="chart-footer-count">{{ effectiveData.rows.length.toLocaleString() }} rows</span>
-      <button
-        v-for="fmt in (['csv','tsv','json','md'] as const)"
-        :key="fmt"
-        class="export-csv-btn"
-        :title="`Download as ${fmt.toUpperCase()}`"
-        @click.stop="onExport(fmt)"
-      >{{ fmt.toUpperCase() }}</button>
     </div>
 
     <!-- Resize handles -->
@@ -1249,7 +1268,6 @@ onUnmounted(() => {
 }
 .collapse-btn svg { width: 10px; height: 10px; }
 .collapse-btn:hover { opacity: 1; background: rgba(255,255,255,0.15); }
-.chartonly-btn.active { opacity: 1; background: rgba(255,255,255,0.2); }
 
 .export-img-wrap { position: relative; display: flex; }
 .export-img-menu {
@@ -1262,7 +1280,16 @@ onUnmounted(() => {
   overflow: hidden;
   box-shadow: 0 4px 12px rgba(0,0,0,0.4);
   z-index: 9999;
-  min-width: 56px;
+  min-width: 110px;
+  padding: 3px 0;
+}
+.export-img-label {
+  padding: 4px 10px 2px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 .export-img-item {
   display: block;
@@ -1278,8 +1305,9 @@ onUnmounted(() => {
 }
 .export-img-item:hover { background: var(--surface-1); color: var(--accent); }
 
-.props-btn { opacity: 0; }
-.chart-card:hover .props-btn { opacity: 0.55; }
+.collapse-btn:disabled { opacity: 0.3; cursor: default; }
+.collapse-btn.spinning svg { animation: chart-refresh-spin 0.8s linear infinite; }
+@keyframes chart-refresh-spin { to { transform: rotate(360deg); } }
 .chart-card.selected .props-btn { opacity: 0.7; }
 .props-btn:hover { opacity: 1 !important; background: rgba(255,255,255,0.2) !important; }
 
@@ -1474,12 +1502,4 @@ onUnmounted(() => {
 
 .chart-footer { display: flex; align-items: center; gap: 6px; padding: 4px 8px 5px 10px; border-top: 1px solid var(--border); }
 .chart-footer-count { flex: 1; font-size: 10px; font-family: var(--font-mono); color: var(--text-muted); }
-.export-csv-btn {
-  display: flex; align-items: center; gap: 3px;
-  padding: 2px 6px; font-size: 10px; font-weight: 600; font-family: var(--font-mono);
-  background: var(--surface-2); color: var(--text-muted); border: 1px solid var(--border);
-  border-radius: 3px; cursor: pointer; flex-shrink: 0; transition: background 0.1s, color 0.1s;
-}
-.export-csv-btn svg { width: 9px; height: 9px; }
-.export-csv-btn:hover { background: var(--accent); color: #0d1117; border-color: var(--accent); }
 </style>

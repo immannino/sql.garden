@@ -215,7 +215,6 @@ onMounted(() => {
 
       <span v-if="isStale" class="stale-badge" title="Source query has changed — click Refresh to update">stale</span>
 
-      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
 
       <button class="collapse-btn" title="Edit column types" @mousedown.stop @click.stop="openPanel(node.id)">
         <svg viewBox="0 0 10 10" fill="none">
@@ -227,6 +226,7 @@ onMounted(() => {
         </svg>
       </button>
 
+      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
         <svg viewBox="0 0 10 10" fill="none">
           <path v-if="!isCollapsed" d="M2 3.5l3 3 3-3" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>

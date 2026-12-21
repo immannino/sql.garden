@@ -147,8 +147,6 @@ function startResize(e: MouseEvent, direction: 'e' | 's' | 'se') {
         {{ node.name }}
       </span>
 
-      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
-
       <button
         class="icon-btn"
         :title="isEditing ? 'Preview' : 'Edit'"
@@ -166,6 +164,7 @@ function startResize(e: MouseEvent, direction: 'e' | 's' | 'se') {
         </svg>
       </button>
 
+      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
         <svg viewBox="0 0 10 10" fill="none">
           <path v-if="!isCollapsed" d="M2 3.5l3 3 3-3" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>

@@ -537,14 +537,13 @@ onUnmounted(() => {
         {{ node.name }}
       </span>
 
-      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
-
       <button class="expand-btn" title="Fullscreen editor" @mousedown.stop @click.stop="toggleFullscreen">
         <svg viewBox="0 0 10 10" fill="none">
           <path d="M1 3.5V1h2.5M6.5 1H9v2.5M9 6.5V9H6.5M3.5 9H1V6.5" stroke="white" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
 
+      <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
         <svg viewBox="0 0 10 10" fill="none">
           <path v-if="!isCollapsed" d="M2 3.5l3 3 3-3" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>

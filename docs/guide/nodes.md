@@ -30,6 +30,8 @@ Visualizes query results. Pick a chart type, then map your columns to the availa
 
 The sliders button in a chart's header (or right-click → **Edit Chart…**) opens its settings in a sidebar: chart type, data source and columns, plus options for the chosen type. Changes show on the canvas as you make them, and **⌘Z** takes back one round of edits.
 
+The chart's header also has **Refresh**, which reruns the chart's own SQL or the query it's linked to, and **Export**, which saves the chart as a PNG or SVG image or its data as CSV, TSV, JSON or Markdown.
+
 For a closer look, click **Preview** in the sidebar (or right-click → **Edit with Preview…**). The same settings open in a larger window, next to a preview of the chart that can fill the window or show the chart at its size on the canvas. Nothing changes on the canvas until you click **Apply** (**⌘S**). **Cancel** (**Esc**) throws your changes away. This works well for charts with many settings, such as tables, Status rules, Mermaid diagrams and charts with their own SQL.
 
 ### Plot charts

@@ -161,7 +161,6 @@ function typeColor(type: string) {
 
       <span class="card-count">{{ table.columns.length }}</span>
 
-      <NodeColorPicker :color="table.color" @pick="schemaStore.setNodeColor(table.id, $event)" />
 
       <button class="collapse-btn" title="Edit column types" @mousedown.stop @click.stop="openPanel(table.id)">
         <svg viewBox="0 0 10 10" fill="none">
@@ -173,6 +172,7 @@ function typeColor(type: string) {
         </svg>
       </button>
 
+      <NodeColorPicker :color="table.color" @pick="schemaStore.setNodeColor(table.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
         <svg viewBox="0 0 10 10" fill="none">
           <path v-if="!isCollapsed" d="M2 3.5l3 3 3-3" stroke="white" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
