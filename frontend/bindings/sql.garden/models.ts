@@ -98,6 +98,7 @@ export interface CanvasAction {
     "colorColumn"?: string;
     "labelColumn"?: string;
     "mermaidCode"?: string;
+    "matrixColumns"?: string[] | null;
 
     /**
      * table import: column schema
@@ -302,7 +303,9 @@ export interface S3Object {
 }
 
 /**
- * SampleDataset describes a bundled demo dataset.
+ * SampleDataset describes a bundled demo dataset. Kept in package main so
+ * Wails bindings keep the generated type in models.ts; data lives in
+ * sampledata.Datasets.
  */
 export interface SampleDataset {
     "id": string;

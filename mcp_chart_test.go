@@ -54,6 +54,12 @@ func TestAddChartNodeSchemaSynced(t *testing.T) {
 		if _, ok := props["mermaid_code"]; !ok {
 			t.Errorf("%s add_chart_node missing mermaid_code property", label)
 		}
+		if _, ok := props["matrix_columns"]; !ok {
+			t.Errorf("%s add_chart_node missing matrix_columns property", label)
+		}
+	}
+	if !reflect.DeepEqual(mcpProps["matrix_columns"], aiProps["matrix_columns"]) {
+		t.Fatalf("matrix_columns schema mismatch:\nmcp: %#v\nai:  %#v", mcpProps["matrix_columns"], aiProps["matrix_columns"])
 	}
 
 	wantRequired := []string{"name", "chart_type"}
@@ -216,6 +222,70 @@ func TestExecToolAddChartNodeNewTypes(t *testing.T) {
 			t.Fatalf("expected json key mermaidCode=%q, got %v", code, m["mermaidCode"])
 		}
 	})
+
+	t.Run("scatter-matrix requires at least 2 distinct matrix_columns", func(t *testing.T) {
+		a := &App{}
+		var actions []CanvasAction
+		for _, tc := range []map[string]any{
+			{"name": "Missing", "sql": "SELECT 1 AS a, 2 AS b", "chart_type": "scatter-matrix"},
+			{"name": "Empty", "sql": "SELECT 1 AS a, 2 AS b", "chart_type": "scatter-matrix", "matrix_columns": []any{}},
+			{"name": "One", "sql": "SELECT 1 AS a, 2 AS b", "chart_type": "scatter-matrix", "matrix_columns": []any{"a"}},
+			{"name": "Duplicates", "sql": "SELECT 1 AS a, 2 AS b", "chart_type": "scatter-matrix", "matrix_columns": []any{"a", "a"}},
+			{"name": "Trimmed Duplicates", "sql": "SELECT 1 AS a, 2 AS b", "chart_type": "scatter-matrix", "matrix_columns": []any{"a", " a "}},
+			{"name": "Blank Second", "sql": "SELECT 1 AS a, 2 AS b", "chart_type": "scatter-matrix", "matrix_columns": []any{"a", "   "}},
+		} {
+			resp := a.execTool(ctx, "add_chart_node", tc, &actions)
+			if !strings.Contains(strings.ToLower(resp), "error") || !strings.Contains(resp, "matrix_columns") {
+				t.Fatalf("case %v: expected error naming matrix_columns, got %q", tc["name"], resp)
+			}
+		}
+		if len(actions) != 0 {
+			t.Fatalf("expected 0 actions on error, got %d", len(actions))
+		}
+
+		resp := a.execTool(ctx, "add_chart_node", map[string]any{
+			"name":           "Metric Matrix",
+			"sql":            "SELECT 1 AS a, 2 AS b, 3 AS c",
+			"chart_type":     "scatter-matrix",
+			"matrix_columns": []any{"a", "b", "c"},
+		}, &actions)
+		if strings.Contains(strings.ToLower(resp), "error") {
+			t.Fatalf("unexpected error: %q", resp)
+		}
+		wantCols := []string{"a", "b", "c"}
+		if len(actions) != 1 || actions[0].ChartType != "scatter-matrix" || !reflect.DeepEqual(actions[0].MatrixColumns, wantCols) {
+			t.Fatalf("unexpected action: %+v", actions)
+		}
+
+		raw, err := json.Marshal(actions[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]any
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(m["matrixColumns"], []any{"a", "b", "c"}) {
+			t.Fatalf("expected json key matrixColumns=[a b c], got %#v", m["matrixColumns"])
+		}
+
+		// Other chart types ignore matrix_columns.
+		var otherActions []CanvasAction
+		resp = a.execTool(ctx, "add_chart_node", map[string]any{
+			"name":           "Bar Ignoring Matrix",
+			"sql":            "SELECT 'x' AS k, 1 AS v",
+			"chart_type":     "barY",
+			"x_column":       "k",
+			"y_column":       "v",
+			"matrix_columns": []any{"only_one"},
+		}, &otherActions)
+		if strings.Contains(strings.ToLower(resp), "error") {
+			t.Fatalf("unexpected error for barY with matrix_columns: %q", resp)
+		}
+		if len(otherActions) != 1 || len(otherActions[0].MatrixColumns) != 0 {
+			t.Fatalf("expected barY to ignore matrix_columns, got %+v", otherActions)
+		}
+	})
 }
 
 // The schema can't say which columns each chart type needs, so execTool does:
@@ -230,7 +300,7 @@ func TestAddChartNodeRequiresColumnsPerType(t *testing.T) {
 		{"number", "", "v", true}, {"number", "v", "", false},
 		{"boolean", "", "v", true}, {"boolean", "v", "", false},
 		{"conditional", "", "v", true}, {"conditional", "v", "", false},
-		{"scatter-matrix", "", "", true}, {"table", "", "", true},
+		{"scatter-matrix", "", "", false}, {"table", "", "", true},
 	} {
 		var actions []CanvasAction
 		resp := a.execTool(bg, "add_chart_node", map[string]any{

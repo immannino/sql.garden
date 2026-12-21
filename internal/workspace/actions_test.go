@@ -319,3 +319,44 @@ func TestNodesFromActionsMutationsAndSectionMembership(t *testing.T) {
 		t.Errorf("default section size = %vx%v, want 400x300", sdw, sdh)
 	}
 }
+
+func TestNodesFromActionsMatrixColumns(t *testing.T) {
+	actions := []CanvasAction{
+		{
+			Type:          "chart",
+			NodeID:        "c_matrix",
+			Name:          "Metric Matrix",
+			SQL:           "SELECT 1 AS a, 2 AS b, 3 AS c",
+			ChartType:     "scatter-matrix",
+			MatrixColumns: []string{"a", "b", "c"},
+			HasPosition:   true,
+			X:             40,
+			Y:             80,
+		},
+	}
+
+	nodes := NodesFromActions(actions)
+	if len(nodes) != 1 {
+		t.Fatalf("got %d nodes, want 1", len(nodes))
+	}
+	if !reflect.DeepEqual(nodes[0]["matrixColumns"], []string{"a", "b", "c"}) {
+		t.Fatalf("matrixColumns = %#v, want []string{\"a\", \"b\", \"c\"}", nodes[0]["matrixColumns"])
+	}
+
+	dir := t.TempDir()
+	st := State{Version: 2, ActiveCanvasID: "tab_1", Canvases: []Canvas{{ID: "tab_1", Name: "Main", Nodes: nodes}}}
+	if err := Write(dir, st, WriteOptions{Name: "Matrix"}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	probs, err := Validate(dir)
+	if err != nil || len(probs) != 0 {
+		t.Fatalf("Validate: err=%v probs=%v", err, probs)
+	}
+	got, _, readProbs, err := Read(dir)
+	if err != nil || len(readProbs) != 0 {
+		t.Fatalf("Read: err=%v probs=%v", err, readProbs)
+	}
+	if !reflect.DeepEqual(got.Canvases[0].Nodes[0]["matrixColumns"], []any{"a", "b", "c"}) {
+		t.Errorf("round-tripped matrixColumns = %#v, want [a b c]", got.Canvases[0].Nodes[0]["matrixColumns"])
+	}
+}
