@@ -574,7 +574,16 @@ describe('grid', () => {
     await nextTick()
     const pattern = wrapper.find('pattern')
     expect(pattern.attributes('patterntransform') ?? pattern.attributes('patternTransform')).toBe('translate(30 40) scale(2)')
-    expect(wrapper.find('circle').attributes('r')).toBe('0.75')
+    // 1px on screen at 100% and closer in…
+    expect(wrapper.find('circle').attributes('r')).toBe('0.5')
+  })
+
+  it('shrinks the dots with the canvas when zoomed out', async () => {
+    await mountCanvas()
+    api().setViewport(0, 0, 0.5)
+    await nextTick()
+    // …and 1 canvas unit below 100%, so 0.5px on screen at 50%.
+    expect(wrapper.find('circle').attributes('r')).toBe('1')
   })
 })
 

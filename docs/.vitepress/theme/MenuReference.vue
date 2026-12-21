@@ -1,7 +1,24 @@
 <script setup lang="ts">
 // The app's menus and shortcuts, read from the same file the app builds its
-// menu bar from, so this page can't fall behind the app.
-import { MENUS, CANVAS_SHORTCUTS, accelLabel, type MenuItem } from '../../../frontend/src/lib/menus'
+// menu bar from, so this page can't fall behind the app. It reads only the
+// JSON: the docs build doesn't install the frontend's packages.
+import spec from '../../../frontend/src/lib/menus.json'
+
+interface MenuItem { id?: string; label?: string; accel?: string; hint?: string; role?: string; desktop?: boolean }
+interface Menu { title: string; mac?: boolean; role?: string; items?: Array<MenuItem | '-'> }
+const MENUS = spec.menus as Menu[]
+const CANVAS_SHORTCUTS = spec.canvas as Array<{ keys: string; label: string }>
+
+// An accelerator as macOS shows it: 'CmdOrCtrl+Shift+R' → '⇧⌘R'.
+function accelLabel(accel: string, _mac = true): string {
+  if (/Click|Drag/.test(accel)) return accel.replace('+', ' + ')
+  const parts = accel.split('+')
+  let key = parts.pop() ?? ''
+  if (key === '' && accel.endsWith('+')) key = '+'
+  const names: Record<string, string> = { Backspace: '⌫', Escape: 'Esc', Enter: '↵', '-': '−' }
+  const name = names[key] ?? (key.length === 1 ? key.toUpperCase() : key)
+  return (parts.includes('OptionOrAlt') ? '⌥' : '') + (parts.includes('Shift') ? '⇧' : '') + (parts.includes('CmdOrCtrl') ? '⌘' : '') + name
+}
 
 const ROLE_LABELS: Record<string, string> = {
   about: 'About sql.garden', services: 'Services', hide: 'Hide sql.garden', 'hide-others': 'Hide Others',
