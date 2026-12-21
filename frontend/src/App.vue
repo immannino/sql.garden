@@ -18,6 +18,8 @@ import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
 import HelpPanel from './components/HelpPanel.vue'
 import SearchPalette from './components/SearchPalette.vue'
 import ContextMenu from './components/ContextMenu.vue'
+import AppMenuBar from './components/AppMenuBar.vue'
+import { menuCommands, matchesAccel, singleKeyCommands, accelLabel } from './lib/menus'
 import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
@@ -55,6 +57,15 @@ const showPalette = ref(false)
 const showSettings = ref(false)
 const settingsInitialTab = ref<'appearance' | 'mcp' | 'updates' | undefined>(undefined)
 const showDatasetPicker = ref(false)
+const showFabMore = ref(false)
+// Close the bottom bar's "+" menu on a press anywhere else.
+function onFabOutside(e: PointerEvent) {
+  if (!(e.target as HTMLElement).closest?.('.fab-more')) showFabMore.value = false
+}
+watch(showFabMore, (open) => {
+  if (open) window.addEventListener('pointerdown', onFabOutside, true)
+  else window.removeEventListener('pointerdown', onFabOutside, true)
+})
 const showHelp = ref(false)
 const updateBanner = ref(false)
 
@@ -131,7 +142,7 @@ An infinite canvas SQL workspace powered by **DuckDB WebAssembly** — everythin
 
 | Action | How |
 |---|---|
-| Load sample data | **Samples** in the toolbar |
+| Load sample data | **File → Open Sample…** |
 | Import CSV / Parquet / JSON | **Import** or press \`I\` |
 | Add a SQL query node | Press \`Q\` |
 | Add a chart | Press \`C\` |
@@ -416,34 +427,6 @@ function runAllNodes() {
   runAll(schemaStore.nodes)
 }
 
-// ── Restore defaults ──────────────────────────────────────────────────────────
-const restoreConfirm = ref(false)
-let restoreTimer: ReturnType<typeof setTimeout> | null = null
-
-function onRestoreClick() {
-  if (!restoreConfirm.value) {
-    restoreConfirm.value = true
-    restoreTimer = setTimeout(() => { restoreConfirm.value = false }, 3000)
-  } else {
-    if (restoreTimer) clearTimeout(restoreTimer)
-    restoreConfirm.value = false
-    restoreDefaults()
-  }
-}
-
-async function restoreDefaults() {
-  try {
-    // Drop demo tables in FK-safe order, then recreate via SEED_SQL
-    await exec('DROP TABLE IF EXISTS order_items; DROP TABLE IF EXISTS orders; DROP TABLE IF EXISTS products; DROP TABLE IF EXISTS users;')
-    await exec(SEED_SQL)
-  } catch { /* ignore — tables may not have existed */ }
-  schemaStore.clear()
-  for (const table of SAMPLE_SCHEMA) {
-    schemaStore.addTable(table)
-  }
-  setTimeout(() => canvasRef.value?.fitView(), 100)
-}
-
 const DROPPABLE = /\.(csv|tsv|txt|parquet|json|jsonl|sqlite|db|duckdb)$/i
 
 async function handleFileDrop(_x: number, _y: number, paths: string[]) {
@@ -491,20 +474,22 @@ function contextMenuSections(): MenuSection[] {
 
   if (cm.type === 'canvas') {
     return [
-      { label: 'Add Query node',    shortcut: 'Q', action: () => { if (isReady.value) addQueryNode() } },
-      { label: 'Add Chart node',    shortcut: 'C', action: () => { if (isReady.value) addChartNode() } },
-      { label: 'Add Ingest node',     shortcut: 'G', action: () => { if (isReady.value) addIngestNode() } },
-      { label: 'Add Exercise node',   shortcut: 'E', action: () => { if (isReady.value) addExerciseNode() } },
-      { label: 'Add Test node',       shortcut: 'T', action: () => { if (isReady.value) addTestNode() } },
-      { label: 'Add Markdown note',   shortcut: 'N', action: addMarkdownNode },
-      { label: 'Add Section',       shortcut: 'S', action: addSection },
+      { label: 'Add Query',    shortcut: 'Q', action: () => { if (isReady.value) addQueryNode() } },
+      { label: 'Add Chart',    shortcut: 'C', action: () => { if (isReady.value) addChartNode() } },
+      { label: 'Add Note',     shortcut: 'N', action: addMarkdownNode },
+      { label: 'Add Section',  shortcut: 'S', action: addSection },
+      { label: 'Add Test',     shortcut: 'T', action: () => { if (isReady.value) addTestNode() } },
+      { label: 'Add Ingest',   shortcut: 'G', action: () => { if (isReady.value) addIngestNode() } },
+      { label: 'Add Exercise', shortcut: 'E', action: () => { if (isReady.value) addExerciseNode() } },
       { divider: true },
+      { label: 'Paste', shortcut: accelLabel('CmdOrCtrl+V'), action: pasteFromClipboard },
       { label: 'Import nodes from .sql.garden.json…', action: () => jsonImportInputRef.value?.click() },
       { divider: true },
+      { label: 'Run All', shortcut: accelLabel('CmdOrCtrl+Shift+R'), action: runAllNodes },
       { label: 'Fit View', shortcut: 'F', action: () => canvasRef.value?.fitView() },
-      { label: 'Run All', shortcut: '⇧⌘R', action: runAllNodes },
+      { label: 'Arrange as Mosaic', shortcut: accelLabel('CmdOrCtrl+Shift+M'), action: autoMosaic },
       { divider: true },
-      { label: 'Export Report…', action: exportReport },
+      { label: 'Export Report…', shortcut: accelLabel('CmdOrCtrl+E'), action: exportReport },
       { label: 'Export as Markdown…', action: exportCanvasMarkdown },
     ]
   }
@@ -528,6 +513,7 @@ function contextMenuSections(): MenuSection[] {
 
   if (multiNonSection) {
     items.push({ label: 'Wrap in Section', action: wrapInSection })
+    items.push({ label: 'Arrange as Mosaic', shortcut: accelLabel('CmdOrCtrl+Shift+M'), action: autoMosaic })
     items.push({ divider: true })
   }
 
@@ -538,7 +524,7 @@ function contextMenuSections(): MenuSection[] {
   if (!isSection) {
     items.push({
       label: 'Duplicate',
-      shortcut: '⌘D',
+      shortcut: accelLabel('CmdOrCtrl+D'),
       action: () => {
         const newId = schemaStore.duplicateNode(id)
         if (newId) { selectedIds.value = new Set([newId]); canvasRef.value?.focusNode(newId) }
@@ -577,6 +563,7 @@ function contextMenuSections(): MenuSection[] {
     { divider: true },
     {
       label: 'Delete',
+      shortcut: accelLabel('Backspace'),
       danger: true,
       action: () => {
         schemaStore.removeNode(id)
@@ -836,121 +823,6 @@ async function confirmPackImport() {
     packImporting.value = false
   }
 }
-
-// Sample e-commerce schema seeded into DuckDB at startup
-const SEED_SQL = `
-CREATE TABLE users (
-  id        INTEGER PRIMARY KEY,
-  name      VARCHAR NOT NULL,
-  email     VARCHAR UNIQUE NOT NULL,
-  created_at TIMESTAMP
-);
-INSERT INTO users VALUES
-  (1, 'Alice Chen',    'alice@example.com',   '2024-01-15 09:00:00'),
-  (2, 'Bob Smith',     'bob@example.com',     '2024-02-20 14:30:00'),
-  (3, 'Carol Davis',   'carol@example.com',   '2024-03-05 11:15:00'),
-  (4, 'Dave Wilson',   'dave@example.com',    '2024-04-10 16:45:00'),
-  (5, 'Eve Martinez',  'eve@example.com',     '2024-05-22 08:20:00');
-
-CREATE TABLE products (
-  id    INTEGER PRIMARY KEY,
-  name  VARCHAR NOT NULL,
-  price DECIMAL(10,2) NOT NULL,
-  stock INTEGER DEFAULT 0
-);
-INSERT INTO products VALUES
-  (1, 'Ergonomic Chair',  349.99, 42),
-  (2, 'Standing Desk',    599.00, 18),
-  (3, 'Monitor 27"',      449.95, 31),
-  (4, 'Mechanical Keyboard', 129.99, 85),
-  (5, 'USB-C Hub',         49.99, 120);
-
-CREATE TABLE orders (
-  id         INTEGER PRIMARY KEY,
-  user_id    INTEGER REFERENCES users(id),
-  status     VARCHAR DEFAULT 'pending',
-  total      DECIMAL(10,2),
-  created_at TIMESTAMP
-);
-INSERT INTO orders VALUES
-  (1, 1, 'completed', 999.94, '2024-06-01 10:00:00'),
-  (2, 2, 'completed', 349.99, '2024-06-03 14:00:00'),
-  (3, 1, 'shipped',   449.95, '2024-06-10 09:30:00'),
-  (4, 3, 'pending',   179.98, '2024-06-12 16:00:00'),
-  (5, 4, 'completed', 649.98, '2024-06-14 11:00:00');
-
-CREATE TABLE order_items (
-  id         INTEGER PRIMARY KEY,
-  order_id   INTEGER REFERENCES orders(id),
-  product_id INTEGER REFERENCES products(id),
-  quantity   INTEGER NOT NULL,
-  unit_price DECIMAL(10,2) NOT NULL
-);
-INSERT INTO order_items VALUES
-  (1, 1, 2, 1, 599.00),
-  (2, 1, 4, 1, 129.99),
-  (3, 1, 5, 2, 49.99),
-  (4, 1, 5, 4, 49.99),
-  (5, 2, 1, 1, 349.99),
-  (6, 3, 3, 1, 449.95),
-  (7, 4, 4, 1, 129.99),
-  (8, 4, 5, 1, 49.99),
-  (9, 5, 1, 1, 349.99),
-  (10,5, 3, 1, 449.95);
-`
-
-const SAMPLE_SCHEMA = [
-  {
-    id: 'users',
-    name: 'users',
-    x: 60,
-    y: 80,
-    columns: [
-      { name: 'id',         type: 'INTEGER',   primaryKey: true  },
-      { name: 'name',       type: 'VARCHAR',   nullable: false   },
-      { name: 'email',      type: 'VARCHAR',   nullable: false   },
-      { name: 'created_at', type: 'TIMESTAMP', nullable: true    },
-    ],
-  },
-  {
-    id: 'products',
-    name: 'products',
-    x: 360,
-    y: 320,
-    columns: [
-      { name: 'id',    type: 'INTEGER',       primaryKey: true },
-      { name: 'name',  type: 'VARCHAR',       nullable: false  },
-      { name: 'price', type: 'DECIMAL(10,2)', nullable: false  },
-      { name: 'stock', type: 'INTEGER',       nullable: true   },
-    ],
-  },
-  {
-    id: 'orders',
-    name: 'orders',
-    x: 360,
-    y: 60,
-    columns: [
-      { name: 'id',         type: 'INTEGER',       primaryKey: true  },
-      { name: 'user_id',    type: 'INTEGER',       references: { table: 'users', column: 'id' } },
-      { name: 'status',     type: 'VARCHAR',       nullable: true    },
-      { name: 'total',      type: 'DECIMAL(10,2)', nullable: true    },
-      { name: 'created_at', type: 'TIMESTAMP',     nullable: true    },
-    ],
-  },
-  {
-    id: 'order_items',
-    name: 'order_items',
-    x: 660,
-    y: 180,
-    columns: [
-      { name: 'id',         type: 'INTEGER',       primaryKey: true  },
-      { name: 'order_id',   type: 'INTEGER',       references: { table: 'orders',   column: 'id' } },
-      { name: 'product_id', type: 'INTEGER',       references: { table: 'products', column: 'id' } },
-      { name: 'quantity',   type: 'INTEGER',       nullable: false   },
-      { name: 'unit_price', type: 'DECIMAL(10,2)', nullable: false   },
-    ],
-  },
-]
 
 // ── AI node mosaic placement ──────────────────────────────────────────────────
 // The grid origin is locked on the FIRST placement of each session so that
@@ -1556,17 +1428,92 @@ function alignNodes(op: AlignOp) {
   schemaStore.updatePositions(positions)
 }
 
+// ── Commands ──────────────────────────────────────────────────────────────────
+// Every menu item in lib/menus.json with an id runs one of these. The desktop
+// menu bar sends menu:<id>, the web sandbox's menu bar calls them directly,
+// and onGlobalKey runs them for their shortcuts.
+
+/** The focused text field or code editor, if any. */
+function editableFocus(): HTMLElement | null {
+  const el = document.activeElement as HTMLElement | null
+  if (!el) return null
+  const editable = el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable || el.closest('.cm-editor') !== null
+  return editable ? el : null
+}
+
+function duplicateSelection() {
+  const ids = [...selectedIds.value]
+  const newIds = ids.map((id) => schemaStore.duplicateNode(id)).filter(Boolean) as string[]
+  if (newIds.length) {
+    selectedIds.value = new Set(newIds)
+    if (newIds.length === 1) canvasRef.value?.focusNode(newIds[0])
+  }
+}
+
+function openExternal(href: string) {
+  if (IS_DESKTOP) import('@wailsio/runtime').then(({ Browser }) => Browser.OpenURL(href))
+  else window.open(href, '_blank', 'noopener')
+}
+
+const ready = (fn: () => void) => () => { if (isReady.value) fn() }
+
+const commands: Record<string, () => void> = {
+  'settings':        () => { showSettings.value = true },
+  'new-tab':         () => onTabAdd(),
+  'import':          ready(() => { showImport.value = true }),
+  'samples':         ready(() => { showDatasetPicker.value = true }),
+  'export-report':   ready(() => { exportReport() }),
+  'export-markdown': () => { exportCanvasMarkdown() },
+  // In a text field the menu's Undo/Redo act on the text; on the canvas, on the canvas.
+  'undo':            () => { if (editableFocus()) document.execCommand('undo'); else schemaStore.undo() },
+  'redo':            () => { if (editableFocus()) document.execCommand('redo'); else schemaStore.redo() },
+  'duplicate':       () => { if (!editableFocus()) duplicateSelection() },
+  'delete':          () => { if (editableFocus()) document.execCommand('delete'); else canvasRef.value?.deleteSelection() },
+  'wrap-section':    () => wrapInSection(),
+  'find-node':       () => { closeContextMenu(); showPalette.value = !showPalette.value },
+  'add-query':       ready(addQueryNode),
+  'add-chart':       ready(addChartNode),
+  'add-note':        () => addMarkdownNode(),
+  'add-section':     () => addSection(),
+  'add-test':        ready(addTestNode),
+  'add-ingest':      ready(addIngestNode),
+  'add-exercise':    ready(addExerciseNode),
+  'run-all':         () => runAllNodes(),
+  'fit-view':        () => canvasRef.value?.fitView(),
+  'mosaic':          () => autoMosaic(),
+  'zoom-in':         () => canvasRef.value?.zoomIn(),
+  'zoom-out':        () => canvasRef.value?.zoomOut(),
+  'zoom-reset':      () => canvasRef.value?.resetZoom(),
+  'toggle-layers':   () => { showSidebar.value = !showSidebar.value },
+  'toggle-query':    () => { showQuery.value = !showQuery.value },
+  'toggle-exercises': () => { showAssertions.value = !showAssertions.value },
+  'toggle-tests':    () => { showTests.value = !showTests.value },
+  'shortcuts':       () => { showHelp.value = !showHelp.value },
+  'mcp-setup':       () => { showHelp.value = false; settingsInitialTab.value = 'mcp'; showSettings.value = true },
+}
+// Links (Documentation, Report an Issue) open in the browser.
+for (const item of menuCommands()) {
+  if (item.url && !commands[item.id!]) commands[item.id!] = () => openExternal(item.url!)
+}
+
+/** Run a menu command by id; the web menu bar calls this. */
+function runCommand(id: string) {
+  commands[id]?.()
+}
+
+const ACCEL_COMMANDS = menuCommands().filter((i) => i.accel && commands[i.id!])
+const SINGLE_KEYS = singleKeyCommands()
+
 function onGlobalKey(e: KeyboardEvent) {
   // Cmd+K opens the search palette from anywhere — check before the input guard
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
-    closeContextMenu()
-    showPalette.value = !showPalette.value
+    commands['find-node']()
     return
   }
 
   // ⌘1–⌘9: switch tabs — works even from code editors
-  if ((e.metaKey || e.ctrlKey) && e.key >= '1' && e.key <= '9') {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key >= '1' && e.key <= '9') {
     const idx = parseInt(e.key) - 1
     const tabTarget = schemaStore.canvases[idx]
     if (tabTarget && tabTarget.id !== schemaStore.activeCanvasId) {
@@ -1576,7 +1523,8 @@ function onGlobalKey(e: KeyboardEvent) {
     return
   }
 
-  // Never intercept when focus is in a text field or code editor
+  // Never intercept when focus is in a text field or code editor. On the
+  // desktop the menu bar still gets the key, and its commands check focus.
   const target = e.target as HTMLElement
   const tag = target.tagName
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
@@ -1584,46 +1532,19 @@ function onGlobalKey(e: KeyboardEvent) {
   if (inInput) return
 
   if (e.metaKey || e.ctrlKey) {
-    if (e.key === 'z' && !e.shiftKey) { e.preventDefault(); schemaStore.undo(); return }
-    if ((e.key === 'z' && e.shiftKey) || e.key === 'y') { e.preventDefault(); schemaStore.redo(); return }
+    // Copy and paste are the platform's own menu items; on the canvas they copy nodes.
     if (e.key === 'c' && selectedIds.value.size > 0 && !window.getSelection()?.toString()) { e.preventDefault(); copySelectedToClipboard(); return }
     if (e.key === 'v') { e.preventDefault(); pasteFromClipboard(); return }
-    if (e.key.toLowerCase() === 'r' && e.shiftKey) { e.preventDefault(); runAllNodes(); return }
-    if (e.key === ',') { e.preventDefault(); showSettings.value = !showSettings.value }
-    if (e.key === 't' && e.shiftKey) { e.preventDefault(); showTests.value = !showTests.value; return }
-    if (e.key === 't') { e.preventDefault(); onTabAdd(); return }
-    if (e.key === '=' || e.key === '+') { e.preventDefault(); canvasRef.value?.zoomIn() }
-    if (e.key === '-') { e.preventDefault(); canvasRef.value?.zoomOut() }
-    if (e.key === '0') { e.preventDefault(); canvasRef.value?.fitView() }
-    if (e.key === 'd') {
-      const ids = [...selectedIds.value]
-      if (ids.length) {
-        e.preventDefault()
-        const newIds = ids.map((id) => schemaStore.duplicateNode(id)).filter(Boolean) as string[]
-        if (newIds.length) {
-          selectedIds.value = new Set(newIds)
-          if (newIds.length === 1) canvasRef.value?.focusNode(newIds[0])
-        }
-      }
-    }
+    if (e.key === 'y') { e.preventDefault(); schemaStore.redo(); return }
+    // Handling the key here (preventDefault) keeps the menu from running it again.
+    const item = ACCEL_COMMANDS.find((i) => matchesAccel(e, i.accel!))
+    if (item) { e.preventDefault(); commands[item.id!]() }
     return
   }
   if (e.altKey) return
 
-  switch (e.key.toLowerCase()) {
-    case 'q': if (isReady.value) { e.preventDefault(); addQueryNode() } break
-    case 'c': if (isReady.value) { e.preventDefault(); addChartNode() } break
-    case 'g': if (isReady.value) { e.preventDefault(); addIngestNode() } break
-    case 'e': if (isReady.value) { e.preventDefault(); addExerciseNode() } break
-    case 't': if (isReady.value) { e.preventDefault(); addTestNode() } break
-    case 'n': e.preventDefault(); addMarkdownNode(); break
-    case 's': e.preventDefault(); addSection(); break
-    case 'i': if (isReady.value) { e.preventDefault(); showImport.value = true } break
-    case 'f': e.preventDefault(); canvasRef.value?.fitView(); break
-    case 'l': e.preventDefault(); showSidebar.value = !showSidebar.value; break
-    case '/': e.preventDefault(); showQuery.value = !showQuery.value; break
-    case '?': e.preventDefault(); showHelp.value = !showHelp.value; break
-  }
+  const id = SINGLE_KEYS.get(e.key.toLowerCase())
+  if (id && commands[id]) { e.preventDefault(); commands[id]() }
 }
 
 // Navigate to a specific exercise node when the student clicks "Next Lesson" in AssertionCard
@@ -1649,12 +1570,8 @@ onMounted(async () => {
       handleFileDrop(x, y, paths ?? [])
     })
     connectMCPStream(myWindow)
-    // Native menu → frontend bridge
-    EventsOn('menu:add-query',      () => addQueryNode())
-    EventsOn('menu:add-chart',      () => addChartNode())
-    EventsOn('menu:add-note',       () => addMarkdownNode())
-    EventsOn('menu:add-section',    () => addSection())
-    EventsOn('menu:import',         () => { showImport.value = true })
+    // Native menu → frontend bridge: each item sends menu:<id>.
+    for (const id of Object.keys(commands)) EventsOn(`menu:${id}`, () => runCommand(id))
     // Settings or connections changed outside the app (sqlgarden config/connection).
     EventsOn('app-state-changed', () => {
       reloadTheme()
@@ -1662,16 +1579,6 @@ onMounted(async () => {
       sidebarRef.value?.syncConnections()
       sidebarRef.value?.refreshWorkspaceConnections()
     })
-    EventsOn('menu:fit-view',       () => canvasRef.value?.fitView())
-    EventsOn('menu:run-all',        () => runAllNodes())
-    EventsOn('menu:zoom-in',        () => canvasRef.value?.zoomIn())
-    EventsOn('menu:zoom-out',       () => canvasRef.value?.zoomOut())
-    EventsOn('menu:zoom-reset',     () => canvasRef.value?.fitView())
-    EventsOn('menu:toggle-layers',     () => { showSidebar.value = !showSidebar.value })
-    EventsOn('menu:toggle-query',      () => { showQuery.value = !showQuery.value })
-    EventsOn('menu:toggle-exercises', () => { showAssertions.value = !showAssertions.value })
-    EventsOn('menu:toggle-tests',     () => { showTests.value = !showTests.value })
-    EventsOn('menu:shortcuts',      () => { showHelp.value = !showHelp.value })
     // Deep links are buffered in Go (they can arrive before this listener
     // exists on cold launch); the event is only a signal to collect them.
     const takeDeepLink = async () => {
@@ -1761,6 +1668,8 @@ onUnmounted(async () => {
     <header class="toolbar" @dblclick="onToolbarDblClick">
       <!-- macOS traffic-light spacer (TitleBarHiddenInset — desktop only) -->
       <div v-if="IS_DESKTOP" class="macos-inset" />
+      <!-- The web sandbox has no native menu bar, so it gets the same menus in the window -->
+      <AppMenuBar v-else @command="runCommand" />
 
       <div class="toolbar-center">
         <div class="db-status" :class="{ ready: isReady, loading: isLoading, error: !!initError }">
@@ -1783,7 +1692,7 @@ onUnmounted(async () => {
         <button
           class="toolbar-btn"
           :disabled="!isReady"
-          title="Rerun every query, chart and test on this canvas (⇧⌘R)"
+          :title="`Rerun every query, chart and test on this canvas (${accelLabel('CmdOrCtrl+Shift+R')})`"
           @click="runAllNodes"
         >
           <svg viewBox="0 0 16 16" fill="none">
@@ -1794,6 +1703,7 @@ onUnmounted(async () => {
         <button
           class="toolbar-btn"
           :disabled="!isReady"
+          title="Import a file, a URL or from S3 (I)"
           @click="showImport = true"
         >
           <svg viewBox="0 0 16 16" fill="none">
@@ -1814,36 +1724,6 @@ onUnmounted(async () => {
 
         <button
           class="toolbar-btn"
-          :disabled="!isReady"
-          title="Load a sample dataset"
-          @click="showDatasetPicker = true"
-        >
-          <svg viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="4" width="14" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <path d="M1 7h14" stroke="currentColor" stroke-width="1.3"/>
-            <path d="M5 2h6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-          </svg>
-          Samples
-        </button>
-
-        <div class="toolbar-divider" />
-
-        <button
-          class="toolbar-btn"
-          :disabled="!isReady"
-          title="Add a section to the canvas"
-          @click="addSection"
-        >
-          <svg viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="1" y="1" width="7" height="5" rx="1.5" fill="currentColor" opacity=".3"/>
-            <line x1="4" y1="10" x2="12" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/>
-          </svg>
-          Section
-        </button>
-
-        <button
-          class="toolbar-btn"
           :disabled="!isReady || exportingReport"
           title="Export a report of this canvas: notes, results and charts as one HTML page (print it for a PDF)"
           @click="exportReport"
@@ -1855,19 +1735,6 @@ onUnmounted(async () => {
           {{ exportingReport ? 'Exporting…' : 'Export' }}
         </button>
 
-        <button
-          class="toolbar-btn"
-          :class="{ 'restore-confirm': restoreConfirm }"
-          :disabled="!isReady"
-          :title="restoreConfirm ? 'Click again to reset canvas to demo data' : 'Restore default demo data'"
-          @click="onRestoreClick"
-        >
-          <svg viewBox="0 0 16 16" fill="none">
-            <path d="M12.3 5.5A5 5 0 1 1 8 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-            <polyline points="6,1 8,3 6,5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          {{ restoreConfirm ? 'Reset?' : 'Restore' }}
-        </button>
 
         <!-- Alignment tools — shown when 2+ nodes are selected -->
         <template v-if="selectedIds.size >= 2">
@@ -1940,22 +1807,7 @@ onUnmounted(async () => {
 
         <button
           class="toolbar-btn"
-          :title="selectedIds.size > 0 ? 'Auto-arrange selected nodes into a mosaic' : 'Auto-arrange all nodes into a mosaic'"
-          :disabled="schemaStore.nodes.length < 2"
-          @click="autoMosaic()"
-        >
-          <svg viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="8" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="11" y="1" width="4" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="1" y="9" width="4" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="7" y="9" width="8" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
-          </svg>
-          Mosaic
-        </button>
-
-        <button
-          class="toolbar-btn"
-          title="Fit all tables in view"
+          :title="`Fit every node in view (F, ${accelLabel('CmdOrCtrl+Shift+F')})`"
           @click="canvasRef?.fitView()"
         >
           <svg viewBox="0 0 16 16" fill="none">
@@ -1967,20 +1819,6 @@ onUnmounted(async () => {
           Fit View
         </button>
 
-        <button
-          class="toolbar-btn"
-          :class="{ active: showQuery }"
-          @click="showQuery = !showQuery"
-        >
-          <svg viewBox="0 0 16 16" fill="none">
-            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <line x1="6.5" y1="2.5" x2="6.5" y2="13.5" stroke="currentColor" stroke-width="1.3"/>
-            <line x1="9" y1="5.5" x2="12.5" y2="5.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            <line x1="9" y1="8" x2="12.5" y2="8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-            <line x1="9" y1="10.5" x2="12.5" y2="10.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-          </svg>
-          Query
-        </button>
       </div>
     </header>
     <!-- Update available banner -->
@@ -2019,7 +1857,7 @@ onUnmounted(async () => {
         <button
           class="rail-btn"
           :class="{ active: showSidebar }"
-          title="Toggle layers panel"
+          title="Layers (L)"
           @click="showSidebar = !showSidebar"
         >
           <svg viewBox="0 0 16 16" fill="none">
@@ -2033,7 +1871,7 @@ onUnmounted(async () => {
         <button
           class="rail-btn"
           :class="{ active: showAssertions }"
-          title="Exercise nodes"
+          :title="`Exercises (${accelLabel('CmdOrCtrl+Shift+E')})`"
           @click="showAssertions = !showAssertions"
         >
           <!-- Checkmark list icon -->
@@ -2050,7 +1888,7 @@ onUnmounted(async () => {
         <button
           class="rail-btn"
           :class="{ active: showTests }"
-          title="Test nodes (⌘⇧T)"
+          :title="`Tests (${accelLabel('CmdOrCtrl+Shift+T')})`"
           @click="showTests = !showTests"
         >
           <!-- Shield icon -->
@@ -2060,13 +1898,26 @@ onUnmounted(async () => {
           </svg>
         </button>
 
+        <button
+          class="rail-btn"
+          :class="{ active: showQuery }"
+          title="Query panel (/)"
+          @click="showQuery = !showQuery"
+        >
+          <svg viewBox="0 0 16 16" fill="none">
+            <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
+            <line x1="9.5" y1="2.5" x2="9.5" y2="13.5" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M4 6l2 2-2 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
+
         <!-- Spacer pushes gear to bottom -->
         <div class="rail-spacer" />
 
         <button
           class="rail-btn"
           :class="{ active: showSettings }"
-          title="Settings (⌘,)"
+          :title="`Settings (${accelLabel('CmdOrCtrl+,')})`"
           @click="showSettings = true"
         >
           <svg viewBox="0 0 16 16" fill="none">
@@ -2095,22 +1946,22 @@ onUnmounted(async () => {
         @open-mcp-settings="showHelp = false; settingsInitialTab = 'mcp'; showSettings = true"
       />
 
-      <!-- Floating action bar -->
+      <!-- Floating action bar: add nodes -->
       <div class="fab">
-        <button class="fab-btn" :disabled="!isReady" title="Query — add SQL node (Q)" @click="addQueryNode">
+        <button class="fab-btn" :disabled="!isReady" title="Query (Q)" @click="addQueryNode">
           <span class="fab-badge">SQL</span>
         </button>
 
         <div class="fab-divider" />
 
-        <button class="fab-btn" :disabled="!isReady" title="Chart — add chart node (C)" @click="addChartNode">
+        <button class="fab-btn" :disabled="!isReady" title="Chart (C)" @click="addChartNode">
           <svg viewBox="0 0 16 16" fill="none">
             <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.3"/>
             <polyline points="3,11 6,6 9,9 13,4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </button>
 
-        <button class="fab-btn" :disabled="!isReady" title="Ingest — add generator/ingestion node (G)" @click="addIngestNode">
+        <button class="fab-btn" :disabled="!isReady" title="Ingest — generate or load data (G)" @click="addIngestNode">
           <svg viewBox="0 0 16 16" fill="none">
             <path d="M2 3h12l-4.5 5.5v4l-3-1.5V8.5L2 3z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
             <circle cx="13" cy="13" r="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.2"/>
@@ -2120,9 +1971,37 @@ onUnmounted(async () => {
 
         <div class="fab-divider" />
 
-        <button class="fab-btn" title="Note — add markdown node (N)" @click="addMarkdownNode">
+        <button class="fab-btn" title="Note (N)" @click="addMarkdownNode">
           <span class="fab-badge">MD</span>
         </button>
+
+        <button class="fab-btn" title="Section — a titled frame that groups nodes (S)" @click="addSection">
+          <svg viewBox="0 0 16 16" fill="none">
+            <rect x="1" y="1" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.3"/>
+            <rect x="1" y="1" width="7" height="5" rx="1.5" fill="currentColor" opacity=".3"/>
+            <line x1="4" y1="10" x2="12" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/>
+          </svg>
+        </button>
+
+        <div class="fab-divider" />
+
+        <div class="fab-more">
+          <button
+            class="fab-btn"
+            :class="{ active: showFabMore }"
+            :disabled="!isReady"
+            title="More: Test, Exercise"
+            @click="showFabMore = !showFabMore"
+          >
+            <svg viewBox="0 0 16 16" fill="none">
+              <path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+          </button>
+          <div v-if="showFabMore" class="fab-menu" @click="showFabMore = false">
+            <button @click="addTestNode"><span>Test</span><kbd>T</kbd></button>
+            <button @click="addExerciseNode"><span>Exercise</span><kbd>E</kbd></button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -2335,6 +2214,8 @@ onUnmounted(async () => {
   align-items: center;
   justify-content: center;
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   height: 100%;
 }
 
@@ -2388,6 +2269,8 @@ onUnmounted(async () => {
   border: 1px solid transparent;
   border-radius: 5px;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
+  /* Buttons keep their size; the status text gives way when space is short. */
+  flex-shrink: 0;
 }
 
 .toolbar-btn svg {
@@ -2418,12 +2301,6 @@ onUnmounted(async () => {
   color: var(--accent);
   background: rgba(88, 166, 255, 0.08);
   border-color: rgba(88, 166, 255, 0.25);
-}
-
-.toolbar-btn.restore-confirm {
-  color: var(--error);
-  background: rgba(248, 81, 73, 0.08);
-  border-color: rgba(248, 81, 73, 0.3);
 }
 
 /* ── Alignment tools ── */
@@ -2532,6 +2409,54 @@ onUnmounted(async () => {
   background: var(--border);
   flex-shrink: 0;
   margin: 0 1px;
+}
+
+.fab-btn.active {
+  color: var(--text-primary);
+  background: var(--surface-2);
+}
+
+.fab-more {
+  position: relative;
+}
+
+.fab-menu {
+  position: absolute;
+  bottom: calc(100% + 12px);
+  right: -6px;
+  min-width: 150px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+.fab-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.fab-menu button:hover {
+  background: var(--surface-2);
+}
+
+.fab-menu kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-muted);
 }
 
 /* ── Help button ─────────────────────────────────────────────────────────── */

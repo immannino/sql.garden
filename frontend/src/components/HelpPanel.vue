@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
+import { MENUS, CANVAS_SHORTCUTS, accelKeys, type MenuItem } from '../lib/menus'
 
 const emit = defineEmits<{ close: [], 'open-mcp-settings': [] }>()
 
@@ -41,45 +42,41 @@ async function loadDuckDBVersion() {
   }
 }
 
-const SHORTCUT_SECTIONS = [
-  {
-    title: 'Add to Canvas',
-    rows: [
-      { keys: ['Q'], label: 'Add Query node' },
-      { keys: ['C'], label: 'Add Chart node' },
-      { keys: ['N'], label: 'Add Markdown note' },
-      { keys: ['S'], label: 'Add Section' },
-      { keys: ['G'], label: 'Add Generator / Ingestion node' },
-      { keys: ['T'], label: 'Add Test node' },
-      { keys: ['E'], label: 'Add Exercise node' },
-      { keys: ['I'], label: 'Open Import' },
-      { keys: ['⌘', 'D'], label: 'Duplicate selected node(s)' },
-    ],
-  },
-  {
-    title: 'Canvas',
-    rows: [
-      { keys: ['⌘', 'K'], label: 'Search & jump to node' },
-      { keys: ['F'], label: 'Fit all nodes in view' },
-      { keys: ['⌘', '⇧', 'R'], label: 'Run all queries, charts and tests' },
-      { keys: ['⌘', '='], label: 'Zoom in' },
-      { keys: ['⌘', '−'], label: 'Zoom out' },
-      { keys: ['⌘', '0'], label: 'Fit view (menu)' },
-      { keys: ['L'], label: 'Toggle Layers panel' },
-      { keys: ['⌘', '⇧', 'E'], label: 'Toggle Exercises panel' },
-      { keys: ['⌘', '⇧', 'T'], label: 'Toggle Tests panel' },
-      { keys: ['/'], label: 'Toggle Query panel' },
-    ],
-  },
-  {
-    title: 'App',
-    rows: [
-      { keys: ['⌘', ','], label: 'Settings' },
-      { keys: ['?'], label: 'This help panel' },
-      ...(IS_DESKTOP ? [{ keys: ['⌘', 'Q'], label: 'Quit' }] : []),
-    ],
-  },
+// The shortcut list comes from the menus (lib/menus.json), so it always
+// matches the menu bar and the keys the app handles.
+const SECTIONS: Array<[menu: string, title: string]> = [
+  ['Insert', 'Add to Canvas'],
+  ['Edit', 'Edit'],
+  ['View', 'View'],
+  ['File', 'File'],
+  ['sql.garden', 'App'],
+  ['Help', 'Help'],
 ]
+// Keys the browser keeps for itself, so the web sandbox can't offer them.
+const BROWSER_KEYS = new Set(['CmdOrCtrl+T', 'CmdOrCtrl+Shift+T', 'CmdOrCtrl+N', 'CmdOrCtrl+Shift+N', 'CmdOrCtrl+W'])
+
+interface Row { keys: string[][]; label: string }
+
+function rowsFor(items: Array<MenuItem | '-'>): Row[] {
+  const rows: Row[] = []
+  for (const it of items) {
+    if (it === '-' || !it.id || (it.desktop && !IS_DESKTOP)) continue
+    const keys: string[][] = []
+    if (it.hint) keys.push(accelKeys(it.hint))
+    if (it.accel && (IS_DESKTOP || !BROWSER_KEYS.has(it.accel))) keys.push(accelKeys(it.accel))
+    if (keys.length) rows.push({ keys, label: (it.label ?? '').replace(/…$/, '') })
+  }
+  return rows
+}
+
+const SHORTCUT_SECTIONS = [
+  ...SECTIONS.map(([menu, title]) => {
+    const rows = rowsFor(MENUS.find((m) => m.title === menu)?.items ?? [])
+    if (menu === 'sql.garden' && IS_DESKTOP) rows.push({ keys: [accelKeys('CmdOrCtrl+Q')], label: 'Quit' })
+    return { title, rows }
+  }),
+  { title: 'Canvas', rows: CANVAS_SHORTCUTS.map((c) => ({ keys: [accelKeys(c.keys)], label: c.label })) },
+].filter((s) => s.rows.length)
 
 const STATIC_LINKS = [
   { label: 'GitHub', href: 'https://github.com/immannino/sql.garden' },
@@ -108,7 +105,10 @@ function openLink(href: string) {
         <div class="section-title">{{ section.title }}</div>
         <div v-for="row in section.rows" :key="row.label" class="shortcut-row">
           <div class="key-group">
-            <kbd v-for="(k, i) in row.keys" :key="i" class="kbd">{{ k }}</kbd>
+            <template v-for="(combo, ci) in row.keys" :key="ci">
+              <span v-if="ci > 0" class="key-or">or</span>
+              <kbd v-for="(k, i) in combo" :key="i" class="kbd">{{ k }}</kbd>
+            </template>
           </div>
           <span class="shortcut-label">{{ row.label }}</span>
         </div>
@@ -165,7 +165,7 @@ function openLink(href: string) {
   bottom: 68px;
   right: 24px;
   z-index: 50;
-  width: 300px;
+  width: 340px;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -241,6 +241,12 @@ function openLink(href: string) {
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
+}
+
+.key-or {
+  font-size: 10px;
+  color: var(--text-muted);
+  margin: 0 2px;
 }
 
 .kbd {

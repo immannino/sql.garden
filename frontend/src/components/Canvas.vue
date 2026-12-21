@@ -501,13 +501,7 @@ function onKeyDown(e: KeyboardEvent) {
 
   if ((e.key === 'Delete' || e.key === 'Backspace') && !inInput && selectedIds.value.size > 0) {
     e.preventDefault()
-    const map = nodeMap.value
-    for (const id of selectedIds.value) {
-      const node = map.get(id)
-      if (node?.kind === 'table') dropTable(id, node.name)
-      else schemaStore.removeNode(id)
-    }
-    clearSelection()
+    deleteSelection()
   }
 
   if (e.key === ' ' && !e.repeat) {
@@ -572,6 +566,17 @@ function focusNode(id: string) {
 
 function resetZoom() { zoom.value = 1 }
 
+/** Delete the selected nodes (Backspace, or Edit → Delete). A table node drops its table. */
+function deleteSelection() {
+  const map = nodeMap.value
+  for (const id of selectedIds.value) {
+    const node = map.get(id)
+    if (node?.kind === 'table') dropTable(id, node.name)
+    else schemaStore.removeNode(id)
+  }
+  clearSelection()
+}
+
 function getViewportRect(): { x: number; y: number; w: number; h: number } {
   if (!viewportRef.value) return { x: 0, y: 0, w: 1600, h: 900 }
   const vw = viewportRef.value.clientWidth
@@ -593,7 +598,7 @@ function setViewport(x: number, y: number, z: number) {
   zoom.value = z
 }
 
-defineExpose({ fitView, resetZoom, zoomIn, zoomOut, getCenter, getViewportRect, getNodeCanvasBounds, focusNode, zoom, pan, getViewport, setViewport })
+defineExpose({ fitView, resetZoom, deleteSelection, zoomIn, zoomOut, getCenter, getViewportRect, getNodeCanvasBounds, focusNode, zoom, pan, getViewport, setViewport })
 
 let resizeObserver: ResizeObserver | null = null
 

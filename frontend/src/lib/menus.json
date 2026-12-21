@@ -1,0 +1,114 @@
+{
+  "_comment": "The desktop menu bar (app.go buildMenu), the keyboard shortcuts (App.vue) and the Help panel's shortcut list all read this file. An item's id is its command: the menu emits menu:<id>, and App.vue's commands map runs it. role items are the platform's own (desktop only). desktop: true items are left out of the web sandbox. Accelerators use Wails syntax: CmdOrCtrl, Shift, OptionOrAlt, plus a key.",
+  "menus": [
+    {
+      "title": "sql.garden",
+      "mac": true,
+      "items": [
+        { "role": "about" },
+        "-",
+        { "id": "settings", "label": "Settings…", "accel": "CmdOrCtrl+," },
+        { "id": "install-cli", "label": "Install Command Line Tool…", "desktop": true },
+        "-",
+        { "role": "services" },
+        "-",
+        { "role": "hide" },
+        { "role": "hide-others" },
+        { "role": "unhide" },
+        "-",
+        { "role": "quit" }
+      ]
+    },
+    {
+      "title": "File",
+      "items": [
+        { "id": "new-window", "label": "New Window", "accel": "CmdOrCtrl+Shift+N", "desktop": true },
+        { "id": "new-tab", "label": "New Canvas Tab", "accel": "CmdOrCtrl+T" },
+        "-",
+        { "id": "workspace-open", "label": "Open Workspace Folder…", "accel": "CmdOrCtrl+O", "desktop": true },
+        { "id": "workspace-open-new-window", "label": "Open Workspace Folder in New Window…", "accel": "CmdOrCtrl+OptionOrAlt+O", "desktop": true },
+        { "id": "open-recent", "label": "Open Recent", "desktop": true },
+        { "id": "workspace-save-as", "label": "Save as Workspace Folder…", "accel": "CmdOrCtrl+Shift+S", "desktop": true },
+        { "id": "workspace-close", "label": "Close Workspace Folder", "desktop": true },
+        "-",
+        { "id": "import", "label": "Import Data…", "accel": "CmdOrCtrl+I", "hint": "I" },
+        { "id": "samples", "label": "Open Sample…" },
+        "-",
+        { "id": "export-report", "label": "Export Report…", "accel": "CmdOrCtrl+E" },
+        { "id": "export-markdown", "label": "Export as Markdown…" }
+      ]
+    },
+    {
+      "title": "Edit",
+      "items": [
+        { "id": "undo", "label": "Undo", "accel": "CmdOrCtrl+Z" },
+        { "id": "redo", "label": "Redo", "accel": "CmdOrCtrl+Shift+Z" },
+        "-",
+        { "role": "cut" },
+        { "role": "copy" },
+        { "role": "paste" },
+        { "role": "select-all" },
+        "-",
+        { "id": "duplicate", "label": "Duplicate", "accel": "CmdOrCtrl+D" },
+        { "id": "delete", "label": "Delete", "hint": "Backspace" },
+        { "id": "wrap-section", "label": "Wrap in Section" },
+        "-",
+        { "id": "find-node", "label": "Find Node…", "accel": "CmdOrCtrl+K" }
+      ]
+    },
+    {
+      "title": "Insert",
+      "items": [
+        { "id": "add-query", "label": "Query", "accel": "CmdOrCtrl+OptionOrAlt+Q", "hint": "Q" },
+        { "id": "add-chart", "label": "Chart", "accel": "CmdOrCtrl+OptionOrAlt+C", "hint": "C" },
+        { "id": "add-note", "label": "Note", "accel": "CmdOrCtrl+OptionOrAlt+N", "hint": "N" },
+        { "id": "add-section", "label": "Section", "accel": "CmdOrCtrl+OptionOrAlt+S", "hint": "S" },
+        "-",
+        { "id": "add-test", "label": "Test", "accel": "CmdOrCtrl+OptionOrAlt+T", "hint": "T" },
+        { "id": "add-ingest", "label": "Ingest", "accel": "CmdOrCtrl+OptionOrAlt+G", "hint": "G" },
+        { "id": "add-exercise", "label": "Exercise", "accel": "CmdOrCtrl+OptionOrAlt+E", "hint": "E" }
+      ]
+    },
+    {
+      "title": "View",
+      "items": [
+        { "id": "run-all", "label": "Run All", "accel": "CmdOrCtrl+Shift+R" },
+        "-",
+        { "id": "fit-view", "label": "Fit View", "accel": "CmdOrCtrl+Shift+F", "hint": "F" },
+        { "id": "mosaic", "label": "Arrange as Mosaic", "accel": "CmdOrCtrl+Shift+M" },
+        "-",
+        { "id": "zoom-in", "label": "Zoom In", "accel": "CmdOrCtrl+=" },
+        { "id": "zoom-out", "label": "Zoom Out", "accel": "CmdOrCtrl+-" },
+        { "id": "zoom-reset", "label": "Actual Size", "accel": "CmdOrCtrl+0" },
+        "-",
+        { "id": "toggle-layers", "label": "Layers Panel", "accel": "CmdOrCtrl+Shift+L", "hint": "L" },
+        { "id": "toggle-query", "label": "Query Panel", "accel": "CmdOrCtrl+Shift+P", "hint": "/" },
+        { "id": "toggle-exercises", "label": "Exercises Panel", "accel": "CmdOrCtrl+Shift+E" },
+        { "id": "toggle-tests", "label": "Tests Panel", "accel": "CmdOrCtrl+Shift+T" }
+      ]
+    },
+    {
+      "title": "Window",
+      "role": "window"
+    },
+    {
+      "title": "Help",
+      "items": [
+        { "id": "shortcuts", "label": "Keyboard Shortcuts", "accel": "CmdOrCtrl+/", "hint": "?" },
+        "-",
+        { "id": "docs", "label": "Documentation", "url": "https://sql.garden/guide/introduction" },
+        { "id": "mcp-setup", "label": "Connect an AI Agent (MCP)…" },
+        { "id": "report-issue", "label": "Report an Issue…", "url": "https://github.com/immannino/sql.garden/issues/new" }
+      ]
+    }
+  ],
+  "canvas": [
+    { "keys": "CmdOrCtrl+1", "label": "Switch to canvas tab 1–9 (⌘1–⌘9)" },
+    { "keys": "CmdOrCtrl+C", "label": "Copy selected nodes" },
+    { "keys": "CmdOrCtrl+V", "label": "Paste nodes" },
+    { "keys": "Shift+Click", "label": "Add to selection" },
+    { "keys": "Space+Drag", "label": "Pan the canvas" },
+    { "keys": "CmdOrCtrl+Enter", "label": "Run the query you're editing" },
+    { "keys": "Escape", "label": "Clear the selection" }
+  ]
+}

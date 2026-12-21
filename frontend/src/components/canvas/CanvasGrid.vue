@@ -12,13 +12,15 @@ const { showGrid } = usePrefs()
 const patternId = `canvas-grid-${useId()}`
 
 const GRID = 24
-const DOT_R = 1.5 // screen px, constant across zoom levels
+// Dot radius in screen px at 100% and closer in. Zoomed out, a dot shrinks
+// with the canvas, so the grid gets finer rather than heavier.
+const DOT_R = 1
 
 const transform = computed(() => {
   const { x, y } = props.view.pan.value
   return `translate(${x} ${y}) scale(${props.view.zoom.value})`
 })
-const dotR = computed(() => DOT_R / props.view.zoom.value)
+const dotR = computed(() => DOT_R / Math.max(1, props.view.zoom.value))
 </script>
 
 <template>

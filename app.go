@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -186,86 +185,6 @@ func (a *App) activeFolder() string {
 		return ""
 	}
 	return a.sessions.active.store.Folder()
-}
-
-func (a *App) buildMenu() *application.Menu {
-	m := application.NewMenu()
-	// Menus in the usual macOS order: app menu (About/Hide/Quit), File, Edit,
-	// View, Window, Help.
-	if runtime.GOOS == "darwin" {
-		// The standard app menu, plus Install Command Line Tool.
-		appMenu := m.AddSubmenu("sql.garden")
-		appMenu.AddRole(application.About)
-		appMenu.AddSeparator()
-		appMenu.Add("Install Command Line Tool…").
-			OnClick(func(*application.Context) { go a.menuInstallCLI() })
-		appMenu.AddSeparator()
-		appMenu.AddRole(application.ServicesMenu)
-		appMenu.AddSeparator()
-		appMenu.AddRole(application.Hide)
-		appMenu.AddRole(application.HideOthers)
-		appMenu.AddRole(application.UnHide)
-		appMenu.AddSeparator()
-		appMenu.AddRole(application.Quit)
-	}
-
-	item := func(menu *application.Menu, label, accel, event string) {
-		menu.Add(label).SetAccelerator(accel).OnClick(emit(event))
-	}
-
-	// ── File ──────────────────────────────────────────────────────────────────
-	file := m.AddSubmenu("File")
-	item(file, "Add Query", "CmdOrCtrl+OptionOrAlt+Q", "menu:add-query")
-	item(file, "Add Chart", "CmdOrCtrl+OptionOrAlt+C", "menu:add-chart")
-	item(file, "Add Note", "CmdOrCtrl+OptionOrAlt+N", "menu:add-note")
-	item(file, "Add Section", "CmdOrCtrl+OptionOrAlt+S", "menu:add-section")
-	file.AddSeparator()
-	item(file, "Import…", "CmdOrCtrl+I", "menu:import")
-	file.AddSeparator()
-	file.Add("New Window").SetAccelerator("CmdOrCtrl+Shift+N").
-		OnClick(func(*application.Context) { go a.menuNewWindow() })
-	item(file, "Open Workspace Folder…", "CmdOrCtrl+O", "menu:workspace-open")
-	file.Add("Open Workspace Folder in New Window…").SetAccelerator("CmdOrCtrl+OptionOrAlt+O").
-		OnClick(func(*application.Context) { go a.menuOpenFolderInNewWindow() })
-	recent := file.AddSubmenu("Open Recent")
-	recents := a.ListRecentWorkspaces()
-	for _, r := range recents {
-		path := r.Path
-		recent.Add(r.Name + " — " + tildePath(path)).
-			SetEnabled(r.Exists).
-			OnClick(func(*application.Context) { emitToCurrent("menu:workspace-open-recent", path) })
-	}
-	if len(recents) == 0 {
-		recent.Add("No Recent Workspaces").SetEnabled(false)
-	}
-	item(file, "Save as Workspace Folder…", "CmdOrCtrl+Shift+S", "menu:workspace-save-as")
-	closeItem := file.Add("Close Workspace Folder").OnClick(emit("menu:workspace-close"))
-	closeItem.SetEnabled(a.activeFolder() != "")
-
-	// The standard Edit menu routes Cmd+C/V/X/A to the webview's text fields.
-	m.AddRole(application.EditMenu)
-
-	// ── View ──────────────────────────────────────────────────────────────────
-	view := m.AddSubmenu("View")
-	item(view, "Fit View", "CmdOrCtrl+Shift+F", "menu:fit-view")
-	item(view, "Run All", "CmdOrCtrl+Shift+R", "menu:run-all")
-	view.AddSeparator()
-	item(view, "Zoom In", "CmdOrCtrl+=", "menu:zoom-in")
-	item(view, "Zoom Out", "CmdOrCtrl+-", "menu:zoom-out")
-	item(view, "Actual Size", "CmdOrCtrl+0", "menu:zoom-reset")
-	view.AddSeparator()
-	item(view, "Toggle Layers", "CmdOrCtrl+Shift+L", "menu:toggle-layers")
-	item(view, "Toggle Query Panel", "CmdOrCtrl+Shift+P", "menu:toggle-query")
-	item(view, "Toggle Exercises Panel", "CmdOrCtrl+Shift+E", "menu:toggle-exercises")
-	item(view, "Toggle Tests Panel", "CmdOrCtrl+Shift+T", "menu:toggle-tests")
-
-	m.AddRole(application.WindowMenu)
-
-	// ── Help ──────────────────────────────────────────────────────────────────
-	help := m.AddSubmenu("Help")
-	item(help, "Keyboard Shortcuts", "CmdOrCtrl+/", "menu:shortcuts")
-
-	return m
 }
 
 // ServiceShutdown runs when the application quits.

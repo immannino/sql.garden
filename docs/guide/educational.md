@@ -11,7 +11,7 @@ An AssertionNode is a self-contained exercise card. It contains:
 - **Checks** — one or more validators that run against the query's output
 - **Success text** — optional Markdown revealed only when all checks pass
 
-Create one via right-click → **Add Assertion Node**, or via the MCP tool `add_assertion_node`.
+Create one with **Insert → Exercise** (**E** on the canvas), the **+** button in the bottom toolbar, right-click → **Add Exercise**, or the MCP tool `add_exercise_node`.
 
 ## Edit mode vs. student mode
 
@@ -61,7 +61,7 @@ In Edit mode, paste your Markdown into the **Success text** textarea. It support
 
 ## Exercises Panel
 
-Open the Exercises Panel with **⌘⇧E** (macOS) or **View → Toggle Exercises Panel**. It shows:
+Open the Exercises Panel with **⇧⌘E** (macOS), **View → Exercises Panel**, or the checklist button in the left rail. It shows:
 
 - All assertion nodes in the current canvas, in chain order
 - Pass / Fail / Pending status for each exercise

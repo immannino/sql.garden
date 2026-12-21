@@ -38,7 +38,7 @@ Paste raw CSV text directly from the clipboard. Useful for quick one-off explora
 
 ## Sample datasets
 
-**Samples** in the toolbar opens a canvas built on a ready-made dataset, with notes, queries, charts and tests to start from. They work in the web sandbox too.
+**File → Open Sample…** opens a canvas built on a ready-made dataset, with notes, queries, charts and tests to start from. They work in the web sandbox too.
 
 | Sample | What's in it |
 |--------|--------------|

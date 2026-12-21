@@ -8,14 +8,16 @@ Launch sql.garden. You'll land on an empty infinite canvas.
 
 **Drag and drop** a CSV or Parquet file onto the canvas — it loads instantly into DuckDB and appears as a data node.
 
-Or use the toolbar:
-- **Import File** — opens a file picker (CSV, Parquet, JSON, NDJSON)
-- **Import URL** — paste a public URL to a data file
-- **Import S3** — load from S3, R2, or MinIO (configure credentials in Settings → S3)
+Or click **Import** in the toolbar (**File → Import Data…**, **⌘I**):
+- **File** — opens a file picker (CSV, Parquet, JSON, NDJSON)
+- **URL** — paste a public URL to a data file
+- **S3** — load from S3, R2, or MinIO (configure credentials in Settings → S3)
+
+To explore first, **File → Open Sample…** opens a ready-made canvas.
 
 ## 3. Write a query
 
-Click **+ Query** to add a query node. Type SQL and press `⌘ Enter` (macOS) or `Ctrl Enter` (Windows) to run it.
+Click **SQL** in the bottom toolbar (or press **Q**) to add a query node. Type SQL and press `⌘ Enter` (macOS) or `Ctrl Enter` (Windows) to run it.
 
 ```sql
 SELECT *
@@ -27,7 +29,7 @@ Results appear inline in the node.
 
 ## 4. Add a chart
 
-With a query node selected, click **+ Chart**. Pick a chart type and map your columns to axes. The chart updates live as you edit the query.
+Click the chart button in the bottom toolbar (or press **C**) to add a chart, and pick the query as its source. Pick a chart type and map your columns to axes. The chart updates live as you edit the query.
 
 ## 5. Connect an AI agent
 

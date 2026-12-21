@@ -385,7 +385,8 @@ export function LoadLearnTrack(id: string): $CancellablePromise<$models.CanvasAc
 }
 
 /**
- * LoadSampleDataset imports tables and returns pre-built canvas actions for the chosen dataset.
+ * LoadSampleDataset imports the dataset's tables and returns its canvas, read
+ * from sampledata/<id>/canvas.json (see loadSampleCanvas).
  */
 export function LoadSampleDataset(id: string): $CancellablePromise<$models.CanvasAction[] | null> {
     return $Call.ByID(1652178721, id);
