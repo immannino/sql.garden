@@ -77,7 +77,7 @@ my-workspace/
 
 - Moving a node changes **one line** in `canvas.yml`. Editing SQL changes only that node's file.
 - Every node file has an `id` that never changes; other nodes refer to it (a chart's `source:`). Renaming a node renames its file, not its id.
-- To add a node, drop a new file into `nodes/` with a new unique `id`. Without a layout line, it's placed below the other nodes.
+- To add a node, drop a new file into `nodes/` with a new unique `id`. Without a layout line, it's placed below the other nodes; new files that aren't in `canvas.yml`'s `order` go in file-name order. `sqlgarden new` adds the node to `order` for you, so its nodes keep the order you add them in.
 - No secrets ever go in the folder. In `connections.yml`, secret fields take a reference: `{ keychain: ... }` or `{ env: ... }`.
 
 ### `connections.yml`

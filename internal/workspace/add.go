@@ -25,10 +25,11 @@ func NewID(prefix string) string {
 	return prefix + "_" + hex.EncodeToString(b)
 }
 
-// AddNode writes one node file into a canvas folder's nodes/. It adds no
-// layout line: the app places the node below the others, as it does for any
-// dropped-in file. n needs "kind" and "name"; an id is generated when it has
-// none. It returns the file's path and the node's id.
+// AddNode writes one node file into a canvas folder's nodes/ and adds its id
+// to the end of canvas.yml's order, so nodes keep the order they were added
+// in. It adds no layout line: the app places the node below the others, as it
+// does for any dropped-in file. n needs "kind" and "name"; an id is generated
+// when it has none. It returns the file's path and the node's id.
 func AddNode(dir, canvasFolder string, n Node) (string, string, error) {
 	st, m, _, err := Read(dir)
 	if err != nil {
@@ -91,7 +92,43 @@ func AddNode(dir, canvasFolder string, n Node) (string, string, error) {
 	if err := writeFileAtomic(path, data); err != nil {
 		return "", "", err
 	}
+	if err := appendToOrder(filepath.Join(dir, "canvases", canvasFolder, "canvas.yml"), id); err != nil {
+		return "", "", err
+	}
 	return path, id, nil
+}
+
+// appendToOrder adds id to the end of a canvas.yml's order list, keeping the
+// rest of the file as it is.
+func appendToOrder(path, id string) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return fmt.Errorf("%s: can't read it to add the node to its order", path)
+	}
+	root := doc.Content[0]
+	var order *yaml.Node
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		if root.Content[i].Value == "order" {
+			if root.Content[i+1].Kind != yaml.SequenceNode { // "order:" with nothing after it
+				root.Content[i+1] = &yaml.Node{Kind: yaml.SequenceNode}
+			}
+			order = root.Content[i+1]
+		}
+	}
+	if order == nil {
+		order = &yaml.Node{Kind: yaml.SequenceNode}
+		root.Content = append(root.Content, scalar("order"), order)
+	}
+	order.Content = append(order.Content, scalar(id))
+	out, err := marshalYAML(&doc)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, out)
 }
 
 // AddCanvas adds an empty canvas (a tab in the app) after the others and
