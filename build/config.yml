@@ -11,7 +11,7 @@ info:
   description: "SQL canvas backed by DuckDB" # The application description
   copyright: "© Tony Mannino" # Copyright text
   comments: "In-browser SQL canvas backed by DuckDB" # Comments
-  version: "0.4.0" # The application version
+  version: "0.4.1" # The application version
 
 # iOS build configuration (uncomment to customise iOS project generation)
 # Note: Keys under `ios` OVERRIDE values under `info` when set.
