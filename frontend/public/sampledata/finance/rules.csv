@@ -1,0 +1,29 @@
+pattern,merchant,category
+%PAYROLL%,Acme Corp,Income
+INTEREST PAYMENT%,Bank interest,Income
+%OAK STREET APTS%,Oak Street Apartments,Housing
+PGANDE%,PG&E,Utilities
+COMCAST%,Comcast,Utilities
+VERIZON%,Verizon,Utilities
+NETFLIX%,Netflix,Subscriptions
+SPOTIFY%,Spotify,Subscriptions
+APPLE.COM/BILL%,Apple,Subscriptions
+EQUINOX%,Equinox,Health
+CVS/PHARMACY%,CVS,Health
+TRADER JOE'S%,Trader Joe's,Groceries
+SAFEWAY%,Safeway,Groceries
+SQ *BLUE BOTTLE%,Blue Bottle Coffee,Dining
+DOORDASH*%,DoorDash,Dining
+CHIPOTLE%,Chipotle,Dining
+TST* NOPA%,Nopa,Dining
+UBER *%,Uber,Transport
+LYFT *%,Lyft,Transport
+CLIPPER%,Clipper,Transport
+AMZN Mktp%,Amazon,Shopping
+TARGET%,Target,Shopping
+REI #%,REI,Shopping
+UNITED AIRLINES%,United Airlines,Travel
+AIRBNB%,Airbnb,Travel
+BANFIELD%,Banfield Pet Hospital,Pets
+%CREDIT CRD AUTOPAY%,Card payment,Transfer
+PAYMENT THANK YOU%,Card payment,Transfer

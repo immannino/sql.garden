@@ -262,15 +262,15 @@ Create a TestNode that runs a SQL query on a schedule or manually and validates 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | Name for the node |
-| `sql` | string | | SQL query to run as the test |
+| `sql` | string | | SQL that returns the rows that break the rule. The test passes when it returns no rows; other checks (a value, a row count) are set in the app |
 | `interval` | number | | Auto-run interval in seconds; `0` = manual only (default) |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Example:**
 ```json
 {
-  "name": "orders_not_empty",
-  "sql": "SELECT COUNT(*) AS n FROM orders",
+  "name": "no_negative_amounts",
+  "sql": "SELECT * FROM orders WHERE amount < 0",
   "interval": 60
 }
 ```

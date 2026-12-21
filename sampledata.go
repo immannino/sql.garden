@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"os"
 )
@@ -60,6 +61,14 @@ var sampleDatasets = []SampleDataset{
 		Icon:        "🌤️",
 		Tables:      []string{"wx_daily"},
 		RowCount:    5475,
+	},
+	{
+		ID:          "finance",
+		Name:        "Personal Finance",
+		Description: "A year of bank and credit card transactions with rules that sort them into categories: income vs spending, where the money goes, and a test that catches anything no rule matches.",
+		Icon:        "💳",
+		Tables:      []string{"fin_transactions", "fin_rules"},
+		RowCount:    628,
 	},
 }
 
@@ -138,6 +147,8 @@ func (a *App) LoadSampleDataset(ctx context.Context, id string) ([]CanvasAction,
 		return a.loadEcommerceDataset(ctx)
 	case "weather":
 		return a.loadWeatherDataset(ctx)
+	case "finance":
+		return a.loadSampleCanvas(ctx, "finance")
 	default:
 		return nil, fmt.Errorf("unknown dataset: %s", id)
 	}
@@ -1261,5 +1272,56 @@ func (a *App) loadLearnSQLBoltLesson1(ctx context.Context) ([]CanvasAction, erro
 		)
 	}
 
+	return actions, nil
+}
+
+// ── Canvas-file samples ──────────────────────────────────────────────────────
+//
+// A sample folder with a canvas.json is loaded from that file: its CSVs become
+// tables, and its nodes are added as written. The web sandbox reads the same
+// file (frontend/public/sampledata, a copy of sampledata/), so desktop and web
+// show the same canvas. New samples should use this form.
+
+// sampleCanvasFile is the shape of a sample folder's canvas.json.
+type sampleCanvasFile struct {
+	Tables []struct {
+		File   string  `json:"file"`
+		Name   string  `json:"name"`
+		NodeID string  `json:"nodeId"`
+		X      float64 `json:"x"`
+		Y      float64 `json:"y"`
+	} `json:"tables"`
+	Nodes []CanvasAction `json:"nodes"`
+}
+
+func readSampleCanvas(folder string) (sampleCanvasFile, error) {
+	var sc sampleCanvasFile
+	b, err := sampleDataFS.ReadFile("sampledata/" + folder + "/canvas.json")
+	if err != nil {
+		return sc, err
+	}
+	if err := json.Unmarshal(b, &sc); err != nil {
+		return sc, fmt.Errorf("sampledata/%s/canvas.json: %w", folder, err)
+	}
+	return sc, nil
+}
+
+func (a *App) loadSampleCanvas(ctx context.Context, folder string) ([]CanvasAction, error) {
+	sc, err := readSampleCanvas(folder)
+	if err != nil {
+		return nil, err
+	}
+	actions := make([]CanvasAction, 0, len(sc.Tables)+len(sc.Nodes))
+	for _, t := range sc.Tables {
+		if err := a.loadEmbeddedCSV(ctx, "sampledata/"+folder+"/"+t.File, t.Name); err != nil {
+			return nil, err
+		}
+		a.SaveTableData(ctx, t.Name) //nolint:errcheck
+		actions = append(actions, a.tableAction(ctx, t.NodeID, t.Name, t.X, t.Y))
+	}
+	for _, n := range sc.Nodes {
+		n.HasPosition = true
+		actions = append(actions, n)
+	}
 	return actions, nil
 }

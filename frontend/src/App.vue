@@ -1214,6 +1214,16 @@ function handleCanvasAction(action: main.CanvasAction) {
       conflictMode: (action.conflictMode as 'append' | 'replace') || 'append',
       interval: Number(action.interval ?? 0),
     }))
+  } else if (action.type === 'test') {
+    withTarget(() => schemaStore.addTestNode({
+      id,
+      name: action.name,
+      ...pos,
+      sql: action.sql ?? '',
+      assertionMode: 'no_rows',
+      interval: Number(action.interval ?? 0),
+      history: [],
+    }))
   } else if (action.type === 'exercise') {
     withTarget(() => schemaStore.addExerciseNode({
       id,

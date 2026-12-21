@@ -59,7 +59,8 @@ function plan(nodes: CanvasNode[], style: SampleLayoutStyle): SectionPlan[][] {
     ? [{ key: 'overview', name: 'Overview', caption: [], rows: [[...intro, ...otherNotes]] }]
     : []
   const dataSec: SectionPlan[] = data.length ? [{ key: 'data', name: 'Data', caption: [], rows: [data] }] : []
-  const restSec: SectionPlan[] = rest.length ? [{ key: 'other', name: 'Other', caption: [], rows: [rest] }] : []
+  const restName = rest.every((n) => n.kind === 'test') ? 'Tests' : 'Other'
+  const restSec: SectionPlan[] = rest.length ? [{ key: 'other', name: restName, caption: [], rows: [rest] }] : []
 
   if (style === 'type') {
     const queriesSec: SectionPlan = { key: 'queries', name: 'Queries', caption: pipelineLabel, rows: queries.map((q) => [q]) }
@@ -133,4 +134,5 @@ export const SAMPLE_LAYOUTS: Record<string, SampleLayoutStyle> = {
   markets: 'story',
   economy: 'story',
   weather: 'story',
+  finance: 'story',
 }

@@ -36,6 +36,21 @@ s3://my-bucket/logs/2024/events.json
 
 Paste raw CSV text directly from the clipboard. Useful for quick one-off exploration without creating a file.
 
+## Sample datasets
+
+**Samples** in the toolbar opens a canvas built on a ready-made dataset, with notes, queries, charts and tests to start from. They work in the web sandbox too.
+
+| Sample | What's in it |
+|--------|--------------|
+| F1 2023 Season | Drivers, teams, races and results for all 22 rounds |
+| Stock Markets | Daily prices for 10 tickers, 2020–2024 |
+| Macroeconomics | Monthly US indicators, 2014–2024 |
+| E-commerce | Users, products, orders and line items: good for practising joins |
+| Global Weather | Daily weather for five cities, 2021–2023 |
+| Personal Finance | A year of bank and credit card transactions and the rules that sort them into categories, with a test that lists anything no rule matches |
+
+The Personal Finance sample is also a template for your own statements. Its **Use your own export** note shows how. You drop your bank's CSV on the canvas and select its columns under the sample's names. Then you save the result over `fin_transactions` with **→ Data**, and add a rule for each merchant the test lists.
+
 ## Via MCP
 
 If you have an AI agent connected, you can ask it to import data:

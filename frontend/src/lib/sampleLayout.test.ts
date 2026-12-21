@@ -66,7 +66,13 @@ describe('section plans', () => {
     expect(sec('q1').y).toBeLessThan(sec('q2').y)
   })
 
+  it('a sample\'s tests get their own Tests section', () => {
+    const test: CanvasNode = { kind: 'test', id: 't', name: 't', x: 0, y: 0, color: '#000', sql: 'SELECT 1 WHERE false', assertionMode: 'no_rows', interval: 0, history: [] }
+    const { sections } = layoutSample([...sample(), test], 'story')
+    expect(sections.at(-1)!.name).toBe('Tests')
+  })
+
   it('every built-in sample has a layout style', () => {
-    expect(Object.keys(SAMPLE_LAYOUTS).sort()).toEqual(['ecommerce', 'economy', 'f1', 'markets', 'weather'])
+    expect(Object.keys(SAMPLE_LAYOUTS).sort()).toEqual(['ecommerce', 'economy', 'f1', 'finance', 'markets', 'weather'])
   })
 })
