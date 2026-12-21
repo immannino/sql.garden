@@ -21,7 +21,6 @@ export default defineConfig({
       { text: 'CLI', link: '/cli/' },
       { text: 'Sandbox', link: 'https://sql.garden/sandbox' },
       { text: 'Download', link: 'https://github.com/immannino/sql.garden/releases/latest' },
-      { text: 'Blog', link: '/blog' },
     ],
 
     sidebar: [
