@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"slices"
 	"testing"
 
@@ -93,5 +94,73 @@ func TestSavedTableEditsSurviveRestart(t *testing.T) {
 	}
 	if got := r.Rows[0]["note"]; got != "x" {
 		t.Errorf("note after restart = %v, want x", got)
+	}
+}
+
+// Dropping a saved table deletes its snapshot, and only then.
+func TestDropTableDeletesSnapshot(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		sql  []string
+		kept bool
+	}{
+		{"drop", []string{`DROP TABLE orders`}, false},
+		{"if exists, quoted, other case", []string{`drop table if exists "ORDERS"`}, false},
+		{"after another statement", []string{`SELECT 1; DROP TABLE orders;`}, false},
+		{"committed in one run", []string{`BEGIN; DROP TABLE orders; COMMIT`}, false},
+		{"rolled back", []string{`BEGIN`, `DROP TABLE orders`, `ROLLBACK`}, true},
+		{"created again", []string{`DROP TABLE orders; CREATE TABLE orders AS SELECT 7 AS id`}, true},
+		{"another table", []string{`CREATE TABLE tmp AS SELECT * FROM orders`, `DROP TABLE tmp -- not orders`}, true},
+		{"same name in another database", []string{`ATTACH ':memory:' AS o`, `CREATE TABLE o.orders(i INT)`, `DROP TABLE o.orders`}, true},
+		{"renamed beside a drop", []string{`CREATE TABLE tmp(i INT)`, `DROP TABLE tmp; ALTER TABLE orders RENAME TO orders2`}, true},
+		{"failed", []string{`DROP TABLE orders; SELECT * FROM missing`}, true},
+	} {
+		for _, store := range []string{"app", "folder"} {
+			t.Run(c.name+"/"+store, func(t *testing.T) {
+				a := newTestApp(t)
+				if store == "app" {
+					home := t.TempDir()
+					t.Setenv("HOME", home)
+					t.Setenv("XDG_CONFIG_HOME", home)
+					pdb, err := appstate.OpenDefault()
+					if err != nil {
+						t.Fatal(err)
+					}
+					t.Cleanup(pdb.Close)
+					useAppStore(a, pdb)
+				} else {
+					fs, err := openFolderStore(t.TempDir())
+					if err != nil {
+						t.Fatal(err)
+					}
+					a.sess(bg).store = fs
+				}
+				if err := a.Exec(bg, `CREATE TABLE orders AS SELECT 1 AS id`); err != nil {
+					t.Fatal(err)
+				}
+				if err := a.SaveTableData(bg, "orders"); err != nil {
+					t.Fatal(err)
+				}
+				path, err := a.GetTableDataPath(bg, "orders")
+				if err != nil || path == "" {
+					t.Fatalf("path %q, err %v", path, err)
+				}
+				for _, sql := range c.sql {
+					if err := a.Exec(bg, sql); err != nil && c.name != "failed" {
+						t.Fatal(err)
+					}
+				}
+				_, err = os.Stat(path)
+				if kept := err == nil; kept != c.kept {
+					t.Errorf("snapshot kept = %v, want %v", kept, c.kept)
+				}
+				if c.name == "created again" {
+					r, err := a.Query(bg, `SELECT id FROM read_parquet('`+path+`')`)
+					if err != nil || len(r.Rows) != 1 || r.Rows[0]["id"] != int32(7) {
+						t.Errorf("snapshot has %v (err %v), want the new table", r.Rows, err)
+					}
+				}
+			})
+		}
 	}
 }

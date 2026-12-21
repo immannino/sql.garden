@@ -1004,9 +1004,11 @@ type ColumnInfo struct {
 
 // Query executes a SELECT and returns typed rows.
 func (a *App) Query(ctx context.Context, query string) (QueryResult, error) {
+	dropping := a.savedTablesDropping(ctx, query)
 	r, err := a.runQuery(ctx, query, 0)
 	if err == nil {
 		a.saveChangedTables(ctx, query)
+		a.forgetDroppedTables(ctx, dropping)
 	}
 	return r, err
 }
@@ -1020,9 +1022,11 @@ func (a *App) QueryPreview(ctx context.Context, query string, maxRows int) (Quer
 	if maxRows <= 0 {
 		return QueryResult{}, fmt.Errorf("maxRows must be positive, got %d", maxRows)
 	}
+	dropping := a.savedTablesDropping(ctx, query)
 	r, err := a.runQuery(ctx, query, maxRows)
 	if err == nil {
 		a.saveChangedTables(ctx, query)
+		a.forgetDroppedTables(ctx, dropping)
 	}
 	return r, err
 }
@@ -1097,9 +1101,11 @@ func (a *App) ClipboardSet(text string) {
 
 // Exec runs a statement that returns no rows (CREATE, INSERT, DROP, etc.).
 func (a *App) Exec(ctx context.Context, query string) error {
+	dropping := a.savedTablesDropping(ctx, query)
 	_, err := a.sess(ctx).duck.ExecContext(a.ctx, query)
 	if err == nil {
 		a.saveChangedTables(ctx, query)
+		a.forgetDroppedTables(ctx, dropping)
 	}
 	return err
 }

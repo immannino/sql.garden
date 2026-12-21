@@ -406,7 +406,7 @@ var mcpToolDefs = []map[string]any{
 	},
 	{
 		"name":        "run_query",
-		"description": "Execute a DuckDB SQL query and return up to 50 rows of results.",
+		"description": "Execute a DuckDB SQL query and return up to 50 rows of results. Changes to a saved table (INSERT, UPDATE, DELETE, ALTER, DROP TABLE) are saved: DROP TABLE also deletes the table's saved data file, so only drop a table the user asked to remove or one you created.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
