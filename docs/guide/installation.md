@@ -14,6 +14,12 @@ Download `sql.garden.exe` from the [releases page](https://github.com/immannino/
 
 **Requirements:** Windows 10 or later, 64-bit.
 
+## Updating
+
+sql.garden checks for a new release when it starts. When there is one, a banner offers **Install and Restart**: the app downloads the new version, checks it against the release's checksums (on a Mac, also that Apple has notarized it and that it's signed by the same developer), saves your canvases, replaces itself and reopens. **Settings → Updates** shows the installed and latest versions and does the same.
+
+If the app can't replace itself, for example when it runs from a folder you can't write to, or on a Mac from the Downloads folder before you've moved it to Applications, the banner offers the download instead.
+
 ## The `sqlgarden` CLI
 
 On a Mac, the app comes with the command-line tool: choose **sql.garden → Install Command Line Tool…** to put it on your `PATH`. For Windows and Linux it's a separate download. It creates and checks [workspace folders](/guide/workspaces), runs their tests in CI, opens them in the app, and manages the app's connections and settings from a terminal. It updates itself with `sqlgarden upgrade`. See [installing the CLI](/cli/#install).

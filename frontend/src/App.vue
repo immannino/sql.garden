@@ -27,6 +27,7 @@ import { useDuckDB } from './composables/useDuckDB'
 import { useSchemaStore } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
+import { useUpdater } from './composables/useUpdater'
 import { useAppReady } from './composables/useAppReady'
 import { useTheme } from './composables/useTheme'
 import { useChartPanel } from './composables/useChartPanel'
@@ -69,6 +70,7 @@ watch(showFabMore, (open) => {
 })
 const showHelp = ref(false)
 const updateBanner = ref(false)
+const updater = useUpdater()
 
 // ── Workspace folders (desktop) ──────────────────────────────────────────────
 // Where this window's canvases are stored: the app's own storage, or a folder.
@@ -1618,9 +1620,8 @@ onMounted(async () => {
   window.addEventListener('keydown', onGlobalKey)
   // Startup update check — quiet, non-blocking
   if (IS_DESKTOP) {
-    import('../bindings/sql.garden/app').then(({ CheckForUpdate }) =>
-      CheckForUpdate().then(info => { if (info?.hasUpdate) updateBanner.value = true }).catch(() => {})
-    )
+    updater.onInstall(saveAndStopAutoSave, startAutoSave)
+    updater.check().then(info => { if (info?.hasUpdate) updateBanner.value = true })
   }
   await loadTheme()
   try {
@@ -1832,8 +1833,11 @@ onUnmounted(async () => {
     </header>
     <!-- Update available banner -->
     <div v-if="updateBanner" class="update-banner">
-      <span>A new version of sql.garden is available.</span>
-      <button class="update-banner-settings" @click="settingsInitialTab = 'updates'; showSettings = true">View in Settings</button>
+      <span v-if="updater.installing.value">Downloading sql.garden {{ updater.info.value?.latestVersion }}… the app restarts when it's installed.</span>
+      <span v-else-if="updater.installError.value" class="update-banner-error" :title="updater.installError.value">Couldn't update: {{ updater.installError.value }}</span>
+      <span v-else>sql.garden {{ updater.info.value?.latestVersion }} is available.</span>
+      <button v-if="updater.info.value?.canInstall && !updater.installing.value" class="update-banner-settings" @click="updater.install()">Install and Restart</button>
+      <button v-if="!updater.installing.value" class="update-banner-settings" @click="settingsInitialTab = 'updates'; showSettings = true">Details</button>
       <button class="update-banner-close" @click="updateBanner = false">✕</button>
     </div>
     <!-- The canvas just reloaded files changed outside the app -->
@@ -2143,6 +2147,7 @@ onUnmounted(async () => {
   text-decoration: underline;
 }
 .update-banner-settings:hover { opacity: 0.8; }
+.update-banner-error { color: var(--error, #e5534b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .update-banner-close {
   margin-left: auto;
   font-size: 11px;

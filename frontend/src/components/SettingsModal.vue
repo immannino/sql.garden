@@ -3,6 +3,8 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useTheme, type Theme } from '../composables/useTheme'
 import { usePrefs } from '../composables/usePrefs'
 import { IS_DESKTOP } from '../lib/env'
+import { IS_MAC } from '../lib/menus'
+import { useUpdater } from '../composables/useUpdater'
 import type * as main from '../../bindings/sql.garden/models'
 
 const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' }>()
@@ -88,22 +90,12 @@ async function autoConfigureClaude() {
 }
 
 // ── Updates ───────────────────────────────────────────────────────────────────
-const updateInfo = ref<main.UpdateInfo | null>(null)
-const checkingUpdate = ref(false)
-const updateError = ref(false)
+const updater = useUpdater()
+const { info: updateInfo, checking: checkingUpdate, checkFailed: updateError } = updater
 
 async function checkForUpdates() {
-  if (!IS_DESKTOP || checkingUpdate.value) return
-  checkingUpdate.value = true
-  updateError.value = false
-  try {
-    const { CheckForUpdate } = await import('../../bindings/sql.garden/app')
-    updateInfo.value = await CheckForUpdate()
-  } catch {
-    updateError.value = true
-  } finally {
-    checkingUpdate.value = false
-  }
+  if (!IS_DESKTOP) return
+  await updater.check()
 }
 
 // ── S3 Credentials ────────────────────────────────────────────────────────────
@@ -476,7 +468,20 @@ function onBackdrop(e: MouseEvent) {
                 </div>
               </div>
 
-              <a v-if="updateInfo.hasUpdate && updateInfo.releaseURL" class="update-cta" :href="updateInfo.releaseURL" target="_blank">
+              <template v-if="updateInfo.hasUpdate && updateInfo.canInstall">
+                <button class="update-cta" :disabled="updater.installing.value" @click="updater.install()">
+                  {{ updater.installing.value ? `Downloading ${updateInfo.latestVersion}…` : `Install ${updateInfo.latestVersion} and Restart` }}
+                </button>
+                <p v-if="updater.installError.value" class="pane-desc update-error">Couldn't update: {{ updater.installError.value }}</p>
+                <a class="ext-link" :href="updateInfo.releaseURL" target="_blank">
+                  What's in {{ updateInfo.latestVersion }}
+                  <svg viewBox="0 0 12 12" fill="none">
+                    <path d="M2 10L10 2M5 2h5v5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </a>
+              </template>
+
+              <a v-else-if="updateInfo.hasUpdate && updateInfo.releaseURL" class="update-cta" :href="updateInfo.releaseURL" target="_blank">
                 Download {{ updateInfo.latestVersion }}
                 <svg viewBox="0 0 12 12" fill="none">
                   <path d="M2 10L10 2M5 2h5v5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -491,8 +496,11 @@ function onBackdrop(e: MouseEvent) {
               </a>
             </template>
 
-            <p class="pane-desc update-note">
-              sql.garden doesn't auto-update yet. Download the latest release from GitHub and replace the existing app.
+            <p v-if="updateInfo?.hasUpdate && !updateInfo.canInstall && updateInfo.installNote" class="pane-desc update-note">
+              This copy can't update itself: {{ updateInfo.installNote }}. Download the new version and replace the app.
+            </p>
+            <p v-else class="pane-desc update-note">
+              Updates are checked against the release's checksums{{ IS_MAC ? ' and its Apple code signature' : '' }} before they're installed. Your canvases are saved first.
             </p>
           </template>
 
@@ -1000,6 +1008,9 @@ function onBackdrop(e: MouseEvent) {
   transition: opacity 0.15s;
 }
 .update-cta:hover { opacity: 0.88; }
+button.update-cta { border: none; cursor: pointer; font-family: inherit; }
+button.update-cta:disabled { opacity: 0.6; cursor: default; }
+.update-error { color: var(--error, #e5534b); }
 .update-cta svg { width: 11px; height: 11px; }
 
 /* Auto-configure Claude Desktop */
