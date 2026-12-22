@@ -505,6 +505,14 @@ export function RestoreSavedTables(): $CancellablePromise<string[] | null> {
     return $Call.ByID(3473465949);
 }
 
+/**
+ * RunMenuItem runs a menu item that Go handles itself, for the menu bar drawn
+ * in the window on Windows and Linux.
+ */
+export function RunMenuItem(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2563341622, id);
+}
+
 export function SaveAISettings(s: $models.AISettings): $CancellablePromise<void> {
     return $Call.ByID(1999356331, s);
 }

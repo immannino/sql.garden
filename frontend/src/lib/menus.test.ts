@@ -1,11 +1,35 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { MENUS, accelKeys, accelLabel, matchesAccel, menuCommands, singleKeyCommands } from './menus'
+import { MENUS, accelKeys, accelLabel, inWindowMenus, matchesAccel, menuCommands, singleKeyCommands } from './menus'
 
 function key(k: string, code: string, mods: Partial<KeyboardEvent> = {}): KeyboardEvent {
   return { key: k, code, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...mods } as KeyboardEvent
 }
+
+describe('in-window menus', () => {
+  const ids = (desktop: boolean, title: string) =>
+    inWindowMenus(desktop).find((m) => m.title === title)!.rows.map((r) => (r === '-' ? '-' : r.id))
+
+  it('gives the desktop app its folder, window and clipboard items', () => {
+    expect(ids(true, 'File')).toEqual(expect.arrayContaining(['new-window', 'workspace-open', 'open-recent', 'template-open', 'settings']))
+    expect(ids(true, 'File')).not.toContain('install-cli')
+    expect(ids(true, 'Edit')).toEqual(expect.arrayContaining(['cut', 'copy', 'paste', 'select-all']))
+  })
+
+  it('leaves them out of the web sandbox', () => {
+    expect(ids(false, 'File')).not.toContain('workspace-open')
+    expect(ids(false, 'File')).not.toContain('settings')
+    expect(ids(false, 'Edit')).not.toContain('paste')
+  })
+
+  it('never starts, ends or doubles a separator', () => {
+    for (const desktop of [true, false]) for (const m of inWindowMenus(desktop)) {
+      const marks = m.rows.map((r) => (r === '-' ? '-' : 'x')).join('')
+      expect(marks).not.toMatch(/^-|-$|--/)
+    }
+  })
+})
 
 describe('menus.json', () => {
   it('has the usual menus in order', () => {
@@ -35,7 +59,7 @@ describe('menus.json', () => {
     const inGo = new Set(['install-cli', 'new-window', 'workspace-open-new-window', 'template-open', 'open-recent'])
     for (const item of menuCommands()) {
       if (item.url || inGo.has(item.id!)) continue
-      const wired = app.includes(`'${item.id}':`) || app.includes(`'menu:${item.id}'`)
+      const wired = app.includes(`'${item.id}':`) || app.includes(`commands['${item.id}'] =`)
       expect(wired, `${item.id} has no command in App.vue`).toBe(true)
     }
   })
