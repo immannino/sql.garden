@@ -4,6 +4,12 @@
 
 Download `sql.garden-macos-universal.zip` from the [releases page](https://github.com/immannino/sql.garden/releases/latest), unzip it, and drag sql.garden to your Applications folder.
 
+Or install it with [Homebrew](https://brew.sh):
+
+```sh
+brew install --cask immannino/tap/sql-garden
+```
+
 **Requirements:** macOS 13.0 (Ventura) or later, Apple Silicon or Intel.
 
 The app is notarized by Apple. If macOS warns you on first launch, open **System Settings → Privacy & Security** and click **Open Anyway**.
@@ -16,7 +22,7 @@ Download `sql.garden.exe` from the [releases page](https://github.com/immannino/
 
 ## Updating
 
-sql.garden checks for a new release when it starts. When there is one, a banner offers **Install and Restart**: the app downloads the new version, checks it against the release's checksums (on a Mac, also that Apple has notarized it and that it's signed by the same developer), saves your canvases, replaces itself and reopens. **Settings → Updates** shows the installed and latest versions and does the same.
+sql.garden checks for a new release when it starts. When there is one, a banner offers **Install and Restart**: the app downloads the new version, checks it against the release's checksums (on a Mac, also that Apple has notarized it and that it's signed by the same developer), saves your canvases, replaces itself and reopens. This is also how a copy installed with Homebrew updates. **Settings → Updates** shows the installed and latest versions and does the same.
 
 If the app can't replace itself, for example when it runs from a folder you can't write to, or on a Mac from the Downloads folder before you've moved it to Applications, the banner offers the download instead.
 
