@@ -45,6 +45,16 @@ The sql.garden app comes with `sqlgarden`. Choose **sql.garden → Install Comma
 
 The CLI updates whenever you update the app. If sql.garden is still in your Downloads folder or on a disk image, move it to Applications first.
 
+### Homebrew
+
+On macOS or Linux:
+
+```sh
+brew install immannino/tap/sqlgarden
+```
+
+It updates with `brew upgrade`.
+
 ### Download
 
 Each [release](https://github.com/immannino/sql.garden/releases/latest) includes the CLI for three platforms, along with a checksums file:

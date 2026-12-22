@@ -12,7 +12,10 @@ cask "sql-garden" do
   desc "Infinite canvas for querying and charting data with DuckDB"
   homepage "https://sql.garden"
 
-  depends_on macos: ">= :monterey"
+  # The app updates itself (Install and Restart), so brew upgrade leaves it to
+  # the app.
+  auto_updates true
+  depends_on macos: ">= :ventura"
 
   app "sql.garden.app"
 
