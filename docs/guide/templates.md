@@ -1,6 +1,10 @@
 # Templates
 
-A template is a ready-made canvas in a folder: its queries, charts, notes and data. **File → Open Template Folder…** opens one in a new window. Templates are a desktop app feature.
+A template is a ready-made canvas in a folder: its queries, charts, notes and data. Open published templates from **File → Open Sample…** in the **Community** tab, or open a local folder with **File → Open Template Folder…**. Templates are a desktop app feature and aren't available in the web sandbox.
+
+## Community tab
+
+Open **File → Open Sample…** and switch to **Community** to browse published templates. You can search by text, filter by tag, and open a template in a new window. Templates that require downloading data from the web are listed with the hosts they use and can't be opened yet.
 
 ## Opening someone else's template
 
@@ -21,4 +25,4 @@ The workspace gets the canvas as it is in the window, and the tables as the temp
 
 ## Making a template
 
-A template folder holds `template.json`, `canvas.json` and CSV files. [`sqlgarden template check`](/cli/template) describes the format and checks a folder.
+A template folder holds `template.json`, `canvas.json` and CSV files. [`sqlgarden template check`](/cli/template) describes the format and checks a folder. To add a template to the Community tab, submit it to [sql.garden-templates](https://github.com/immannino/sql.garden-templates).

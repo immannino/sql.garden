@@ -181,6 +181,20 @@ export interface ColumnMeta {
 }
 
 /**
+ * CommunityTemplate describes a published template in the community catalog.
+ */
+export interface CommunityTemplate {
+    "id": string;
+    "title": string;
+    "description": string;
+    "author": string;
+    "license": string;
+    "tags": string[] | null;
+    "webDataHosts": string[] | null;
+    "size": number;
+}
+
+/**
  * ConnectionRecord is a saved connection as the frontend sees it. It has the
  * same fields as appstate.Connection (state.db), so the two convert directly.
  */

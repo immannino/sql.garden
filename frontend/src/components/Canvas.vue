@@ -527,17 +527,17 @@ function fitView() {
   const padding = 80
   const vw = viewportRef.value.clientWidth
   const vh = viewportRef.value.clientHeight
+  if (vw <= 0 || vh <= 0) return
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
   for (const n of schemaStore.nodes) {
-    if (n.x < minX) minX = n.x
-    if (n.y < minY) minY = n.y
-    if (n.x > maxX) maxX = n.x
-    if (n.y > maxY) maxY = n.y
+    const b = getNodeCanvasBounds(n)
+    if (b.x < minX) minX = b.x
+    if (b.y < minY) minY = b.y
+    if (b.x + b.w > maxX) maxX = b.x + b.w
+    if (b.y + b.h > maxY) maxY = b.y + b.h
   }
-  maxX += 340
-  maxY += 260
-  const contentW = maxX - minX
-  const contentH = maxY - minY
+  const contentW = Math.max(1, maxX - minX)
+  const contentH = Math.max(1, maxY - minY)
   const z = Math.min(4, Math.max(0.08, Math.min((vw - padding * 2) / contentW, (vh - padding * 2) / contentH)))
   zoom.value = z
   pan.value = {

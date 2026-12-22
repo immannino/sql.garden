@@ -37,6 +37,7 @@ import { useChartResults } from './composables/useChartResults'
 import { exportData, type ExportFormat } from './lib/exportData'
 import { useSelection } from './composables/useSelection'
 import { IS_DESKTOP } from './lib/env'
+import { scheduleTemplateFit } from './lib/templateFit'
 import { usePendingFullscreen } from './composables/usePendingFullscreen'
 import { useExerciseResults } from './composables/useExerciseResults'
 import { useAutoSize, installAutoSize } from './composables/useAutoSize'
@@ -1623,8 +1624,10 @@ watch(navigateRequest, (req) => {
 })
 
 let stopAutoSize: (() => void) | null = null
+let cancelTemplateFit: (() => void) | null = null
 onMounted(async () => {
   stopAutoSize = installAutoSize()
+  let wsReady: Promise<void> = Promise.resolve()
   if (IS_DESKTOP) {
     const { Events, Window } = await import('@wailsio/runtime')
     // Wails sends events to every window. Events meant for one window carry its
@@ -1667,7 +1670,7 @@ onMounted(async () => {
     })
     onEvent('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') })
     onEvent('workspace:files-changed', (e) => { onFilesChanged((e.data as { files?: string[] })?.files ?? []) })
-    refreshWorkspace().catch(console.warn)
+    wsReady = refreshWorkspace().catch(console.warn)
     takeDeepLink()
   }
   // Web sandbox: check for ?import=<url> query param (deep-link equivalent for browser)
@@ -1716,11 +1719,21 @@ onMounted(async () => {
     await queryPanelRef.value?.refreshStats()
     startAutoSave()
     markAppReady()
+    await wsReady
+    if (restored && workspace.value?.kind === 'template') {
+      await nextTick()
+      cancelTemplateFit = scheduleTemplateFit(
+        () => schemaStore.nodes,
+        () => canvasRef.value?.fitView(),
+      )
+    }
   } catch {
     // initError already set by useDuckDB
   }
 })
 onUnmounted(async () => {
+  cancelTemplateFit?.()
+  cancelTemplateFit = null
   stopAutoSize?.()
   if (IS_DESKTOP) {
     wailsUnsubs.splice(0).forEach((off) => off())
