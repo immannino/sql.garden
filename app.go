@@ -344,7 +344,7 @@ type AutoConnectResult struct {
 // AutoConnectAll tries to connect every saved connection on startup.
 // Failures are reported per-entry rather than aborting the whole list.
 func (a *App) AutoConnectAll(ctx context.Context) []AutoConnectResult {
-	if a.persist == nil {
+	if a.persist == nil || a.locked(ctx) {
 		return nil
 	}
 	conns, err := a.persist.ListConnections()
@@ -382,6 +382,9 @@ func (a *App) DropView(ctx context.Context, name string) error {
 // ConnectSaved loads any required extension and ATTACHes the saved connection.
 // Returns the alias used so the frontend can reference it in SQL.
 func (a *App) ConnectSaved(ctx context.Context, id string) (string, error) {
+	if a.locked(ctx) {
+		return "", errTemplateLocked
+	}
 	if a.persist == nil {
 		return "", fmt.Errorf("persistence not available")
 	}
@@ -933,6 +936,9 @@ func claudeDesktopConfigPath() (string, error) {
 // to load is skipped so one bad file doesn't block the rest.
 func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
 	st := a.sess(ctx).store
+	if ts, ok := st.(*templateStore); ok {
+		return ts.tableNames(), nil // loaded when the template opened
+	}
 	saved, err := st.ListTableData()
 	if err != nil {
 		return nil, err
@@ -1318,6 +1324,9 @@ func (a *App) ImportFromPath(ctx context.Context, filePath, tableName string) er
 // The file extension is inferred from the URL path; Content-Type is used as a
 // fallback. This avoids the DuckDB httpfs extension entirely for plain HTTP URLs.
 func (a *App) ImportFromUrl(ctx context.Context, rawURL, tableName string) error {
+	if a.locked(ctx) {
+		return errTemplateLocked
+	}
 	if strings.HasPrefix(rawURL, "s3://") {
 		return a.importFromS3(ctx, rawURL, tableName)
 	}
@@ -1393,6 +1402,9 @@ func (a *App) ImportFromUrl(ctx context.Context, rawURL, tableName string) error
 // IngestFromUrl fetches a URL and appends or replaces a target DuckDB table.
 // conflictMode: "append" inserts new rows, "replace" recreates the table.
 func (a *App) IngestFromUrl(ctx context.Context, rawURL, tableName, conflictMode string) (int64, error) {
+	if a.locked(ctx) {
+		return 0, errTemplateLocked
+	}
 	req, err := http.NewRequestWithContext(a.ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
 		return 0, fmt.Errorf("building request: %w", err)

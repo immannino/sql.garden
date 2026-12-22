@@ -46,7 +46,7 @@ func TestMenuSpec(t *testing.T) {
 		}
 	}
 	// Items Go handles itself must exist, or their code is dead.
-	for _, id := range []string{"install-cli", "new-window", "workspace-open-new-window", "open-recent", "workspace-close"} {
+	for _, id := range []string{"install-cli", "new-window", "workspace-open-new-window", "template-open", "open-recent", "workspace-close"} {
 		if !ids[id] {
 			t.Errorf("menus.json lost %q, which menus.go handles", id)
 		}

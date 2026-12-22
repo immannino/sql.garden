@@ -76,7 +76,7 @@ const updater = useUpdater()
 
 // ── Workspace folders (desktop) ──────────────────────────────────────────────
 // Where this window's canvases are stored: the app's own storage, or a folder.
-const workspace = ref<{ kind: string; path: string; name: string } | null>(null)
+const workspace = ref<{ kind: string; path: string; name: string; author?: string } | null>(null)
 // Set when files in the open folder changed outside the app; saving is paused.
 const changedOnDisk = ref('')
 // Shown for a few seconds after the canvas reloads files changed outside the app.
@@ -127,6 +127,24 @@ async function switchWorkspace(run: () => Promise<{ kind: string } | void>) {
     startAutoSave()
     window.alert(String(e))
   }
+}
+
+// A template runs locked. A workspace doesn't, so show its SQL before saving
+// one as the other.
+const templateReview = ref<BundleNode[] | null>(null)
+
+function saveAsWorkspace() {
+  if (workspace.value?.kind === 'template') {
+    templateReview.value = cleanNodes(schemaStore.canvases.flatMap((c) =>
+      (c.id === schemaStore.activeCanvasId ? schemaStore.nodes : c.nodes).map(serializeForExport)))
+    return
+  }
+  runSaveAsWorkspace()
+}
+
+function runSaveAsWorkspace() {
+  templateReview.value = null
+  switchWorkspace(async () => (await import('../bindings/sql.garden/app')).SaveAsWorkspaceFolder())
 }
 
 function reloadFromDisk() {
@@ -1641,7 +1659,7 @@ onMounted(async () => {
     // Workspace folders
     const ws = await import('../bindings/sql.garden/app')
     EventsOn('menu:workspace-open',    () => switchWorkspace(() => ws.OpenWorkspaceFolder()))
-    EventsOn('menu:workspace-save-as', () => switchWorkspace(() => ws.SaveAsWorkspaceFolder()))
+    EventsOn('menu:workspace-save-as', saveAsWorkspace)
     EventsOn('menu:workspace-close',   () => switchWorkspace(() => ws.CloseWorkspaceFolder()))
     onEvent('menu:workspace-open-recent', (e) => {
       const path = e.data as string
@@ -1729,9 +1747,9 @@ onUnmounted(async () => {
           </span>
         </div>
         <div
-          v-if="workspace?.kind === 'folder'"
+          v-if="workspace && workspace.kind !== 'app'"
           class="workspace-chip"
-          :title="`Workspace folder: ${workspace.path}`"
+          :title="`${workspace.kind === 'template' ? 'Template' : 'Workspace folder'}: ${workspace.path}`"
         >
           <svg viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7z" stroke="currentColor" stroke-width="1.3"/></svg>
           <span>{{ workspace.name }}</span>
@@ -1884,6 +1902,10 @@ onUnmounted(async () => {
     <div v-if="reloadNotice" class="update-banner reload-banner" :title="reloadNotice">
       <span>{{ reloadNotice }}</span>
       <button class="update-banner-close" @click="reloadNotice = ''">✕</button>
+    </div>
+    <div v-if="workspace?.kind === 'template'" class="update-banner">
+      <span><strong>Template by {{ workspace.author }}.</strong> File and network access is off, and changes aren't saved.</span>
+      <button class="update-banner-settings" @click="saveAsWorkspace">Save as Workspace Folder…</button>
     </div>
     <!-- Workspace folder changed outside the app: saving is paused until reload -->
     <div v-if="changedOnDisk" class="update-banner disk-banner" :title="changedOnDisk">
@@ -2119,6 +2141,14 @@ onUnmounted(async () => {
 
     <!-- sqlgarden:// deep-link import confirmation -->
     <Teleport to="body">
+      <ImportReviewModal
+        v-if="templateReview"
+        :source="workspace?.path ?? ''"
+        :nodes="templateReview"
+        saving
+        @cancel="templateReview = null"
+        @confirm="runSaveAsWorkspace"
+      />
       <ImportReviewModal
         v-if="pendingReview"
         :source="pendingReview.source"

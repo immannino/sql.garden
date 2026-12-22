@@ -17,6 +17,8 @@ sqlgarden template check [options] <folder>
 3. Checks canvas node kinds and references. Allowed kinds are `query`, `chart`, `markdown`, `section`, `test`, `exercise` and `data`; `ingest` and unknown kinds are errors.
 4. Loads all table CSVs (both `canvas.json` `tables` and `webData` `sample` CSVs) into a fresh in-memory DuckDB instance, disables external access (`SET enable_external_access=false`) and locks configuration (`SET lock_configuration=true`), then runs every query, inline chart SQL and exercise `referenceSql`, and checks that every test node passes. Nothing uses the network.
 
+The desktop app opens a template folder with [File → Open Template Folder…](/guide/templates).
+
 ## Template format
 
 A template folder contains:

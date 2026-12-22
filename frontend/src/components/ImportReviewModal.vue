@@ -4,7 +4,12 @@ import { IS_DESKTOP } from '../lib/env'
 import { codeItems, type BundleNode } from '../lib/bundle'
 
 // Shows the code in an import before any of it is on the canvas.
-const props = defineProps<{ source: string; nodes: BundleNode[] }>()
+const props = defineProps<{
+  source: string
+  nodes: BundleNode[]
+  /** Set to review a template before it becomes a workspace, not an import. */
+  saving?: boolean
+}>()
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
 
 const items = computed(() => codeItems(props.nodes))
@@ -19,10 +24,14 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 <template>
   <div class="review-backdrop" @mousedown.self="emit('cancel')" @keydown.stop @keydown.esc.stop="emit('cancel')">
-    <div class="review-dialog" role="dialog" aria-modal="true" aria-label="Review import">
-      <h3>Review before importing</h3>
+    <div class="review-dialog" role="dialog" aria-modal="true" :aria-label="saving ? 'Review template' : 'Review import'">
+      <h3>{{ saving ? 'Review before saving as a workspace' : 'Review before importing' }}</h3>
       <code class="review-source">{{ source }}</code>
-      <p v-if="items.length">
+      <p v-if="saving">
+        A workspace runs its queries and charts when it opens, with access to your files and the network.
+        Save only what you trust. Tables are saved as the template has them.
+      </p>
+      <p v-else-if="items.length">
         This adds {{ plural(nodes.length, 'card') }}.
         <template v-if="atOnce">{{ atOnce }} of them {{ atOnce === 1 ? 'runs' : 'run' }} SQL as soon as you import.</template>
         <template v-if="IS_DESKTOP">SQL can read and write files on your computer, so import</template><template v-else>Import</template>
@@ -36,7 +45,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
           <div class="review-head">
             <strong>{{ item.name }}</strong>
             <span class="review-kind">{{ item.kind }}</span>
-            <span class="review-runs">{{ item.runs }}</span>
+            <span class="review-runs">{{ saving && item.runsAtOnce ? 'Runs when opened' : item.runs }}</span>
             <span v-for="w in item.warnings" :key="w" class="review-warning">{{ w }}</span>
           </div>
           <details v-if="item.spoiler">
@@ -49,7 +58,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
       <div class="review-actions">
         <button ref="cancelBtn" class="review-cancel" @click="emit('cancel')">Cancel</button>
-        <button class="review-confirm" @click="emit('confirm')">{{ atOnce ? 'Import and Run' : 'Import' }}</button>
+        <button class="review-confirm" @click="emit('confirm')">{{ saving ? 'Save as Workspace…' : atOnce ? 'Import and Run' : 'Import' }}</button>
       </div>
     </div>
   </div>

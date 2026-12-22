@@ -57,8 +57,14 @@ func (s *session) close() error {
 	return s.duck.Close()
 }
 
-// storeKey identifies a workspace: its folder, or "app" for app storage.
+const templateKeyPrefix = "template:"
+
+// storeKey identifies a workspace: its folder, "app" for app storage, or a
+// template.
 func storeKey(st store) string {
+	if ts, ok := st.(*templateStore); ok {
+		return templateKeyPrefix + ts.dir
+	}
 	if st == nil || st.Folder() == "" {
 		return "app"
 	}
@@ -318,6 +324,7 @@ func (a *App) sessionByWorkspace(ref string) (*session, error) {
 	for _, w := range a.openWorkspaces() {
 		switch {
 		case w.Kind == "app" && strings.EqualFold(ref, "app"),
+			w.Kind == "template" && (ref == w.Path || strings.EqualFold(ref, w.Name)),
 			w.Kind == "folder" && (ref == w.Path || strings.EqualFold(ref, w.Name)):
 			matches = append(matches, w.s)
 		}

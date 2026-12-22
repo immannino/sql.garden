@@ -47,7 +47,7 @@ Run a SQL query and persist the results as a DuckDB table, then add it to the ca
 ## Canvas inspection
 
 ### `list_workspaces`
-List the workspaces open in sql.garden, one per window. Each line gives the workspace name and folder path (or `app` for the app's own canvases). The active workspace is listed first and marked `[active]`.
+List the workspaces open in sql.garden, one per window. Each line gives the workspace name and folder path (or `app` for the app's own canvases, or a template's title). The active workspace is listed first and marked `[active]`.
 
 ```
 - Sales (folder: /Users/me/Sales) [active]
@@ -60,7 +60,7 @@ _No parameters._
 ---
 
 ### `get_workspace`
-Report where the active workspace's canvases are stored (or those of the `workspace` you pass). The response starts with `Storage: app` (sql.garden's own database) or `Storage: folder`, followed by the workspace `Name:` and absolute `Path:`. In a [workspace folder](/guide/workspaces) the canvases are plain files that an agent can also read and edit directly; see the folder's `AGENTS.md`. The folder's [`connections.yml`](/guide/workspaces#connections-yml) lists the connections its queries use, with no secrets.
+Report where the active workspace's canvases are stored (or those of the `workspace` you pass). The response starts with `Storage: app` (sql.garden's own database), `Storage: folder` or `Storage: template` (a [template](/guide/templates), where file and network access is off and nothing is saved), followed by the workspace `Name:` and absolute `Path:`. In a [workspace folder](/guide/workspaces) the canvases are plain files that an agent can also read and edit directly; see the folder's `AGENTS.md`. The folder's [`connections.yml`](/guide/workspaces#connections-yml) lists the connections its queries use, with no secrets.
 
 _No parameters._
 
