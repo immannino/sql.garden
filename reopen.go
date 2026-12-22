@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -36,7 +37,8 @@ func (a *App) openWindowKeys() []string {
 	var keys []string
 	for _, id := range a.sessions.focusOrder {
 		if s := a.sessions.byWindow[id]; s != nil {
-			if k := storeKey(s.store); !slices.Contains(keys, k) {
+			// Templates aren't reopened at launch.
+			if k := storeKey(s.store); !strings.HasPrefix(k, templateKeyPrefix) && !slices.Contains(keys, k) {
 				keys = append(keys, k)
 			}
 		}

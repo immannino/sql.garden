@@ -153,6 +153,8 @@ func (a *App) menuAction(it menuItemDef) func(*application.Context) {
 		return func(*application.Context) { go a.menuNewWindow() }
 	case it.ID == "workspace-open-new-window":
 		return func(*application.Context) { go a.menuOpenFolderInNewWindow() }
+	case it.ID == "template-open":
+		return func(*application.Context) { go a.menuOpenTemplate() }
 	}
 	return emit("menu:" + it.ID)
 }

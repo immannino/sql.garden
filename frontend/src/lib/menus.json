@@ -27,6 +27,7 @@
         "-",
         { "id": "workspace-open", "label": "Open Workspace Folder…", "accel": "CmdOrCtrl+O", "desktop": true },
         { "id": "workspace-open-new-window", "label": "Open Workspace Folder in New Window…", "accel": "CmdOrCtrl+OptionOrAlt+O", "desktop": true },
+        { "id": "template-open", "label": "Open Template Folder…", "desktop": true },
         { "id": "open-recent", "label": "Open Recent", "desktop": true },
         { "id": "workspace-save-as", "label": "Save as Workspace Folder…", "accel": "CmdOrCtrl+Shift+S", "desktop": true },
         { "id": "workspace-close", "label": "Close Workspace Folder", "desktop": true },

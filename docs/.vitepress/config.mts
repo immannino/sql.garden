@@ -41,6 +41,7 @@ export default defineConfig({
           { text: 'Import Data', link: '/guide/import' },
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },
           { text: 'Workspace Folders', link: '/guide/workspaces' },
+          { text: 'Templates', link: '/guide/templates' },
         ],
       },
       {

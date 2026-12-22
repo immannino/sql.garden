@@ -32,7 +32,7 @@ describe('menus.json', () => {
   it('wires every item to something that runs it', () => {
     const app = readFileSync(resolve(__dirname, '../App.vue'), 'utf8')
     // Go runs these itself (menus.go).
-    const inGo = new Set(['install-cli', 'new-window', 'workspace-open-new-window', 'open-recent'])
+    const inGo = new Set(['install-cli', 'new-window', 'workspace-open-new-window', 'template-open', 'open-recent'])
     for (const item of menuCommands()) {
       if (item.url || inGo.has(item.id!)) continue
       const wired = app.includes(`'${item.id}':`) || app.includes(`'menu:${item.id}'`)

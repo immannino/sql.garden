@@ -378,17 +378,22 @@ export interface WorkspaceConnection {
  */
 export interface WorkspaceInfo {
     /**
-     * "app" (the app's own storage) or "folder"
+     * "app" (the app's own storage), "folder" or "template"
      */
     "kind": string;
 
     /**
-     * the folder, when Kind is "folder"
+     * the folder, unless Kind is "app"
      */
     "path": string;
 
     /**
-     * the folder's workspace name, when Kind is "folder"
+     * the workspace's name or template's title
      */
     "name": string;
+
+    /**
+     * who made the template
+     */
+    "author"?: string;
 }
