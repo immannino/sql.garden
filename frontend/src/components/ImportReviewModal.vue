@@ -7,8 +7,9 @@ import { codeItems, type BundleNode } from '../lib/bundle'
 const props = defineProps<{
   source: string
   nodes: BundleNode[]
-  /** Set to review a template before it becomes a workspace, not an import. */
-  saving?: boolean
+  /** What accepting does, when it isn't an import: save a template as a
+      workspace, or open a workspace folder for the first time. */
+  purpose?: 'save' | 'open'
 }>()
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
 
@@ -24,10 +25,14 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 <template>
   <div class="review-backdrop" @mousedown.self="emit('cancel')" @keydown.stop @keydown.esc.stop="emit('cancel')">
-    <div class="review-dialog" role="dialog" aria-modal="true" :aria-label="saving ? 'Review template' : 'Review import'">
-      <h3>{{ saving ? 'Review before saving as a workspace' : 'Review before importing' }}</h3>
+    <div class="review-dialog" role="dialog" aria-modal="true" :aria-label="purpose ? 'Review workspace' : 'Review import'">
+      <h3>{{ purpose === 'save' ? 'Review before saving as a workspace' : purpose === 'open' ? 'Review before opening this workspace' : 'Review before importing' }}</h3>
       <code class="review-source">{{ source }}</code>
-      <p v-if="saving">
+      <p v-if="purpose === 'open'">
+        You haven't opened this folder before. Its queries and charts run when it opens, with access to your
+        files and the network. Open it only if you trust where it came from. You won't be asked again for this folder.
+      </p>
+      <p v-else-if="purpose === 'save'">
         A workspace runs its queries and charts when it opens, with access to your files and the network.
         Save only what you trust. Tables are saved as the template has them.
       </p>
@@ -45,7 +50,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
           <div class="review-head">
             <strong>{{ item.name }}</strong>
             <span class="review-kind">{{ item.kind }}</span>
-            <span class="review-runs">{{ saving && item.runsAtOnce ? 'Runs when opened' : item.runs }}</span>
+            <span class="review-runs">{{ purpose && item.runsAtOnce ? 'Runs when opened' : item.runs }}</span>
             <span v-for="w in item.warnings" :key="w" class="review-warning">{{ w }}</span>
           </div>
           <details v-if="item.spoiler">
@@ -58,7 +63,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
       <div class="review-actions">
         <button ref="cancelBtn" class="review-cancel" @click="emit('cancel')">Cancel</button>
-        <button class="review-confirm" @click="emit('confirm')">{{ saving ? 'Save as Workspace…' : atOnce ? 'Import and Run' : 'Import' }}</button>
+        <button class="review-confirm" @click="emit('confirm')">{{ purpose === 'save' ? 'Save as Workspace…' : purpose === 'open' ? 'Trust and Open' : atOnce ? 'Import and Run' : 'Import' }}</button>
       </div>
     </div>
   </div>

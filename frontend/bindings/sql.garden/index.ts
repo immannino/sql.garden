@@ -31,5 +31,6 @@ export type {
     TableInfo,
     UpdateInfo,
     WorkspaceConnection,
-    WorkspaceInfo
+    WorkspaceInfo,
+    WorkspaceReview
 } from "./models.js";

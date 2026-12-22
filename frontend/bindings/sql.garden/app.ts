@@ -20,6 +20,15 @@ import * as appstate$0 from "./internal/appstate/models.js";
 import * as $models from "./models.js";
 
 /**
+ * ApproveWorkspaceReview trusts a reviewed folder and opens it. The result
+ * has Kind "" when the calling window stays as it is: the folder opened in
+ * another window, or changed since the review and is up for review again.
+ */
+export function ApproveWorkspaceReview(id: string): $CancellablePromise<$models.WorkspaceInfo> {
+    return $Call.ByID(2854270427, id);
+}
+
+/**
  * AttachDatabase ATTACHes an external database into DuckDB so its tables are
  * queryable alongside local DuckDB tables.
  */
@@ -153,6 +162,13 @@ export function DisconnectSaved(id: string): $CancellablePromise<void> {
  */
 export function DisconnectWorkspaceConnection(alias: string, typ: string): $CancellablePromise<void> {
     return $Call.ByID(1766986448, alias, typ);
+}
+
+/**
+ * DismissWorkspaceReview leaves a reviewed folder unopened.
+ */
+export function DismissWorkspaceReview(id: string): $CancellablePromise<void> {
+    return $Call.ByID(83730116, id);
 }
 
 /**
@@ -573,6 +589,13 @@ export function SetEnvironmentVariable(env: string, v: appstate$0.Variable): $Ca
  */
 export function TakePendingDeepLink(): $CancellablePromise<string> {
     return $Call.ByID(2589717223);
+}
+
+/**
+ * TakeWorkspaceReview returns the next folder to review, or nil.
+ */
+export function TakeWorkspaceReview(): $CancellablePromise<$models.WorkspaceReview | null> {
+    return $Call.ByID(2171399527);
 }
 
 export function UnsetEnvironmentVariable(env: string, name: string): $CancellablePromise<void> {

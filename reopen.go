@@ -171,6 +171,8 @@ func (a *App) reopenWindows(app *application.App, launch []string) {
 		}
 		if w, shown := byKey[storeKey(fs)]; shown {
 			front = w
+		} else if ok, err := a.admit(a.ctx, fs, true); !ok {
+			a.reportErr(err) // nil when it's waiting for review
 		} else if w := open(fs); w != nil {
 			a.rememberWorkspace(fs.Folder())
 			front = w

@@ -68,6 +68,10 @@ func (a *App) openWorkspaceFromOS(dir string) {
 	if focusWindowShowing(a, storeKey(fs)) {
 		return
 	}
+	if ok, err := a.admit(a.ctx, fs, true); !ok {
+		a.reportErr(err)
+		return
+	}
 	a.reportErr(a.openInNewWindow(fs))
 	focusWindowShowing(a, storeKey(fs)) // new windows don't always come to the front
 }
