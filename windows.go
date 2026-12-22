@@ -132,6 +132,10 @@ func (a *App) menuOpenFolderInNewWindow() {
 	if focusWindowShowing(a, storeKey(fs)) {
 		return
 	}
+	if ok, err := a.admit(a.ctx, fs, true); !ok {
+		a.reportErr(err)
+		return
+	}
 	a.reportErr(a.openInNewWindow(fs))
 }
 

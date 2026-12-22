@@ -411,3 +411,16 @@ export interface WorkspaceInfo {
      */
     "author"?: string;
 }
+
+/**
+ * WorkspaceReview is a folder waiting for the user to look at its SQL.
+ */
+export interface WorkspaceReview {
+    "id": string;
+    "path": string;
+
+    /**
+     * the canvases, as LoadCanvasState returns them
+     */
+    "state": string;
+}

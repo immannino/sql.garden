@@ -104,6 +104,9 @@ func (a *App) OpenWorkspacePath(ctx context.Context, dir string) (WorkspaceInfo,
 	if storeKey(a.sess(ctx).store) == storeKey(fs) || focusWindowShowing(a, storeKey(fs)) {
 		return WorkspaceInfo{}, nil
 	}
+	if ok, err := a.admit(ctx, fs, false); !ok {
+		return WorkspaceInfo{}, err
+	}
 	if err := a.switchStore(ctx, fs); err != nil {
 		return WorkspaceInfo{}, err
 	}
@@ -297,6 +300,9 @@ func windowTitle(st store) string {
 }
 
 func (a *App) rememberWorkspace(dir string) {
+	if dir != "" {
+		a.trustWorkspace(dir) // only opened or saved folders are remembered
+	}
 	if a.persist == nil {
 		return
 	}

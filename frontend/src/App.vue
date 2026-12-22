@@ -43,7 +43,7 @@ import { useExerciseResults } from './composables/useExerciseResults'
 import { useAutoSize, installAutoSize } from './composables/useAutoSize'
 import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
-import { parseBundle, cleanNodes, type BundleNode } from './lib/bundle'
+import { parseBundle, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
 import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
@@ -146,6 +146,40 @@ function saveAsWorkspace() {
 function runSaveAsWorkspace() {
   templateReview.value = null
   switchWorkspace(async () => (await import('../bindings/sql.garden/app')).SaveAsWorkspaceFolder())
+}
+
+// A folder sql.garden hasn't opened before shows its SQL first. Go holds it
+// until it's approved here.
+const workspaceReview = ref<{ id: string; path: string; nodes: BundleNode[] } | null>(null)
+let canvasReady = false // approving saves this canvas, so it must have loaded
+
+async function takeWorkspaceReview() {
+  if (!IS_DESKTOP || !canvasReady || workspaceReview.value) return
+  const { TakeWorkspaceReview } = await import('../bindings/sql.garden/app')
+  const review = await TakeWorkspaceReview()
+  if (!review) return
+  const canvases: { nodes?: unknown[] }[] = JSON.parse(review.state).canvases ?? []
+  const nodes = cleanNodes(canvases.flatMap((c) => c.nodes ?? []))
+  workspaceReview.value = { id: review.id, path: review.path, nodes }
+  if (!codeItems(nodes).length) approveWorkspaceReview() // nothing to show
+}
+
+async function approveWorkspaceReview() {
+  const review = workspaceReview.value
+  if (!review) return
+  workspaceReview.value = null
+  const { ApproveWorkspaceReview } = await import('../bindings/sql.garden/app')
+  await switchWorkspace(() => ApproveWorkspaceReview(review.id))
+  takeWorkspaceReview()
+}
+
+async function dismissWorkspaceReview() {
+  const review = workspaceReview.value
+  if (!review) return
+  workspaceReview.value = null
+  const { DismissWorkspaceReview } = await import('../bindings/sql.garden/app')
+  await DismissWorkspaceReview(review.id)
+  takeWorkspaceReview()
 }
 
 function reloadFromDisk() {
@@ -1668,6 +1702,7 @@ onMounted(async () => {
       const path = e.data as string
       if (path) switchWorkspace(() => ws.OpenWorkspacePath(path))
     })
+    onEvent('workspace:review', () => { takeWorkspaceReview() })
     onEvent('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') })
     onEvent('workspace:files-changed', (e) => { onFilesChanged((e.data as { files?: string[] })?.files ?? []) })
     wsReady = refreshWorkspace().catch(console.warn)
@@ -1719,6 +1754,8 @@ onMounted(async () => {
     await queryPanelRef.value?.refreshStats()
     startAutoSave()
     markAppReady()
+    canvasReady = true
+    takeWorkspaceReview()
     await wsReady
     if (restored && workspace.value?.kind === 'template') {
       await nextTick()
@@ -2155,10 +2192,18 @@ onUnmounted(async () => {
     <!-- sqlgarden:// deep-link import confirmation -->
     <Teleport to="body">
       <ImportReviewModal
+        v-if="workspaceReview"
+        :source="workspaceReview.path"
+        :nodes="workspaceReview.nodes"
+        purpose="open"
+        @cancel="dismissWorkspaceReview"
+        @confirm="approveWorkspaceReview"
+      />
+      <ImportReviewModal
         v-if="templateReview"
         :source="workspace?.path ?? ''"
         :nodes="templateReview"
-        saving
+        purpose="save"
         @cancel="templateReview = null"
         @confirm="runSaveAsWorkspace"
       />

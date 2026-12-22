@@ -21,6 +21,12 @@ When a folder is open, its name shows in the toolbar and in the window title. Th
 
 Switching workspace saves the current canvas first, then reloads the window. Each workspace has its own tables: the tables of the workspace you leave are closed, and the new workspace's `data/` folder is loaded.
 
+### Opening a folder for the first time
+
+A workspace's queries and charts run when it opens, with access to your files and the network. So the first time you open a folder that has cards in it, and that you haven't opened or saved before, sql.garden shows its SQL. Nothing from the folder loads until you choose **Trust and Open**. This includes folders opened with [`sqlgarden open`](/cli/open), and ones made with [`sqlgarden init`](/cli/init) or by another program.
+
+You're asked once per folder. Changes made to the files later, such as by `git pull`, don't ask again, so trust a folder only if you also trust where its updates come from.
+
 ### Several windows
 
 Each window shows one workspace, with its own tables, and a workspace is open in only one window at a time. Opening a workspace that another window already shows brings that window to the front instead.

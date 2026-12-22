@@ -65,6 +65,12 @@ type App struct {
 	started    bool
 	launchOpen []string // arrived before the app started
 
+	// Workspace folders waiting for review (trust_app.go).
+	reviewMu  sync.Mutex
+	reviews   []*workspaceReview
+	reviewSeq int
+	trusted   map[string]bool
+
 	// Community template catalog and cache (community_app.go).
 	community communityConfig
 }
