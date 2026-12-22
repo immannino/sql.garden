@@ -538,6 +538,7 @@ function createQueryFromTable(connId: string, schemaName: string, tableName: str
 }
 
 onMounted(async () => {
+  if (!IS_DESKTOP) return
   await loadConnections()
   loadWorkspaceConnections() // background — no await
   try {
@@ -568,7 +569,8 @@ onMounted(async () => {
     <!-- Tab header -->
     <div class="sidebar-tabs">
       <button class="tab-btn" :class="{ active: activeTab === 'layers' }" @click="activeTab = 'layers'">Layers</button>
-      <button class="tab-btn" :class="{ active: activeTab === 'connections' }" @click="activeTab = 'connections'">Connections</button>
+      <!-- Connections need the desktop app; the browser has only its own DuckDB. -->
+      <button v-if="IS_DESKTOP" class="tab-btn" :class="{ active: activeTab === 'connections' }" @click="activeTab = 'connections'">Connections</button>
     </div>
 
     <!-- ── Layers tab ─────────────────────────────────────────────────────── -->
