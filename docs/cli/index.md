@@ -26,6 +26,7 @@ New to it? Start with [Common tasks](/cli/recipes).
 | [`test`](/cli/test) | Run a workspace's test nodes |
 | [`lint`](/cli/lint) | Check a workspace's files for errors |
 | [`audit`](/cli/audit) | Look for secrets, unset variables and data problems |
+| [`template`](/cli/template) | Validate a template folder's format, files, SQL and tests |
 | **The desktop app** | |
 | [`connection`](/cli/connection) | List, add, change or remove saved connections |
 | [`config`](/cli/config) | Read and change settings |
