@@ -64,7 +64,7 @@ Each [release](https://github.com/immannino/sql.garden/releases/latest) includes
 |---|---|---|
 | macOS (Apple Silicon and Intel) | `sqlgarden-macos-universal.zip` | Signed and notarized |
 | Windows (64-bit) | `sqlgarden-windows-amd64.zip` | |
-| Linux (x86-64) | `sqlgarden-linux-amd64.tar.gz` | Needs glibc |
+| Linux (x86-64) | `sqlgarden-linux-amd64.tar.gz` | Needs glibc 2.34 or later (Ubuntu 22.04, Debian 12) |
 
 These are for Windows, Linux, CI and Macs without the app. Unpack it and put `sqlgarden` somewhere on your `PATH`:
 
