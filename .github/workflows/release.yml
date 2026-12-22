@@ -300,23 +300,25 @@ jobs:
   build-cli-linux:
     name: Build CLI (Linux amd64)
     runs-on: ubuntu-latest
+    # A binary needs at least the glibc it was built against, so build on an
+    # old one, not on whatever the runner has: Debian 12 (glibc 2.36).
+    container: golang:1.26-bookworm
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Setup Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
 
       # The CLI doesn't embed the frontend, so no Node or Wails needed.
       - name: Build CLI
         run: |
           mkdir -p bin/cli
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           CGO_ENABLED=1 go build -tags no_duckdb_arrow -trimpath \
             -ldflags "-s -w -X main.version=$CLI_VERSION" \
             -o bin/cli/sqlgarden ./cmd/sqlgarden
           bin/cli/sqlgarden version
+          need=$(grep -aoE 'GLIBC_2\.[0-9]+' bin/cli/sqlgarden | sort -uV | tail -1)
+          echo "needs $need"
+          [ "$(printf '%s\n' "$need" GLIBC_2.36 | sort -V | tail -1)" = GLIBC_2.36 ]
           tar -C bin/cli -czf bin/sqlgarden-linux-amd64.tar.gz sqlgarden
 
       - name: Upload CLI artifact
