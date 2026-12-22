@@ -342,6 +342,13 @@ export function ListAttachedDatabases(): $CancellablePromise<$models.QueryResult
 }
 
 /**
+ * ListCommunityTemplates fetches and validates the published template catalog.
+ */
+export function ListCommunityTemplates(): $CancellablePromise<$models.CommunityTemplate[] | null> {
+    return $Call.ByID(711393533);
+}
+
+/**
  * ListConnections returns all saved connection profiles ordered by creation time.
  */
 export function ListConnections(): $CancellablePromise<$models.ConnectionRecord[] | null> {
@@ -400,6 +407,14 @@ export function LoadLearnTrack(id: string): $CancellablePromise<$models.CanvasAc
  */
 export function LoadSampleDataset(id: string): $CancellablePromise<$models.CanvasAction[] | null> {
     return $Call.ByID(1652178721, id);
+}
+
+/**
+ * OpenCommunityTemplate downloads, verifies, extracts and opens a published
+ * template by its catalog id in a new locked template window.
+ */
+export function OpenCommunityTemplate(id: string): $CancellablePromise<void> {
+    return $Call.ByID(2981454452, id);
 }
 
 /**

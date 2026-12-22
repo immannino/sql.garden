@@ -1,6 +1,15 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type * as main from '../../bindings/sql.garden/models'
+import { IS_DESKTOP } from '../lib/env'
+import {
+  listCommunityTemplates,
+  openCommunityTemplate,
+  collectTags,
+  filterCommunityTemplates,
+  hasWebDataHosts,
+  type CommunityTemplate,
+} from '../lib/community'
 
 const emit = defineEmits<{
   close: []
@@ -14,6 +23,63 @@ const activeSection = ref<Section>('builtin')
 const datasets = ref<main.SampleDataset[]>([])
 const learnTracks = ref<main.LearnTrack[]>([])
 const loading = ref<string | null>(null)
+
+// ── Community templates (desktop only, fetched lazily on tab open) ───────────
+const communityTemplates = ref<CommunityTemplate[]>([])
+const communityStatus = ref<'idle' | 'loading' | 'loaded' | 'error'>('idle')
+const communityError = ref<string | null>(null)
+const communityOpenError = ref<string | null>(null)
+const openingTemplateId = ref<string | null>(null)
+const searchQuery = ref('')
+const selectedTag = ref<string | null>(null)
+
+const availableTags = computed(() => collectTags(communityTemplates.value))
+const filteredTemplates = computed(() =>
+  filterCommunityTemplates(communityTemplates.value, searchQuery.value, selectedTag.value),
+)
+
+async function loadCommunityTemplates() {
+  if (!IS_DESKTOP) return
+  communityStatus.value = 'loading'
+  communityError.value = null
+  communityOpenError.value = null
+  try {
+    communityTemplates.value = await listCommunityTemplates()
+    communityStatus.value = 'loaded'
+  } catch (e) {
+    communityError.value = e instanceof Error ? e.message : String(e)
+    communityStatus.value = 'error'
+  }
+}
+
+watch(activeSection, (section) => {
+  if (section === 'community' && IS_DESKTOP && communityStatus.value === 'idle') {
+    loadCommunityTemplates()
+  }
+})
+
+function toggleTag(tag: string) {
+  selectedTag.value = selectedTag.value === tag ? null : tag
+}
+
+function clearFilters() {
+  searchQuery.value = ''
+  selectedTag.value = null
+}
+
+async function openTemplate(tpl: CommunityTemplate) {
+  if (openingTemplateId.value !== null || hasWebDataHosts(tpl)) return
+  openingTemplateId.value = tpl.id
+  communityOpenError.value = null
+  try {
+    await openCommunityTemplate(tpl.id)
+    emit('close')
+  } catch (e) {
+    communityOpenError.value = e instanceof Error ? e.message : String(e)
+  } finally {
+    openingTemplateId.value = null
+  }
+}
 
 onMounted(async () => {
   try {
@@ -58,7 +124,7 @@ async function selectLearn(id: string) {
       <div class="modal-header">
         <div class="modal-title-group">
           <h2 class="modal-title">Open Sample</h2>
-          <p class="modal-subtitle">Load a dataset or learning canvas to get started</p>
+          <p class="modal-subtitle">Load a dataset, learning canvas, or community template</p>
         </div>
         <button class="close-btn" title="Close" @click="emit('close')">
           <svg viewBox="0 0 16 16" fill="none">
@@ -86,9 +152,8 @@ async function selectLearn(id: string) {
             Learn SQL
           </template>
           <template v-else>
-            <svg viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M7 4v3.5l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M1.8 7h10.4M7 1.5c1.6 1.5 2.5 3.4 2.5 5.5S8.6 11 7 12.5M7 1.5C5.4 3 4.5 4.9 4.5 7S5.4 11 7 12.5" stroke="currentColor" stroke-width="1.1"/></svg>
             Community
-            <span class="soon-chip">Soon</span>
           </template>
         </button>
       </div>
@@ -157,24 +222,145 @@ async function selectLearn(id: string) {
         </div>
       </div>
 
-      <!-- Community (coming soon) -->
-      <div v-else class="coming-soon">
-        <svg viewBox="0 0 48 48" fill="none">
-          <circle cx="24" cy="24" r="20" stroke="currentColor" stroke-width="1.5" opacity="0.3"/>
-          <path d="M24 8C15.2 8 8 15.2 8 24s7.2 16 16 16 16-7.2 16-16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          <path d="M32 16l4-4m0 0l-4-4m4 4H24" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <h3>Community packs coming soon</h3>
-        <p>
-          Share canvases as <code>.sql.garden.json</code> files and host them anywhere.
-          Open packs directly with a <code>sqlgarden://import?pack=&lt;url&gt;</code> link
-          or paste a URL into the import dialog.
-        </p>
+      <!-- Community templates -->
+      <div v-else class="community-panel">
+        <!-- Web sandbox notice -->
+        <div v-if="!IS_DESKTOP" class="community-state">
+          <svg viewBox="0 0 48 48" fill="none">
+            <rect x="6" y="9" width="36" height="24" rx="2.5" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+            <path d="M18 39h12M24 33v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity="0.5"/>
+          </svg>
+          <h3>Community templates need the desktop app</h3>
+          <p>
+            Templates open in their own locked window in the sql.garden desktop app and aren't available in the web sandbox.
+          </p>
+        </div>
+
+        <!-- Loading -->
+        <div v-else-if="communityStatus === 'loading'" class="community-state">
+          <span class="spinner spinner-lg" />
+          <p>Loading community templates…</p>
+        </div>
+
+        <!-- Fetch error -->
+        <div v-else-if="communityStatus === 'error'" class="community-state" role="alert">
+          <h3>Couldn't load community templates</h3>
+          <p class="community-error-text">{{ communityError }}</p>
+          <button type="button" class="retry-btn" @click="loadCommunityTemplates">Retry</button>
+        </div>
+
+        <!-- Loaded -->
+        <template v-else>
+          <div v-if="communityTemplates.length === 0" class="community-state">
+            <h3>No community templates yet</h3>
+            <p>Published templates will appear here once they are added to the catalog.</p>
+          </div>
+
+          <template v-else>
+            <div class="community-controls">
+              <input
+                v-model="searchQuery"
+                type="search"
+                class="community-search"
+                placeholder="Search templates…"
+                aria-label="Search community templates"
+              />
+              <div v-if="availableTags.length > 0" class="community-tag-bar">
+                <button
+                  type="button"
+                  class="tag-filter-btn"
+                  :class="{ active: selectedTag === null }"
+                  @click="selectedTag = null"
+                >
+                  All
+                </button>
+                <button
+                  v-for="tag in availableTags"
+                  :key="tag"
+                  type="button"
+                  class="tag-filter-btn"
+                  :class="{ active: selectedTag === tag }"
+                  @click="toggleTag(tag)"
+                >
+                  {{ tag }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="communityOpenError" class="community-open-error" role="alert">
+              <span class="community-open-error-msg">{{ communityOpenError }}</span>
+              <button
+                type="button"
+                class="community-open-error-dismiss"
+                title="Dismiss error"
+                @click="communityOpenError = null"
+              >
+                ×
+              </button>
+            </div>
+
+            <div v-if="filteredTemplates.length === 0" class="empty-section">
+              <p>No templates match your filter.</p>
+              <button type="button" class="retry-btn" @click="clearFilters">Clear filters</button>
+            </div>
+
+            <div v-else class="dataset-grid community-grid">
+              <div
+                v-for="tpl in filteredTemplates"
+                :key="tpl.id"
+                class="dataset-card community-card"
+                :class="{
+                  loading: openingTemplateId === tpl.id,
+                  'community-card-disabled': hasWebDataHosts(tpl),
+                }"
+              >
+                <div class="card-body">
+                  <div class="card-name">{{ tpl.title }}</div>
+                  <div class="card-meta">
+                    <span>by {{ tpl.author }}</span>
+                    <span class="card-dot">·</span>
+                    <span>{{ tpl.license }}</span>
+                  </div>
+                  <div class="card-desc">{{ tpl.description }}</div>
+                  <div v-if="hasWebDataHosts(tpl)" class="web-data-notice">
+                    Can't be opened yet — downloads data from {{ (tpl.webDataHosts ?? []).join(', ') }}
+                  </div>
+                  <div v-if="(tpl.tags ?? []).length > 0" class="card-tags">
+                    <button
+                      v-for="tag in tpl.tags"
+                      :key="tag"
+                      type="button"
+                      class="tag tag-btn"
+                      :class="{ active: selectedTag === tag }"
+                      @click="toggleTag(tag)"
+                    >
+                      {{ tag }}
+                    </button>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  class="load-btn"
+                  :disabled="openingTemplateId !== null || hasWebDataHosts(tpl)"
+                  @click="openTemplate(tpl)"
+                >
+                  <span v-if="openingTemplateId === tpl.id" class="spinner" />
+                  <span v-else>Open</span>
+                </button>
+              </div>
+            </div>
+          </template>
+        </template>
       </div>
 
       <div class="modal-footer">
         <p class="footer-note">
-          Loading a sample will clear your current canvas. Attached databases stay connected.
+          <template v-if="activeSection === 'community'">
+            Templates open in a new window with file and network access off. Your current canvas isn't touched.
+          </template>
+          <template v-else>
+            Loading a sample will clear your current canvas. Attached databases stay connected.
+          </template>
         </p>
         <button class="skip-btn" @click="emit('close')">Start blank</button>
       </div>
@@ -251,16 +437,6 @@ async function selectLearn(id: string) {
 .section-tab svg { width: 13px; height: 13px; flex-shrink: 0; }
 .section-tab:hover:not(.active) { color: var(--text-primary); }
 .section-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
-.soon-chip {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  padding: 1px 4px;
-}
 
 /* Dataset grid */
 .dataset-grid {
@@ -284,6 +460,7 @@ async function selectLearn(id: string) {
 }
 .dataset-card:hover { border-color: var(--accent); background: var(--surface-1); }
 .dataset-card.loading { opacity: 0.7; }
+.community-card-disabled:hover { border-color: var(--border); background: var(--surface-0); }
 
 .card-icon { font-size: 26px; line-height: 1; flex-shrink: 0; margin-top: 2px; }
 .card-body { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -299,6 +476,16 @@ async function selectLearn(id: string) {
   font-family: var(--font-mono); font-size: 10.5px;
   color: var(--text-secondary); background: var(--surface-2);
   border: 1px solid var(--border); border-radius: 3px; padding: 1px 5px;
+}
+.tag-btn {
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.tag-btn:hover { color: var(--text-primary); border-color: var(--accent); }
+.tag-btn.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--surface-1);
 }
 
 /* Level badge */
@@ -316,6 +503,7 @@ async function selectLearn(id: string) {
   color: #fff; background: var(--accent); border: none; border-radius: 6px;
   transition: opacity 0.15s; min-width: 60px;
   display: flex; align-items: center; justify-content: center; align-self: center;
+  cursor: pointer;
 }
 .load-btn:hover:not(:disabled) { opacity: 0.85; }
 .load-btn:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -324,31 +512,137 @@ async function selectLearn(id: string) {
   border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff;
   border-radius: 50%; animation: spin 0.7s linear infinite;
 }
+.spinner-lg {
+  width: 22px; height: 22px;
+  border-color: var(--border); border-top-color: var(--accent);
+}
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Learn notices */
-.learn-notice {
-  display: flex; align-items: flex-start; gap: 10px;
-  padding: 14px 16px; background: var(--surface-0); border: 1px solid var(--border);
-  border-radius: 8px; font-size: 12px; color: var(--text-secondary); line-height: 1.5;
+.empty-section {
+  padding: 32px; text-align: center; color: var(--text-muted); font-size: 13px;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-.learn-notice svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; color: var(--text-muted); }
-.empty-section { padding: 32px; text-align: center; color: var(--text-muted); font-size: 13px; }
+.empty-section p { margin: 0; }
 
-/* Community coming soon */
-.coming-soon {
-  flex: 1; display: flex; flex-direction: column; align-items: center;
-  justify-content: center; gap: 12px; padding: 40px 40px;
-  text-align: center; color: var(--text-muted);
+/* Community panel */
+.community-panel {
+  flex: 1;
+  min-height: 260px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
-.coming-soon svg { width: 48px; height: 48px; opacity: 0.4; }
-.coming-soon h3 { font-size: 14px; font-weight: 600; color: var(--text-secondary); margin: 0; }
-.coming-soon p { font-size: 12.5px; line-height: 1.6; max-width: 360px; margin: 0; }
-.coming-soon code {
-  font-family: var(--font-mono); font-size: 11px;
-  background: var(--surface-2); border: 1px solid var(--border);
-  border-radius: 3px; padding: 1px 4px;
+
+.community-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 40px;
+  text-align: center;
+  color: var(--text-muted);
 }
+.community-state svg { width: 48px; height: 48px; }
+.community-state h3 { font-size: 14px; font-weight: 600; color: var(--text-secondary); margin: 0; }
+.community-state p { font-size: 12.5px; line-height: 1.6; max-width: 380px; margin: 0; }
+.community-error-text { color: #f87171; }
+
+.community-controls {
+  padding: 12px 22px 10px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.community-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  outline: none;
+}
+.community-search:focus { border-color: var(--accent); }
+
+.community-tag-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tag-filter-btn {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  cursor: pointer;
+  transition: color 0.12s, border-color 0.12s, background 0.12s;
+}
+.tag-filter-btn:hover { color: var(--text-primary); border-color: var(--accent); }
+.tag-filter-btn.active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.community-open-error {
+  margin: 10px 22px 0;
+  padding: 8px 12px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 6px;
+  color: #fca5a5;
+  font-size: 12px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+.community-open-error-msg { line-height: 1.4; word-break: break-word; }
+.community-open-error-dismiss {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+  opacity: 0.8;
+}
+.community-open-error-dismiss:hover { opacity: 1; }
+
+.community-grid { padding-top: 12px; }
+
+.web-data-notice {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #f59e0b;
+  line-height: 1.4;
+}
+
+.retry-btn {
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.retry-btn:hover { background: var(--surface-3); border-color: var(--accent); }
 
 /* Footer */
 .modal-footer {

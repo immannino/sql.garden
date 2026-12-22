@@ -64,6 +64,9 @@ type App struct {
 	launchMu   sync.Mutex
 	started    bool
 	launchOpen []string // arrived before the app started
+
+	// Community template catalog and cache (community_app.go).
+	community communityConfig
 }
 
 func NewApp() *App {

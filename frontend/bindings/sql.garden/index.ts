@@ -17,6 +17,7 @@ export type {
     CanvasColumn,
     ColumnInfo,
     ColumnMeta,
+    CommunityTemplate,
     ConnectionRecord,
     EnvironmentsInfo,
     LearnTrack,
