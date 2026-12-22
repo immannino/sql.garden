@@ -61,6 +61,7 @@ export default defineConfig({
               { text: 'test', link: '/cli/test' },
               { text: 'lint', link: '/cli/lint' },
               { text: 'audit', link: '/cli/audit' },
+              { text: 'template', link: '/cli/template' },
               { text: 'connection', link: '/cli/connection' },
               { text: 'config', link: '/cli/config' },
               { text: 'env', link: '/cli/env' },

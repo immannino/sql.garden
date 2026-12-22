@@ -62,19 +62,9 @@ func sampleDatasetTemplate(dir, id string) error {
 		if err := os.WriteFile(csvPath, raw, 0o600); err != nil {
 			return err
 		}
-		if _, err := db.Exec(fmt.Sprintf(
-			`CREATE TABLE %s AS SELECT * FROM read_csv_auto(%s, header=true)`,
-			ident(t.Name), literal(csvPath),
-		)); err != nil {
-			return fmt.Errorf("loading table %s: %w", t.Name, err)
-		}
-		cols, err := tableColumns(db, t.Name)
+		cols, count, err := loadCSVTable(db, t.Name, csvPath)
 		if err != nil {
-			return fmt.Errorf("reading schema for %s: %w", t.Name, err)
-		}
-		var count int64
-		if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, ident(t.Name))).Scan(&count); err != nil {
-			return fmt.Errorf("counting rows for %s: %w", t.Name, err)
+			return err
 		}
 		parquetPath := filepath.Join(dir, "data", t.Name+".parquet")
 		if _, err := db.Exec(fmt.Sprintf(
@@ -109,6 +99,26 @@ func sampleDatasetTemplate(dir, id string) error {
 	}
 	st.Canvases[0].Nodes = nodes
 	return workspace.Write(dir, st, workspace.WriteOptions{Name: m.Name})
+}
+
+// loadCSVTable loads csvPath into db as tableName using read_csv_auto,
+// returning its inferred columns and row count.
+func loadCSVTable(db *sql.DB, tableName, csvPath string) ([]workspace.CanvasColumn, int64, error) {
+	if _, err := db.Exec(fmt.Sprintf(
+		`CREATE TABLE %s AS SELECT * FROM read_csv_auto(%s, header=true)`,
+		ident(tableName), literal(csvPath),
+	)); err != nil {
+		return nil, 0, fmt.Errorf("loading table %s: %w", tableName, err)
+	}
+	cols, err := tableColumns(db, tableName)
+	if err != nil {
+		return nil, 0, fmt.Errorf("reading schema for %s: %w", tableName, err)
+	}
+	var count int64
+	if err := db.QueryRow(fmt.Sprintf(`SELECT COUNT(*) FROM %s`, ident(tableName))).Scan(&count); err != nil {
+		return nil, 0, fmt.Errorf("counting rows for %s: %w", tableName, err)
+	}
+	return cols, count, nil
 }
 
 func tableColumns(db *sql.DB, tableName string) ([]workspace.CanvasColumn, error) {
