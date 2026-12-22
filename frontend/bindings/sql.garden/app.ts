@@ -335,7 +335,8 @@ export function IngestFromUrl(rawURL: string, tableName: string, conflictMode: s
 /**
  * InstallUpdate downloads the latest release, checks it, replaces this copy
  * of the app with it, and restarts. It returns only if something went wrong;
- * then nothing has changed.
+ * then nothing has changed. The calling window is sent update:progress events
+ * while the app downloads.
  */
 export function InstallUpdate(): $CancellablePromise<void> {
     return $Call.ByID(2443992793);

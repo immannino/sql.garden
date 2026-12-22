@@ -470,8 +470,9 @@ function onBackdrop(e: MouseEvent) {
 
               <template v-if="updateInfo.hasUpdate && updateInfo.canInstall">
                 <button class="update-cta" :disabled="updater.installing.value" @click="updater.install()">
-                  {{ updater.installing.value ? `Downloading ${updateInfo.latestVersion}…` : `Install ${updateInfo.latestVersion} and Restart` }}
+                  {{ updater.installing.value ? updater.status.value : `Install ${updateInfo.latestVersion} and Restart` }}
                 </button>
+                <progress v-if="updater.installing.value" class="update-progress" max="100" :value="updater.progress.value ?? undefined" aria-label="Update progress" />
                 <p v-if="updater.installError.value" class="pane-desc update-error">Couldn't update: {{ updater.installError.value }}</p>
                 <a class="ext-link" :href="updateInfo.releaseURL" target="_blank">
                   What's in {{ updateInfo.latestVersion }}
@@ -1011,6 +1012,7 @@ function onBackdrop(e: MouseEvent) {
 button.update-cta { border: none; cursor: pointer; font-family: inherit; }
 button.update-cta:disabled { opacity: 0.6; cursor: default; }
 .update-error { color: var(--error, #e5534b); }
+.update-progress { width: 100%; height: 6px; }
 .update-cta svg { width: 11px; height: 11px; }
 
 /* Auto-configure Claude Desktop */

@@ -26,6 +26,9 @@ type Client struct {
 	API       string // e.g. https://api.github.com/repos/immannino/sql.garden/releases
 	HTTP      *http.Client
 	UserAgent string
+	// Progress, if set, is called as a file downloads, with the bytes so far
+	// and the file's size (-1 if the server didn't say).
+	Progress func(name string, done, total int64)
 }
 
 // DefaultAPI is the GitHub releases API for Repo.
@@ -104,7 +107,11 @@ func (c Client) Download(ctx context.Context, rel Release, name string) ([]byte,
 		if resp.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("downloading %s: %s", name, resp.Status)
 		}
-		b, err := io.ReadAll(io.LimitReader(resp.Body, MaxDownload+1))
+		var body io.Reader = resp.Body
+		if c.Progress != nil {
+			body = &progressReader{r: body, report: func(done int64) { c.Progress(name, done, resp.ContentLength) }}
+		}
+		b, err := io.ReadAll(io.LimitReader(body, MaxDownload+1))
 		if err != nil {
 			return nil, fmt.Errorf("downloading %s: %w", name, err)
 		}
@@ -114,6 +121,22 @@ func (c Client) Download(ctx context.Context, rel Release, name string) ([]byte,
 		return b, nil
 	}
 	return nil, fmt.Errorf("release %s has no %s", rel.TagName, name)
+}
+
+// progressReader reports how much of r has been read.
+type progressReader struct {
+	r      io.Reader
+	done   int64
+	report func(done int64)
+}
+
+func (p *progressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.done += int64(n)
+		p.report(p.done)
+	}
+	return n, err
 }
 
 // DownloadVerified downloads the file called name and the release's
