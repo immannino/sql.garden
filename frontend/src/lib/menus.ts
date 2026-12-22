@@ -34,6 +34,44 @@ export const CANVAS_SHORTCUTS = spec.canvas as CanvasShortcut[]
 
 export const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
+export type MenuRow = MenuItem | '-'
+
+/** Platform items the in-window menu draws itself, with the keys the webview gives them. */
+const ROLE_ITEMS: Record<string, MenuItem> = {
+  'cut':        { id: 'cut', label: 'Cut', hint: 'CmdOrCtrl+X' },
+  'copy':       { id: 'copy', label: 'Copy', hint: 'CmdOrCtrl+C' },
+  'paste':      { id: 'paste', label: 'Paste', hint: 'CmdOrCtrl+V' },
+  'select-all': { id: 'select-all', label: 'Select All', hint: 'CmdOrCtrl+A' },
+}
+
+/**
+ * The menus drawn in the window: in the web sandbox, and in the desktop app
+ * where there is no system menu bar (Windows and Linux). The desktop app gets
+ * the folder and window items too, and the macOS app menu's Settings at the
+ * end of File. The command line tool installer is macOS only.
+ */
+export function inWindowMenus(desktop: boolean): { title: string; rows: MenuRow[] }[] {
+  const appItems = desktop
+    ? MENUS.filter((m) => m.mac).flatMap((m) => m.items ?? [])
+        .filter((i): i is MenuItem => i !== '-' && !!i.id && i.id !== 'install-cli')
+    : []
+  return MENUS.filter((m) => !m.mac && !m.role).map((m) => {
+    const rows: MenuRow[] = []
+    const items = m.title === 'File' && appItems.length ? [...(m.items ?? []), '-' as const, ...appItems] : (m.items ?? [])
+    for (const it of items) {
+      if (it === '-') {
+        if (rows.length && rows[rows.length - 1] !== '-') rows.push('-')
+      } else if (it.role) {
+        if (desktop && ROLE_ITEMS[it.role]) rows.push(ROLE_ITEMS[it.role])
+      } else if (it.id && (desktop || !it.desktop)) {
+        rows.push(it)
+      }
+    }
+    while (rows[rows.length - 1] === '-') rows.pop()
+    return { title: m.title, rows }
+  }).filter((m) => m.rows.length)
+}
+
 /** Every item with a command id, across all menus. */
 export function menuCommands(): MenuItem[] {
   return MENUS.flatMap((m) => (m.items ?? []).filter((i): i is MenuItem => i !== '-' && !!i.id))

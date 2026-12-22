@@ -16,3 +16,7 @@ function hasWailsBridge(): boolean {
 }
 
 export const IS_DESKTOP: boolean = __IS_DESKTOP__ && hasWailsBridge()
+
+// Only macOS has a system menu bar. Everywhere else, the desktop app and the
+// web sandbox draw the menus in the window.
+export const IN_WINDOW_MENU: boolean = !IS_DESKTOP || !/Mac/.test(navigator.platform || navigator.userAgent)

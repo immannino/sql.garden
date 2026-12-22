@@ -1,6 +1,6 @@
 # Menus and shortcuts
 
-sql.garden has the menus you'd expect from a desktop app: **File**, **Edit**, **Insert**, **View**, **Window** and **Help**. On macOS they're in the menu bar at the top of the screen. The web sandbox shows the same menus at the top left of the window, without the items that need the desktop app (workspace folders, windows and the command line tool).
+sql.garden has the menus you'd expect from a desktop app: **File**, **Edit**, **Insert**, **View**, **Window** and **Help**. On macOS they're in the menu bar at the top of the screen. On Windows and Linux they're at the top left of the window: there's no **Window** menu (use the window's own buttons), and **Settings…** is at the end of **File**. The web sandbox shows the menus in the window too, without the items that need the desktop app (workspace folders, windows and settings).
 
 Shortcuts are shown for macOS. On Windows and Linux, use **Ctrl** for **⌘**, **Alt** for **⌥** and **Shift** for **⇧**. In the web sandbox, the browser keeps a few keys for itself, such as **⌘T** for a new browser tab; use the menu instead.
 

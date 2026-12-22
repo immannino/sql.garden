@@ -1,32 +1,25 @@
 <script setup lang="ts">
-// The web sandbox's menu bar: the desktop app's menus (lib/menus.json) drawn
-// in the window, without the items only the desktop app has.
+// The in-window menu bar: the desktop app's menus (lib/menus.json) drawn in the
+// window. The web sandbox uses it, and so does the desktop app on Windows and
+// Linux, where `desktop` adds the items only the app has.
 import { computed, onUnmounted, ref, watch } from 'vue'
-import { MENUS, accelLabel, type MenuItem } from '../lib/menus'
+import { accelLabel, inWindowMenus, type MenuItem } from '../lib/menus'
 
-const emit = defineEmits<{ command: [id: string] }>()
+const props = defineProps<{
+  desktop?: boolean
+  recents?: { path: string; name: string; exists: boolean }[]
+  disabled?: string[]
+}>()
+const emit = defineEmits<{ command: [id: string]; opening: [title: string]; 'open-recent': [path: string] }>()
 
-// Keys the browser keeps for itself (new tab, reopen tab…): shown nowhere, since they can't work here.
+// Keys the browser keeps for itself (new tab, reopen tab…): shown nowhere in
+// the web sandbox, since they can't work there.
 const BROWSER_KEYS = new Set(['CmdOrCtrl+T', 'CmdOrCtrl+Shift+T', 'CmdOrCtrl+N', 'CmdOrCtrl+Shift+N', 'CmdOrCtrl+W'])
 
-type Row = MenuItem | '-'
-const menus = computed(() =>
-  MENUS.filter((m) => !m.mac && !m.role).map((m) => {
-    const rows: Row[] = []
-    for (const it of m.items ?? []) {
-      if (it === '-') {
-        if (rows.length && rows[rows.length - 1] !== '-') rows.push('-')
-      } else if (it.id && !it.role && !it.desktop) {
-        rows.push(it)
-      }
-    }
-    while (rows[rows.length - 1] === '-') rows.pop()
-    return { title: m.title, rows }
-  }).filter((m) => m.rows.length),
-)
+const menus = computed(() => inWindowMenus(!!props.desktop))
 
 function shortcut(it: MenuItem): string {
-  if (it.accel && !BROWSER_KEYS.has(it.accel)) return accelLabel(it.accel)
+  if (it.accel && (props.desktop || !BROWSER_KEYS.has(it.accel))) return accelLabel(it.accel)
   if (it.hint) return it.hint.length === 1 ? it.hint.toUpperCase() : accelLabel(it.hint)
   return ''
 }
@@ -36,6 +29,10 @@ const root = ref<HTMLElement | null>(null)
 
 function toggle(title: string) {
   open.value = open.value === title ? null : title
+}
+function openRecent(path: string) {
+  open.value = null
+  emit('open-recent', path)
 }
 function hover(title: string) {
   if (open.value && open.value !== title) open.value = title
@@ -52,6 +49,7 @@ function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') { e.stopPropagation(); open.value = null }
 }
 watch(open, (o) => {
+  if (o) emit('opening', o)
   if (o) {
     window.addEventListener('pointerdown', onDown, true)
     window.addEventListener('keydown', onKey, true)
@@ -64,7 +62,8 @@ onUnmounted(() => { open.value = null })
 </script>
 
 <template>
-  <nav ref="root" class="app-menubar" aria-label="Menu bar">
+  <!-- mousedown.prevent keeps the focus in the query or field being edited, so Cut, Paste and Undo act on it -->
+  <nav ref="root" class="app-menubar" aria-label="Menu bar" @mousedown.prevent>
     <div v-for="m in menus" :key="m.title" class="menu">
       <button
         class="menu-title"
@@ -76,7 +75,25 @@ onUnmounted(() => { open.value = null })
       <div v-if="open === m.title" class="menu-drop" role="menu">
         <template v-for="(it, i) in m.rows" :key="i">
           <div v-if="it === '-'" class="menu-sep" />
-          <button v-else class="menu-item" role="menuitem" @click="run(it)">
+          <div v-else-if="it.id === 'open-recent'" class="menu-sub">
+            <button class="menu-item" role="menuitem" aria-haspopup="menu">
+              <span>{{ it.label }}</span>
+              <kbd>▸</kbd>
+            </button>
+            <div class="menu-drop menu-fly" role="menu">
+              <button
+                v-for="r in recents"
+                :key="r.path"
+                class="menu-item"
+                role="menuitem"
+                :disabled="!r.exists"
+                :title="r.path"
+                @click="openRecent(r.path)"
+              >{{ r.name }}</button>
+              <button v-if="!recents?.length" class="menu-item" disabled>No Recent Workspaces</button>
+            </div>
+          </div>
+          <button v-else class="menu-item" role="menuitem" :disabled="disabled?.includes(it.id!)" @click="run(it)">
             <span>{{ it.label }}</span>
             <kbd v-if="shortcut(it)">{{ shortcut(it) }}</kbd>
           </button>
@@ -92,6 +109,7 @@ onUnmounted(() => { open.value = null })
   align-items: center;
   gap: 1px;
   flex-shrink: 0;
+  --wails-draggable: no-drag;
 }
 
 .menu {
@@ -144,12 +162,33 @@ onUnmounted(() => { open.value = null })
   cursor: default;
 }
 
-.menu-item:hover {
+.menu-item:disabled {
+  opacity: 0.45;
+}
+
+.menu-sub {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.menu-fly {
+  display: none;
+  top: -5px;
+  left: 100%;
+}
+
+.menu-sub:hover > .menu-fly,
+.menu-sub:focus-within > .menu-fly {
+  display: flex;
+}
+
+.menu-item:not(:disabled):hover {
   background: var(--accent, #3b82f6);
   color: #fff;
 }
 
-.menu-item:hover kbd {
+.menu-item:not(:disabled):hover kbd {
   color: rgba(255, 255, 255, 0.85);
 }
 

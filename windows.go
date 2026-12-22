@@ -149,6 +149,15 @@ func (a *App) reportErr(err error) {
 	}
 }
 
+// RunMenuItem runs a menu item that Go handles itself, for the menu bar drawn
+// in the window on Windows and Linux.
+func (a *App) RunMenuItem(id string) {
+	switch id {
+	case "new-window", "workspace-open-new-window", "template-open":
+		a.menuAction(menuItemDef{ID: id})(nil)
+	}
+}
+
 // refreshMenu rebuilds the application menu (Open Recent, and Close
 // Workspace Folder's enabled state for the focused window).
 func (a *App) refreshMenu() {

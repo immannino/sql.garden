@@ -3,7 +3,7 @@ import { runAll } from './composables/useRunAll'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
 import { buildReport, type ChartCapture, type ReportData } from './lib/report'
-import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import QueryPanel from './components/QueryPanel.vue'
@@ -36,7 +36,7 @@ import { useQueryResults } from './composables/useQueryResults'
 import { useChartResults } from './composables/useChartResults'
 import { exportData, type ExportFormat } from './lib/exportData'
 import { useSelection } from './composables/useSelection'
-import { IS_DESKTOP } from './lib/env'
+import { IS_DESKTOP, IN_WINDOW_MENU } from './lib/env'
 import { scheduleTemplateFit } from './lib/templateFit'
 import { usePendingFullscreen } from './composables/usePendingFullscreen'
 import { useExerciseResults } from './composables/useExerciseResults'
@@ -1603,7 +1603,29 @@ function runCommand(id: string) {
   commands[id]?.()
 }
 
-const ACCEL_COMMANDS = menuCommands().filter((i) => i.accel && commands[i.id!])
+// Cut, Copy, Paste and Select All for the in-window menu bar; on macOS the
+// system's own menu items do this.
+Object.assign(commands, {
+  'cut':        () => { document.execCommand('cut') },
+  'copy':       () => { if (editableFocus() || window.getSelection()?.toString()) document.execCommand('copy'); else copySelectedToClipboard() },
+  'paste':      () => { pasteFromMenu() },
+  'select-all': () => { if (editableFocus()) document.execCommand('selectAll') },
+})
+
+async function pasteFromMenu() {
+  if (!editableFocus()) return pasteFromClipboard()
+  const text = await navigator.clipboard.readText().catch(() => '')
+  if (text) document.execCommand('insertText', false, text)
+}
+
+// Workspace items of the in-window menu (desktop only).
+const recentWorkspaces = ref<{ path: string; name: string; exists: boolean }[]>([])
+const disabledMenuItems = computed(() => (workspace.value && workspace.value.kind !== 'app' ? [] : ['workspace-close']))
+let openRecentWorkspace = (_path: string) => {}
+let onMenuOpening = (_title: string) => {}
+
+// Looked up on each key press: the desktop app adds commands after it loads.
+const accelItem = (e: KeyboardEvent) => menuCommands().find((i) => i.accel && commands[i.id!] && matchesAccel(e, i.accel))
 const SINGLE_KEYS = singleKeyCommands()
 
 function onGlobalKey(e: KeyboardEvent) {
@@ -1633,7 +1655,15 @@ function onGlobalKey(e: KeyboardEvent) {
   const tag = target.tagName
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
     || target.closest('.cm-editor') !== null
-  if (inInput) return
+  if (inInput) {
+    // With no system menu bar, the app's shortcuts have to work from a field
+    // too. Keys the editor used, and its own undo and redo, stay with it.
+    if (IS_DESKTOP && IN_WINDOW_MENU && !e.defaultPrevented && (e.metaKey || e.ctrlKey)) {
+      const item = accelItem(e)
+      if (item && !['undo', 'redo', 'duplicate'].includes(item.id!)) { e.preventDefault(); commands[item.id!]() }
+    }
+    return
+  }
 
   if (e.metaKey || e.ctrlKey) {
     // Copy and paste are the platform's own menu items; on the canvas they copy nodes.
@@ -1641,7 +1671,7 @@ function onGlobalKey(e: KeyboardEvent) {
     if (e.key === 'v') { e.preventDefault(); pasteFromClipboard(); return }
     if (e.key === 'y') { e.preventDefault(); schemaStore.redo(); return }
     // Handling the key here (preventDefault) keeps the menu from running it again.
-    const item = ACCEL_COMMANDS.find((i) => matchesAccel(e, i.accel!))
+    const item = accelItem(e)
     if (item) { e.preventDefault(); commands[item.id!]() }
     return
   }
@@ -1676,6 +1706,21 @@ onMounted(async () => {
       handleFileDrop(x, y, paths ?? [])
     })
     connectMCPStream(myWindow)
+    // Workspace folders
+    const ws = await import('../bindings/sql.garden/app')
+    commands['workspace-open'] = () => { switchWorkspace(() => ws.OpenWorkspaceFolder()) }
+    commands['workspace-save-as'] = () => { saveAsWorkspace() }
+    commands['workspace-close'] = () => { switchWorkspace(() => ws.CloseWorkspaceFolder()) }
+    openRecentWorkspace = (path) => { if (path) switchWorkspace(() => ws.OpenWorkspacePath(path)) }
+    if (IN_WINDOW_MENU) {
+      // Items the system menu bar would run in Go.
+      for (const id of ['new-window', 'workspace-open-new-window', 'template-open']) {
+        commands[id] = () => { ws.RunMenuItem(id) }
+      }
+      onMenuOpening = async (title) => {
+        if (title === 'File') recentWorkspaces.value = (await ws.ListRecentWorkspaces()) ?? []
+      }
+    }
     // Native menu → frontend bridge: each item sends menu:<id>.
     for (const id of Object.keys(commands)) EventsOn(`menu:${id}`, () => runCommand(id))
     // Settings or connections changed outside the app (sqlgarden config/connection).
@@ -1693,15 +1738,7 @@ onMounted(async () => {
       if (packURL) pendingPackUrl.value = packURL
     }
     EventsOn('deep-link:import', () => { takeDeepLink() })
-    // Workspace folders
-    const ws = await import('../bindings/sql.garden/app')
-    EventsOn('menu:workspace-open',    () => switchWorkspace(() => ws.OpenWorkspaceFolder()))
-    EventsOn('menu:workspace-save-as', saveAsWorkspace)
-    EventsOn('menu:workspace-close',   () => switchWorkspace(() => ws.CloseWorkspaceFolder()))
-    onEvent('menu:workspace-open-recent', (e) => {
-      const path = e.data as string
-      if (path) switchWorkspace(() => ws.OpenWorkspacePath(path))
-    })
+    onEvent('menu:workspace-open-recent', (e) => openRecentWorkspace(e.data as string))
     onEvent('workspace:review', () => { takeWorkspaceReview() })
     onEvent('workspace:changed-on-disk', (e) => { changedOnDisk.value = String(e.data ?? '') })
     onEvent('workspace:files-changed', (e) => { onFilesChanged((e.data as { files?: string[] })?.files ?? []) })
@@ -1784,10 +1821,18 @@ onUnmounted(async () => {
   <div class="app-shell">
     <!-- Toolbar -->
     <header class="toolbar" @dblclick="onToolbarDblClick">
-      <!-- macOS traffic-light spacer (TitleBarHiddenInset — desktop only) -->
-      <div v-if="IS_DESKTOP" class="macos-inset" />
-      <!-- The web sandbox has no native menu bar, so it gets the same menus in the window -->
-      <AppMenuBar v-else @command="runCommand" />
+      <!-- Windows, Linux and the web sandbox have no system menu bar, so the menus are in the window -->
+      <AppMenuBar
+        v-if="IN_WINDOW_MENU"
+        :desktop="IS_DESKTOP"
+        :recents="recentWorkspaces"
+        :disabled="disabledMenuItems"
+        @command="runCommand"
+        @opening="onMenuOpening"
+        @open-recent="openRecentWorkspace"
+      />
+      <!-- macOS traffic-light spacer (TitleBarHiddenInset) -->
+      <div v-else class="macos-inset" />
 
       <div class="toolbar-center">
         <div class="db-status" :class="{ ready: isReady, loading: isLoading, error: !!initError }">
