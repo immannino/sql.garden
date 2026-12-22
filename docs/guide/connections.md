@@ -77,4 +77,4 @@ An environment is a named set of variables, such as `dev` and `prod`. Pick the a
 - Switching environments reconnects connected workspace connections with the new values, then reruns the canvas ([Run All](/guide/nodes#run-all)) so it shows the new environment's data.
 - Secret values (a variable marked secret, or named like one: `…PASSWORD`, `…TOKEN`, `…KEY`) are kept in your [credential store](#where-secrets-are-stored) and never shown again, in the app or the CLI.
 
-Environments and workspace connections are desktop-only; the [browser sandbox](/guide/installation#browser-sandbox) has neither.
+Connections are desktop only, environments included. The [browser sandbox](/guide/installation#browser-sandbox) has no Connections tab: import files or URLs to add tables there.

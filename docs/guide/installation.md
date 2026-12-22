@@ -32,7 +32,7 @@ On a Mac, the app comes with the command-line tool: choose **sql.garden → Inst
 
 ## Browser sandbox
 
-No installation needed — try the app at [sql.garden/sandbox](https://sql.garden/sandbox). The sandbox runs DuckDB Wasm in your browser. Some features (MCP server, S3 credentials, SQLite/DuckDB file import, workspace folders) are desktop-only.
+No installation needed — try the app at [sql.garden/sandbox](https://sql.garden/sandbox). The sandbox runs DuckDB Wasm in your browser. Some features (MCP server, database connections, S3 credentials, SQLite/DuckDB file import, workspace folders) are desktop-only.
 
 ## Building from source
 
