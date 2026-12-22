@@ -1,6 +1,6 @@
 // The app's update state, shared by the update banner and Settings → Updates.
 // Desktop only: the web sandbox is always the latest.
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import type * as main from '../../bindings/sql.garden/models'
 
 const info = ref<main.UpdateInfo | null>(null)
@@ -8,6 +8,9 @@ const checking = ref(false)
 const checkFailed = ref(false)
 const installing = ref(false)
 const installError = ref('')
+// How much of the update has downloaded, 0–100; null until the first report
+// (or if the server doesn't give the size).
+const progress = ref<number | null>(null)
 
 // App.vue saves the canvas before the app quits to install, and resumes
 // autosave if the install fails.
@@ -35,7 +38,11 @@ export function useUpdater() {
     if (installing.value) return
     installing.value = true
     installError.value = ''
+    progress.value = null
+    let stopListening = () => {}
     try {
+      const { Events } = await import('@wailsio/runtime')
+      stopListening = Events.On('update:progress', (e) => { progress.value = e.data as number })
       await beforeInstall()
       const { InstallUpdate } = await import('../../bindings/sql.garden/app')
       await InstallUpdate() // on success the app quits and reopens
@@ -43,6 +50,7 @@ export function useUpdater() {
       installError.value = e instanceof Error ? e.message : String(e)
       afterFailedInstall()
     } finally {
+      stopListening()
       installing.value = false
     }
   }
@@ -52,5 +60,13 @@ export function useUpdater() {
     afterFailedInstall = failed
   }
 
-  return { info, checking, checkFailed, installing, installError, check, install, onInstall }
+  /** What the update is doing, for the banner and Settings. */
+  const status = computed(() => {
+    const version = info.value?.latestVersion ?? ''
+    if (progress.value === null) return `Downloading ${version}…`
+    if (progress.value < 100) return `Downloading ${version}… ${progress.value}%`
+    return `Installing ${version}…`
+  })
+
+  return { info, checking, checkFailed, installing, installError, progress, status, check, install, onInstall }
 }

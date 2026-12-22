@@ -4,6 +4,10 @@ const InstallUpdate = vi.fn()
 const CheckForUpdate = vi.fn()
 vi.mock('../../bindings/sql.garden/app', () => ({ InstallUpdate, CheckForUpdate }))
 
+let report: (e: { data: number }) => void = () => {}
+const stop = vi.fn()
+vi.mock('@wailsio/runtime', () => ({ Events: { On: (_: string, cb: typeof report) => { report = cb; return stop } } }))
+
 const { useUpdater } = await import('./useUpdater')
 
 describe('useUpdater', () => {
@@ -28,6 +32,19 @@ describe('useUpdater', () => {
     expect(resume).toHaveBeenCalledOnce()
     expect(u.installError.value).toContain('not installing it')
     expect(u.installing.value).toBe(false)
+  })
+
+  it('shows how far the download is, then stops listening', async () => {
+    const u = useUpdater()
+    u.onInstall(async () => {}, () => {})
+    const seen: string[] = []
+    InstallUpdate.mockImplementation(async () => {
+      seen.push(u.status.value)
+      for (const data of [42, 100]) { report({ data }); seen.push(u.status.value) }
+    })
+    await u.install()
+    expect(seen).toEqual(['Downloading …', 'Downloading … 42%', 'Installing …'])
+    expect(stop).toHaveBeenCalled()
   })
 
   it('reports a failed check', async () => {

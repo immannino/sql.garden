@@ -85,8 +85,9 @@ func enclosingAppBundle(path string) string {
 
 // InstallUpdate downloads the latest release, checks it, replaces this copy
 // of the app with it, and restarts. It returns only if something went wrong;
-// then nothing has changed.
-func (a *App) InstallUpdate() error {
+// then nothing has changed. The calling window is sent update:progress events
+// while the app downloads.
+func (a *App) InstallUpdate(window context.Context) error {
 	exe, err := appExecutable()
 	if err != nil {
 		return err
@@ -106,7 +107,9 @@ func (a *App) InstallUpdate() error {
 	if release.Compare(rel.TagName, appVersion) <= 0 {
 		return fmt.Errorf("sql.garden %s is the latest", appVersion)
 	}
-	data, err := updateClient.DownloadVerified(ctx, rel, appAsset(runtime.GOOS))
+	client := updateClient
+	client.Progress = downloadProgress(appAsset(runtime.GOOS), func(percent int) { sendProgress(window, percent) })
+	data, err := client.DownloadVerified(ctx, rel, appAsset(runtime.GOOS))
 	if err != nil {
 		return err
 	}
@@ -123,6 +126,28 @@ func (a *App) InstallUpdate() error {
 	}
 	quitApp()
 	return nil
+}
+
+// downloadProgress turns byte counts for the file called name into percentages,
+// reporting each one once. A file of unknown size reports nothing.
+func downloadProgress(name string, report func(percent int)) func(string, int64, int64) {
+	last := -1
+	return func(file string, done, total int64) {
+		if file != name || total <= 0 {
+			return
+		}
+		if p := int(min(done, total) * 100 / total); p != last {
+			last = p
+			report(p)
+		}
+	}
+}
+
+// sendProgress tells the window that started the update how far it is.
+func sendProgress(window context.Context, percent int) {
+	if w, ok := window.Value(application.WindowKey).(application.Window); ok {
+		w.EmitEvent("update:progress", percent)
+	}
 }
 
 // replaceApp puts the downloaded app (data) where target is, using stage (a

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -11,11 +12,25 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
 	"sql.garden/internal/release"
 )
+
+func TestDownloadProgress(t *testing.T) {
+	var got []int
+	p := downloadProgress("app", func(n int) { got = append(got, n) })
+	p("SHA256SUMS", 5, 10) // not the app
+	p("app", 5, -1)        // size unknown
+	for _, done := range []int64{1, 2, 500, 501, 1000} {
+		p("app", done, 1000)
+	}
+	if want := []int{0, 50, 100}; !slices.Equal(got, want) {
+		t.Fatalf("percentages = %v, want %v", got, want)
+	}
+}
 
 // fakeBundle makes a minimal .app with a marker file.
 func fakeBundle(t *testing.T, dir, marker string) string {
@@ -182,7 +197,7 @@ func TestInstallUpdate(t *testing.T) {
 	quitApp = func() { quit = true }
 
 	a := newTestApp(t)
-	if err := a.InstallUpdate(); err != nil {
+	if err := a.InstallUpdate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if got := readMarker(t, current); got != "new" || !relaunched || !quit {
@@ -192,7 +207,7 @@ func TestInstallUpdate(t *testing.T) {
 	// A file that doesn't match its checksum is refused and nothing changes.
 	archive = append(bytes.Clone(archive), 0)
 	relaunched, quit = false, false
-	err := a.InstallUpdate()
+	err := a.InstallUpdate(context.Background())
 	if err == nil || !strings.Contains(err.Error(), "checksum") || relaunched || quit {
 		t.Fatalf("tampered download: err %v relaunched %v quit %v", err, relaunched, quit)
 	}

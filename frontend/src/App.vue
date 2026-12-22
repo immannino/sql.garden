@@ -1986,7 +1986,10 @@ onUnmounted(async () => {
     </header>
     <!-- Update available banner -->
     <div v-if="updateBanner" class="update-banner">
-      <span v-if="updater.installing.value">Downloading sql.garden {{ updater.info.value?.latestVersion }}… the app restarts when it's installed.</span>
+      <template v-if="updater.installing.value">
+        <span>{{ updater.status.value }} The app restarts when it's installed.</span>
+        <progress class="update-progress" max="100" :value="updater.progress.value ?? undefined" aria-label="Update progress" />
+      </template>
       <span v-else-if="updater.installError.value" class="update-banner-error" :title="updater.installError.value">Couldn't update: {{ updater.installError.value }}</span>
       <span v-else>sql.garden {{ updater.info.value?.latestVersion }} is available.</span>
       <button v-if="updater.info.value?.canInstall && !updater.installing.value" class="update-banner-settings" @click="updater.install()">Install and Restart</button>
@@ -2316,6 +2319,11 @@ onUnmounted(async () => {
   font-size: 12px;
   color: var(--text-secondary);
   flex-shrink: 0;
+}
+.update-progress {
+  width: 160px;
+  height: 6px;
+  accent-color: #f0a800;
 }
 .update-banner-settings {
   font-size: 12px;
