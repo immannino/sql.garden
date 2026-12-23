@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import { useSchemaStore } from '../stores/schema'
@@ -253,9 +254,9 @@ onUnmounted(() => { if (_timer) clearInterval(_timer) })
         <template v-if="localMode !== 'no_rows'">
           <div class="test-card__section-label">Expected</div>
           <div class="test-card__expected-row">
-            <select v-model="localOperator" class="test-card__op-select">
+            <AppSelect v-model="localOperator" class="test-card__op-select">
               <option v-for="op in OPERATORS" :key="op.value" :value="op.value">{{ op.label }}</option>
-            </select>
+            </AppSelect>
             <input v-model.number="localExpected" type="number" class="test-card__expected-input" min="0" />
           </div>
         </template>

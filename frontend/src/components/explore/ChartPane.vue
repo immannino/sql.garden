@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '../AppSelect.vue'
 import * as Plot from '@observablehq/plot'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { bandAxisFit, withDateColumn } from '../../lib/chartData'
@@ -71,19 +72,19 @@ function addToCanvas() {
 <template>
   <div class="chart-pane">
     <div class="bar">
-      <select :value="source" aria-label="Data from" @change="state.source = ($event.target as HTMLSelectElement).value">
+      <AppSelect :value="source" aria-label="Data from" @change="state.source = ($event.target as HTMLSelectElement).value">
         <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.label }}</option>
-      </select>
-      <select :value="chartType" aria-label="Chart type" @change="state.chartType = ($event.target as HTMLSelectElement).value">
+      </AppSelect>
+      <AppSelect :value="chartType" aria-label="Chart type" @change="state.chartType = ($event.target as HTMLSelectElement).value">
         <option v-for="[value, label] in TYPES" :key="value" :value="value">{{ label }}</option>
-      </select>
+      </AppSelect>
       <template v-if="result">
-        <select :value="x" aria-label="X column" @change="state.x = ($event.target as HTMLSelectElement).value">
+        <AppSelect :value="x" aria-label="X column" @change="state.x = ($event.target as HTMLSelectElement).value">
           <option v-for="c in result.columns" :key="c" :value="c">x: {{ c }}</option>
-        </select>
-        <select :value="y" aria-label="Y column" @change="state.y = ($event.target as HTMLSelectElement).value">
+        </AppSelect>
+        <AppSelect :value="y" aria-label="Y column" @change="state.y = ($event.target as HTMLSelectElement).value">
           <option v-for="c in result.columns" :key="c" :value="c">y: {{ c }}</option>
-        </select>
+        </AppSelect>
       </template>
       <span class="spacer" />
       <button class="pane-btn" :disabled="!result || targeted" :title="targeted ? 'Canvas cards need full table names' : undefined" @click="addToCanvas">Add to canvas</button>
@@ -97,7 +98,7 @@ function addToCanvas() {
 <style scoped>
 .chart-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
-select { max-width: 140px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
+.app-select { max-width: 140px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .spacer { flex: 1; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
 .plot { flex: 1; min-height: 0; margin: 8px; overflow: hidden; font-size: 12px; color: var(--text-muted); }

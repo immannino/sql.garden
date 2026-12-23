@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useDataPanel } from '../composables/useDataPanel'
 import { useSchemaStore } from '../stores/schema'
@@ -209,9 +210,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <div v-if="editingCol === col.name" class="col-edit-form" @mousedown.stop @click.stop>
                 <div class="form-row">
                   <label class="form-label">Target type</label>
-                  <select v-model="editType" class="type-select" @change="onTypeChange">
+                  <AppSelect v-model="editType" class="type-select" @change="onTypeChange">
                     <option v-for="t in TYPE_OPTIONS" :key="t" :value="t">{{ t }}</option>
-                  </select>
+                  </AppSelect>
                 </div>
 
                 <div class="form-row">

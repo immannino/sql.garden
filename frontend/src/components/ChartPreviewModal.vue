@@ -101,6 +101,8 @@ function cancel() {
 }
 
 function onKey(e: KeyboardEvent) {
+  // An open dropdown takes Escape and Enter for itself.
+  if ((e.target as HTMLElement)?.closest?.('.app-select-pop')) return
   if (e.key === 'Escape') {
     e.preventDefault(); e.stopPropagation()
     if (confirmingDiscard.value) confirmingDiscard.value = false

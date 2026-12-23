@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '../AppSelect.vue'
 import { computed, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useDuckDB } from '../../composables/useDuckDB'
@@ -78,15 +79,15 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     <div class="bar">
       <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>
       <button v-else class="pane-btn primary" :disabled="running || !isReady" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
-      <select v-if="IS_DESKTOP" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
+      <AppSelect v-if="IS_DESKTOP" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
         <option :value="-1">Local</option>
         <option v-for="(o, i) in choices" :key="i" :value="i">{{ o.catalog }} · {{ o.schema }}</option>
-      </select>
-      <select :value="every[id] ?? ''" aria-label="Re-run every" :title="writes && seconds ? 'Only queries that read are re-run' : 'Re-run the last query on a timer'" @change="setEvery">
+      </AppSelect>
+      <AppSelect :value="every[id] ?? ''" aria-label="Re-run every" :title="writes && seconds ? 'Only queries that read are re-run' : 'Re-run the last query on a timer'" @change="setEvery">
         <option value="">Re-run: {{ everyLabel(tabEvery) }} (tab)</option>
         <option value="0">Re-run: Off</option>
         <option v-for="s in EVERY" :key="s" :value="s">Re-run: {{ everyLabel(s) }}</option>
-      </select>
+      </AppSelect>
       <span v-if="running" class="meta">Running…</span>
       <span v-else-if="state?.cancelled" class="meta">Cancelled</span>
       <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
@@ -117,7 +118,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .spacer { flex: 1; }
-select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
+.app-select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .results { flex: 1; overflow: auto; min-height: 0; }
 .error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }

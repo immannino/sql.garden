@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useTheme, type Theme } from '../composables/useTheme'
 import { usePrefs } from '../composables/usePrefs'
@@ -563,19 +564,19 @@ function onBackdrop(e: MouseEvent) {
 
             <div class="field-group">
               <label class="field-label">Active environment</label>
-              <select class="settings-input" :value="envInfo.active" @change="setActiveEnv(($event.target as HTMLSelectElement).value)">
+              <AppSelect class="settings-input" :value="envInfo.active" @change="setActiveEnv(($event.target as HTMLSelectElement).value)">
                 <option value="">None</option>
                 <option v-for="n in envInfo.names" :key="n" :value="n">{{ n }}</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div class="field-group">
               <label class="field-label">Edit</label>
               <div class="env-edit-row">
-                <select v-model="envEditing" class="settings-input" :disabled="!envInfo.names.length">
+                <AppSelect v-model="envEditing" class="settings-input" :disabled="!envInfo.names.length">
                   <option v-if="!envInfo.names.length" value="">No environments yet</option>
                   <option v-for="n in envInfo.names" :key="n" :value="n">{{ n }}</option>
-                </select>
+                </AppSelect>
                 <button v-if="envEditing" class="env-btn env-btn-danger" @click="deleteEnv">Delete</button>
               </div>
               <div class="env-edit-row">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from '../AppSelect.vue'
 // The Explore tab (beta): queries, schema and charts in tiled panes. Ctrl+B
 // then a key splits, moves between, swaps and closes panes, as in tmux.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -152,9 +153,9 @@ function drag(d: Divider, e: PointerEvent) {
         @focusin="focused = p.id"
       >
         <header>
-          <select :value="p.view" aria-label="Pane type" @change="tree = setView(tree, p.id, ($event.target as HTMLSelectElement).value as PaneView)">
+          <AppSelect :value="p.view" aria-label="Pane type" @change="tree = setView(tree, p.id, ($event.target as HTMLSelectElement).value as PaneView)">
             <option v-for="[value, label] in VIEWS" :key="value" :value="value">{{ label }}</option>
-          </select>
+          </AppSelect>
           <span class="title">{{ title(p.id) }}</span>
           <button title="Split right (Ctrl+B \)" aria-label="Split right" @click="splitPane('row', p.id)">◫</button>
           <button title="Split down (Ctrl+B -)" aria-label="Split down" @click="splitPane('column', p.id)">⊟</button>
@@ -179,13 +180,13 @@ function drag(d: Divider, e: PointerEvent) {
     </div>
     <footer :class="{ armed }">
       <label class="every">Re-run all
-        <select v-model.number="tabEvery" title="For every query pane without its own setting">
+        <AppSelect v-model.number="tabEvery" title="For every query pane without its own setting">
           <option :value="0">Off</option>
           <option :value="5">5s</option>
           <option :value="30">30s</option>
           <option :value="60">1m</option>
           <option :value="300">5m</option>
-        </select>
+        </AppSelect>
       </label>
       <template v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>z</kbd> zoom · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema</template>
       <template v-else>Beta · <kbd>Ctrl+B</kbd> for pane keys · <kbd>⌘/Ctrl+Enter</kbd> runs a query</template>
@@ -199,7 +200,7 @@ function drag(d: Divider, e: PointerEvent) {
 .pane { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; border: 1px solid var(--border); background: var(--surface-1); overflow: hidden; outline: none; }
 .pane.focused { border-color: var(--accent); }
 header { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
-header select { font-size: 11.5px; background: transparent; color: var(--text-primary); border: none; }
+header .app-select { font-size: 11.5px; background: transparent; color: var(--text-primary); border: none; }
 .title { flex: 1; font-size: 11px; color: var(--text-muted); }
 header button { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px; padding: 0 4px; }
 header button:hover:not(:disabled) { color: var(--text-primary); }
@@ -211,7 +212,7 @@ header button:disabled { opacity: 0.35; cursor: default; }
 .divider:hover { background: var(--accent); opacity: 0.4; }
 footer { padding: 3px 10px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); }
 .every { float: right; display: flex; gap: 6px; align-items: center; }
-.every select { font-size: 11px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px; }
+.every .app-select { font-size: 11px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px; }
 footer.armed { color: var(--text-primary); background: var(--surface-2); }
 .explore :deep(.pane-btn) { font-size: 11.5px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; white-space: nowrap; }
 .explore :deep(.pane-btn.primary) { background: var(--accent); border-color: var(--accent); color: #fff; }

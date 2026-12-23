@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, computed, watch, onUnmounted } from 'vue'
 import { useSchemaStore } from '../stores/schema'
 import type { IngestNode } from '../stores/schema'
@@ -332,14 +333,14 @@ onUnmounted(() => {
           @input="scheduleFieldSave"
         />
         <label class="field-label">On run</label>
-        <select
+        <AppSelect
           class="field-select"
           :value="node.conflictMode"
           @change="schemaStore.updateIngestNode(node.id, { conflictMode: ($event.target as HTMLSelectElement).value as 'append' | 'replace' })"
         >
           <option value="append">Append new rows</option>
           <option value="replace">Replace table</option>
-        </select>
+        </AppSelect>
       </div>
 
       <!-- Error -->
@@ -374,7 +375,7 @@ onUnmounted(() => {
         />
       </template>
 
-      <select
+      <AppSelect
         class="interval-select"
         :class="{ 'interval-active': node.interval > 0 }"
         :value="selectValue"
@@ -385,7 +386,7 @@ onUnmounted(() => {
           {{ intervalLabel(node.interval) }}
         </option>
         <option value="custom">Custom ms…</option>
-      </select>
+      </AppSelect>
 
       <button class="run-btn" :disabled="isRunning" @click.stop="run">
         <svg viewBox="0 0 10 10" fill="none" :class="{ spinning: isRunning }">

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, nextTick, watch, computed, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import type { QueryNode, SqlHistoryEntry } from '../stores/schema'
@@ -675,7 +676,7 @@ onUnmounted(() => {
       <span v-if="(node.refreshInterval ?? 0) > 0" class="refresh-countdown" title="Next auto-refresh">
         ↻ {{ refreshCountdownLabel }}
       </span>
-      <select
+      <AppSelect
         class="refresh-select"
         :class="{ 'refresh-active': (node.refreshInterval ?? 0) > 0 }"
         :value="node.refreshInterval ?? 0"
@@ -683,7 +684,7 @@ onUnmounted(() => {
         @change.stop="setRefresh(+($event.target as HTMLSelectElement).value)"
       >
         <option v-for="sec in REFRESH_OPTIONS" :key="sec" :value="sec">{{ labelFor(sec) }}</option>
-      </select>
+      </AppSelect>
       <button class="ghost-btn" title="Create a ChartCard linked to this query" @mousedown.stop @click.stop="createChart">
         <svg viewBox="0 0 10 10" fill="none">
           <rect x="0.5" y="0.5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
@@ -933,14 +934,14 @@ onUnmounted(() => {
           <span v-if="(node.refreshInterval ?? 0) > 0" class="refresh-countdown" title="Next auto-refresh">
             ↻ {{ refreshCountdownLabel }}
           </span>
-          <select
+          <AppSelect
             class="refresh-select"
             :class="{ 'refresh-active': (node.refreshInterval ?? 0) > 0 }"
             :value="node.refreshInterval ?? 0"
             @change.stop="setRefresh(+($event.target as HTMLSelectElement).value)"
           >
             <option v-for="sec in REFRESH_OPTIONS" :key="sec" :value="sec">{{ labelFor(sec) }}</option>
-          </select>
+          </AppSelect>
           <button class="ghost-btn" title="Create a ChartCard linked to this query" @click.stop="createChart">
             <svg viewBox="0 0 10 10" fill="none">
               <rect x="0.5" y="0.5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
