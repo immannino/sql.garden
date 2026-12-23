@@ -84,9 +84,13 @@ async function syncCreatedTable(name: string) {
 }
 
 // ── Run query ─────────────────────────────────────────────────────────────────
+const editor = ref<InstanceType<typeof SqlEditor> | null>(null)
+const hasSelection = ref(false)
+
+// Runs the highlighted text when there is some, otherwise the whole query.
 async function runQuery() {
   if (!isReady.value || isRunning.value) return
-  const trimmed = sql.value.trim()
+  const trimmed = (editor.value?.selection() || sql.value).trim()
   if (!trimmed) return
 
   isRunning.value = true
@@ -216,6 +220,8 @@ defineExpose({ refreshStats })
           v-model="sql"
           :height="160"
           :schema="sqlSchema"
+          ref="editor"
+          @selection="hasSelection = $event"
           @run="runQuery"
         />
         <div class="editor-actions">
@@ -230,7 +236,7 @@ defineExpose({ refreshStats })
             <svg v-else class="spin" viewBox="0 0 14 14" fill="none">
               <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="2" stroke-dasharray="10 18" stroke-linecap="round"/>
             </svg>
-            {{ isRunning ? 'Running…' : 'Run' }}
+            {{ isRunning ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}
             <kbd>⌘↵</kbd>
           </button>
         </div>

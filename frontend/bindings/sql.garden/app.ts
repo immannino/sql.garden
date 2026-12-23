@@ -487,6 +487,14 @@ export function QueryPreview(query: string, maxRows: number): $CancellablePromis
 }
 
 /**
+ * QueryPreviewIn is QueryPreview run against a connected database: unqualified
+ * table names resolve in catalog.schema first, then in the local tables.
+ */
+export function QueryPreviewIn(catalog: string, schema: string, query: string, maxRows: number): $CancellablePromise<$models.QueryResult> {
+    return $Call.ByID(1860811830, catalog, schema, query, maxRows);
+}
+
+/**
  * ReadTextFile reads a local file and returns its contents as a UTF-8 string.
  * Used by the frontend to read dropped .sql.garden.json node bundles.
  */

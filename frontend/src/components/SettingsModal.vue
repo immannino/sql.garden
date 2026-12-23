@@ -7,13 +7,13 @@ import { IS_MAC } from '../lib/menus'
 import { useUpdater } from '../composables/useUpdater'
 import type * as main from '../../bindings/sql.garden/models'
 
-const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' }>()
+const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' | 'beta' }>()
 const emit = defineEmits<{ close: []; 'environments-changed': [] }>()
 
 const { theme, setTheme } = useTheme()
-const { showGrid } = usePrefs()
+const { showGrid, exploreBeta } = usePrefs()
 
-type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog'
+type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' | 'beta'
 const activeTab = ref<Tab>(props.initialTab ?? 'appearance')
 
 // ── MCP ───────────────────────────────────────────────────────────────────────
@@ -347,6 +347,9 @@ function onBackdrop(e: MouseEvent) {
             </span>
             Updates
           </button>
+          <button :class="['nav-item', { active: activeTab === 'beta' }]" @click="activeTab = 'beta'">
+            Beta
+          </button>
           <button :class="['nav-item', { active: activeTab === 'changelog' }]" @click="activeTab = 'changelog'">
             <svg viewBox="0 0 16 16" fill="none">
               <path d="M2 3h12M2 6h9M2 9h11M2 12h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -359,6 +362,18 @@ function onBackdrop(e: MouseEvent) {
         <div class="settings-pane">
 
           <!-- Appearance -->
+          <template v-if="activeTab === 'beta'">
+            <h3 class="pane-title">Beta</h3>
+            <p class="pane-desc">Features still being built. They can change or go away.</p>
+            <label class="beta-option">
+              <input v-model="exploreBeta" type="checkbox" />
+              <span>
+                <strong>Explore tab</strong>
+                <em>Queries, tables and charts in tiled panes, next to your canvas tabs. Its layout is saved on this computer, not in workspace files.</em>
+              </span>
+            </label>
+          </template>
+
           <template v-if="activeTab === 'appearance'">
             <h3 class="pane-title">Appearance</h3>
 
@@ -1012,6 +1027,9 @@ function onBackdrop(e: MouseEvent) {
 button.update-cta { border: none; cursor: pointer; font-family: inherit; }
 button.update-cta:disabled { opacity: 0.6; cursor: default; }
 .update-error { color: var(--error, #e5534b); }
+.beta-option { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 13px; }
+.beta-option span { display: flex; flex-direction: column; gap: 3px; }
+.beta-option em { font-style: normal; font-size: 12px; color: var(--text-secondary); }
 .update-progress { width: 100%; height: 6px; }
 .update-cta svg { width: 11px; height: 11px; }
 

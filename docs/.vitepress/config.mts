@@ -37,6 +37,7 @@ export default defineConfig({
         items: [
           { text: 'Nodes', link: '/guide/nodes' },
           { text: 'Menus and Shortcuts', link: '/guide/menus-shortcuts' },
+          { text: 'Explore tab (beta)', link: '/guide/explore' },
           { text: 'Connections', link: '/guide/connections' },
           { text: 'Import Data', link: '/guide/import' },
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },

@@ -6,6 +6,9 @@ interface Tab { id: string; name: string }
 const props = defineProps<{
   canvases: Tab[]
   activeId: string
+  /** Shows the Explore tab (beta). */
+  explore?: boolean
+  exploreActive?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -14,6 +17,7 @@ const emit = defineEmits<{
   remove:  [id: string]
   rename:  [id: string, name: string]
   export:  [id: string]
+  explore: []
 }>()
 
 const renamingId  = ref<string | null>(null)
@@ -72,6 +76,10 @@ onUnmounted(() => document.removeEventListener('click', closeCtxMenu, true))
 
 <template>
   <div class="tab-bar">
+    <button v-if="explore" class="canvas-tab explore-tab" :class="{ active: exploreActive }" @click="emit('explore')">
+      <span class="tab-name">Explore</span>
+      <span class="beta-badge">beta</span>
+    </button>
     <div
       v-for="(tab, index) in canvases"
       :key="tab.id"
@@ -173,6 +181,10 @@ onUnmounted(() => document.removeEventListener('click', closeCtxMenu, true))
   color: var(--text-primary);
   box-shadow: inset 0 -2px 0 var(--accent);
 }
+
+.explore-tab { border-top: none; border-left: none; border-bottom: none; background: none; font-family: inherit; justify-content: center; }
+.explore-tab.active { background: var(--surface-0, var(--canvas-bg)); }
+.beta-badge { font-size: 9px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; }
 
 /* Close button — left, slides in on hover */
 .tab-close {

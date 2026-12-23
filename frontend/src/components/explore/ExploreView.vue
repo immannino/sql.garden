@@ -1,0 +1,219 @@
+<script setup lang="ts">
+// The Explore tab (beta): queries, schema and charts in tiled panes. Ctrl+B
+// then a key splits, moves between, swaps and closes panes, as in tmux.
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { close, layout, neighbor, pane, setRatio, setView, split, type Direction, type Divider, type PaneView, type SplitDir } from '../../lib/paneTree'
+import { newId, paneState, useExplore } from '../../composables/useExplore'
+import QueryPane from './QueryPane.vue'
+import SchemaPane from './SchemaPane.vue'
+import ChartPane from './ChartPane.vue'
+
+const props = defineProps<{ workspaceKey: string }>()
+const emit = defineEmits<{
+  'add-query': [sql: string]
+  'add-chart': [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }]
+}>()
+
+const { tree, focused, load, cancel, tabEvery, tick } = useExplore()
+watch(() => props.workspaceKey, load, { immediate: true })
+
+const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema']]
+
+const geometry = computed(() => layout(tree.value))
+const queries = computed(() => geometry.value.panes.filter((p) => p.view === 'query').map((p, i) => ({ id: p.id, label: `Query ${i + 1}` })))
+const title = (id: string) => queries.value.find((q) => q.id === id)?.label ?? ''
+
+const zoomed = ref(false)
+const current = computed(() => geometry.value.panes.find((p) => p.id === focused.value) ?? geometry.value.panes[0])
+
+const pct = (n: number) => `${n * 100}%`
+const paneStyle = (p: { id: string; x: number; y: number; w: number; h: number }) => {
+  if (zoomed.value) return p.id === current.value.id ? { left: 0, top: 0, width: '100%', height: '100%' } : { display: 'none' }
+  return { left: pct(p.x), top: pct(p.y), width: pct(p.w), height: pct(p.h) }
+}
+
+function splitPane(dir: SplitDir, id = current.value.id) {
+  const added = pane(newId('query'), 'query')
+  tree.value = split(tree.value, id, dir, added, newId('split'))
+  focused.value = added.id
+  zoomed.value = false
+}
+
+function closePane(id = current.value.id) {
+  const panes = geometry.value.panes
+  const index = panes.findIndex((p) => p.id === id)
+  cancel(id)
+  tree.value = close(tree.value, id)
+  focused.value = geometry.value.panes[Math.max(0, index - 1)].id
+  zoomed.value = false
+}
+
+function move(dir: Direction) {
+  const next = neighbor(geometry.value.panes, current.value.id, dir)
+  if (next) focusPane(next)
+}
+
+const root = ref<HTMLElement | null>(null)
+function focusPane(id: string) {
+  focused.value = id
+  // Put the cursor where typing should go.
+  requestAnimationFrame(() => {
+    const el = root.value?.querySelector<HTMLElement>(`[data-pane="${id}"]`)
+    const target = el?.querySelector<HTMLElement>('.cm-content') ?? el
+    target?.focus({ preventScroll: true })
+  })
+}
+
+// Picking a table writes a query into the query pane last used, or a new one.
+let lastQuery = ''
+watch(current, (p) => { if (p.view === 'query') lastQuery = p.id }, { immediate: true })
+function pick(table: string, from: string) {
+  let target = queries.value.find((q) => q.id === lastQuery)?.id ?? queries.value[0]?.id
+  if (!target) {
+    splitPane('row', from)
+    target = focused.value
+  }
+  const state = paneState(target)
+  const sql = `SELECT * FROM ${table} LIMIT 100;`
+  // Never write over what the user typed.
+  state.sql = state.sql?.trim() ? `${state.sql.trimEnd()}\n\n-- ${table}\n-- ${sql}` : sql
+  focusPane(target)
+}
+
+// ── Keys ────────────────────────────────────────────────────────────────────
+const armed = ref(false)
+let timer: ReturnType<typeof setTimeout> | undefined
+const ARROWS: Record<string, Direction> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }
+
+function disarm() {
+  armed.value = false
+  clearTimeout(timer)
+}
+
+function onKey(e: KeyboardEvent) {
+  if (!armed.value) {
+    if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyB') {
+      e.preventDefault(); e.stopPropagation()
+      armed.value = true
+      timer = setTimeout(disarm, 3000)
+    }
+    return
+  }
+  if (['Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return
+  e.preventDefault(); e.stopPropagation()
+  disarm()
+  if (e.key in ARROWS) move(ARROWS[e.key])
+  else if (e.key === '\\' || e.key === '|' || e.key === '%') splitPane('row')
+  else if (e.key === '-' || e.key === '"') splitPane('column')
+  else if (e.code === 'KeyX') closePane()
+  else if (e.code === 'KeyZ') zoomed.value = !zoomed.value
+  else if (/^[123]$/.test(e.key)) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
+}
+
+// Timed re-runs happen only while the tab is on screen.
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  window.addEventListener('keydown', onKey, true)
+  clock = setInterval(() => { if (!document.hidden) tick(queries.value.map((q) => q.id)) }, 1000)
+})
+onUnmounted(() => { window.removeEventListener('keydown', onKey, true); disarm(); clearInterval(clock) })
+
+// ── Dividers ────────────────────────────────────────────────────────────────
+function drag(d: Divider, e: PointerEvent) {
+  e.preventDefault()
+  const box = root.value!.getBoundingClientRect()
+  const moveTo = (ev: PointerEvent) => {
+    const at = d.dir === 'row'
+      ? ((ev.clientX - box.left) / box.width - d.within.x) / d.within.w
+      : ((ev.clientY - box.top) / box.height - d.within.y) / d.within.h
+    tree.value = setRatio(tree.value, d.id, at)
+  }
+  const up = () => {
+    window.removeEventListener('pointermove', moveTo)
+    window.removeEventListener('pointerup', up)
+  }
+  window.addEventListener('pointermove', moveTo)
+  window.addEventListener('pointerup', up)
+}
+</script>
+
+<template>
+  <div class="explore">
+    <div ref="root" class="panes">
+      <section
+        v-for="p in geometry.panes"
+        :key="p.id"
+        class="pane"
+        :class="{ focused: p.id === current.id }"
+        :style="paneStyle(p)"
+        :data-pane="p.id"
+        tabindex="-1"
+        @pointerdown="focused = p.id"
+        @focusin="focused = p.id"
+      >
+        <header>
+          <select :value="p.view" aria-label="Pane type" @change="tree = setView(tree, p.id, ($event.target as HTMLSelectElement).value as PaneView)">
+            <option v-for="[value, label] in VIEWS" :key="value" :value="value">{{ label }}</option>
+          </select>
+          <span class="title">{{ title(p.id) }}</span>
+          <button title="Split right (Ctrl+B \)" aria-label="Split right" @click="splitPane('row', p.id)">◫</button>
+          <button title="Split down (Ctrl+B -)" aria-label="Split down" @click="splitPane('column', p.id)">⊟</button>
+          <button title="Close pane (Ctrl+B x)" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
+        </header>
+        <div class="body">
+          <QueryPane v-if="p.view === 'query'" :id="p.id" @create="emit('add-query', $event)" />
+          <SchemaPane v-else-if="p.view === 'schema'" @pick="pick($event, p.id)" />
+          <ChartPane v-else :id="p.id" :sources="queries" @create="emit('add-chart', $event)" />
+        </div>
+      </section>
+      <template v-if="!zoomed">
+        <div
+          v-for="d in geometry.dividers"
+          :key="d.id"
+          class="divider"
+          :class="d.dir"
+          :style="{ left: pct(d.at.x), top: pct(d.at.y), width: d.dir === 'column' ? pct(d.at.w) : undefined, height: d.dir === 'row' ? pct(d.at.h) : undefined }"
+          @pointerdown="drag(d, $event)"
+        />
+      </template>
+    </div>
+    <footer :class="{ armed }">
+      <label class="every">Re-run all
+        <select v-model.number="tabEvery" title="For every query pane without its own setting">
+          <option :value="0">Off</option>
+          <option :value="5">5s</option>
+          <option :value="30">30s</option>
+          <option :value="60">1m</option>
+          <option :value="300">5m</option>
+        </select>
+      </label>
+      <template v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>z</kbd> zoom · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema</template>
+      <template v-else>Beta · <kbd>Ctrl+B</kbd> for pane keys · <kbd>⌘/Ctrl+Enter</kbd> runs a query</template>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.explore { flex: 1; display: flex; flex-direction: column; min-height: 0; background: var(--canvas-bg); }
+.panes { flex: 1; position: relative; min-height: 0; }
+.pane { position: absolute; display: flex; flex-direction: column; box-sizing: border-box; border: 1px solid var(--border); background: var(--surface-1); overflow: hidden; outline: none; }
+.pane.focused { border-color: var(--accent); }
+header { display: flex; align-items: center; gap: 4px; padding: 2px 6px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+header select { font-size: 11.5px; background: transparent; color: var(--text-primary); border: none; }
+.title { flex: 1; font-size: 11px; color: var(--text-muted); }
+header button { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 12px; padding: 0 4px; }
+header button:hover:not(:disabled) { color: var(--text-primary); }
+header button:disabled { opacity: 0.35; cursor: default; }
+.body { flex: 1; min-height: 0; }
+.divider { position: absolute; z-index: 5; }
+.divider.row { width: 7px; margin-left: -3px; cursor: col-resize; }
+.divider.column { height: 7px; margin-top: -3px; cursor: row-resize; }
+.divider:hover { background: var(--accent); opacity: 0.4; }
+footer { padding: 3px 10px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); }
+.every { float: right; display: flex; gap: 6px; align-items: center; }
+.every select { font-size: 11px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px; }
+footer.armed { color: var(--text-primary); background: var(--surface-2); }
+.explore :deep(.pane-btn) { font-size: 11.5px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; white-space: nowrap; }
+.explore :deep(.pane-btn.primary) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.explore :deep(.pane-btn:disabled) { opacity: 0.45; cursor: default; }
+</style>
