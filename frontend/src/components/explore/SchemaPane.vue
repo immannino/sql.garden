@@ -1,36 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useDuckDB } from '../../composables/useDuckDB'
+import { computed, onMounted, ref } from 'vue'
+import { sqlName, useTables } from '../../composables/useTables'
 
 const emit = defineEmits<{ pick: [table: string] }>()
-const { queryPreview } = useDuckDB()
-
-const tables = ref<{ name: string; columns: { name: string; type: string }[] }[]>([])
+const { tables: all, error, refresh } = useTables()
+const tables = computed(() => all.value.map((t) => ({ name: sqlName(t), columns: t.columns })))
 const open = ref(new Set<string>())
-const error = ref('')
-
-const quote = (s: string) => `"${s.replace(/"/g, '""')}"`
-
-async function refresh() {
-  error.value = ''
-  try {
-    const r = await queryPreview(
-      `SELECT table_catalog, table_schema, table_name, column_name, data_type FROM information_schema.columns ORDER BY 1, 2, 3, ordinal_position`,
-      5000,
-    )
-    const byName = new Map<string, { name: string; columns: { name: string; type: string }[] }>()
-    for (const row of r.rows as Record<string, string>[]) {
-      // Tables of the session's own database need no prefix.
-      const own = row.table_schema === 'main' && (row.table_catalog === 'memory' || row.table_catalog === 'temp')
-      const name = own ? quote(row.table_name) : [row.table_catalog, row.table_schema, row.table_name].map(quote).join('.')
-      if (!byName.has(name)) byName.set(name, { name, columns: [] })
-      byName.get(name)!.columns.push({ name: row.column_name, type: row.data_type })
-    }
-    tables.value = [...byName.values()]
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-  }
-}
 
 function toggle(name: string) {
   if (!open.value.delete(name)) open.value.add(name)

@@ -4,7 +4,7 @@ import { reactive, ref, watch } from 'vue'
 import { isTree, pane, split, type Tree } from '../lib/paneTree'
 import type { QueryResult } from './useDuckDB'
 
-export interface PaneState { sql?: string; source?: string; chartType?: string; x?: string; y?: string }
+export interface PaneState { sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string }
 
 const tree = ref<Tree>(starter())
 const states = reactive<Record<string, PaneState>>({})

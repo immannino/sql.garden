@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
-import { useDuckDB } from '../../composables/useDuckDB'
+import { useDuckDB, type QueryResult } from '../../composables/useDuckDB'
 import { paneState, useExplore } from '../../composables/useExplore'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
+import { useTables } from '../../composables/useTables'
+import { IS_DESKTOP } from '../../lib/env'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ create: [sql: string] }>()
@@ -16,6 +18,30 @@ const sql = computed({
   get: () => paneState(props.id).sql ?? '',
   set: (v: string) => { paneState(props.id).sql = v },
 })
+// Run against a connected database: its tables need no prefix. Connections are
+// desktop only.
+const { tables, targets, refresh } = useTables()
+const target = computed(() => (IS_DESKTOP ? paneState(props.id).target : undefined))
+const same = (a?: { catalog: string; schema: string }, b?: { catalog: string; schema: string }) =>
+  a?.catalog === b?.catalog && a?.schema === b?.schema
+// A saved choice stays listed even while its connection is down.
+const choices = computed(() => {
+  const t = target.value
+  return t && !targets.value.some((o) => same(o, t)) ? [...targets.value, t] : targets.value
+})
+const chosen = computed(() => (target.value ? choices.value.findIndex((o) => same(o, target.value)) : -1))
+function choose(e: Event) {
+  const i = Number((e.target as HTMLSelectElement).value)
+  paneState(props.id).target = i < 0 ? undefined : { ...choices.value[i] }
+}
+const completions = computed(() => {
+  const t = target.value
+  if (!t) return sqlSchema.value
+  const theirs = tables.value.filter((x) => same(x, t)).map((x) => [x.table, x.columns.map((c) => c.name)])
+  return { ...sqlSchema.value, ...Object.fromEntries(theirs) }
+})
+onMounted(() => { if (IS_DESKTOP) refresh() })
+
 const result = computed(() => results[props.id])
 const error = ref('')
 const running = ref(false)
@@ -28,7 +54,13 @@ async function run() {
   running.value = true
   error.value = ''
   try {
-    results[props.id] = await queryPreview(text, 5000)
+    const t = target.value
+    if (t) {
+      const { QueryPreviewIn } = await import('../../../bindings/sql.garden/app')
+      results[props.id] = (await QueryPreviewIn(t.catalog, t.schema, text, 5000)) as QueryResult
+    } else {
+      results[props.id] = await queryPreview(text, 5000)
+    }
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e)
     results[props.id] = undefined
@@ -42,12 +74,18 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 
 <template>
   <div class="query-pane">
-    <div class="editor"><SqlEditor v-model="sql" :schema="sqlSchema" @run="run" /></div>
+    <div class="editor"><SqlEditor v-model="sql" :schema="completions" @run="run" /></div>
     <div class="bar">
       <button class="pane-btn primary" :disabled="running || !isReady" @click="run">{{ running ? 'Running…' : 'Run' }}</button>
+      <select v-if="IS_DESKTOP" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
+        <option :value="-1">Local</option>
+        <option v-for="(o, i) in choices" :key="i" :value="i">{{ o.catalog }} · {{ o.schema }}</option>
+      </select>
       <span v-if="result" class="meta">{{ result.rowCount.toLocaleString() }} rows · {{ result.durationMs.toFixed(1) }}ms<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
-      <button class="pane-btn" :disabled="!sql.trim()" @click="emit('create', sql)">Add to canvas</button>
+      <button class="pane-btn" :disabled="!sql.trim() || !!target"
+        :title="target ? 'Canvas cards need full table names: choose Local and write them out' : undefined"
+        @click="emit('create', sql)">Add to canvas</button>
     </div>
     <div class="results">
       <pre v-if="error" class="error">{{ error }}</pre>
@@ -70,6 +108,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .spacer { flex: 1; }
+select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .results { flex: 1; overflow: auto; min-height: 0; }
 .error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }

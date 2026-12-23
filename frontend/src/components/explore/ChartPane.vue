@@ -18,6 +18,9 @@ const chartType = computed(() => state.value.chartType ?? 'barY')
 const x = computed(() => (result.value?.columns.includes(state.value.x ?? '') ? state.value.x! : result.value?.columns[0] ?? ''))
 const y = computed(() => (result.value?.columns.includes(state.value.y ?? '') ? state.value.y! : result.value?.columns[1] ?? ''))
 
+// A query run against a connection has bare table names a canvas card can't use.
+const targeted = computed(() => !!paneState(source.value).target)
+
 const host = ref<HTMLElement | null>(null)
 
 function draw() {
@@ -83,7 +86,7 @@ function addToCanvas() {
         </select>
       </template>
       <span class="spacer" />
-      <button class="pane-btn" :disabled="!result" @click="addToCanvas">Add to canvas</button>
+      <button class="pane-btn" :disabled="!result || targeted" :title="targeted ? 'Canvas cards need full table names' : undefined" @click="addToCanvas">Add to canvas</button>
     </div>
     <p v-if="!sources.length" class="hint">Add a query pane to chart its results.</p>
     <p v-else-if="!result" class="hint">Run {{ sources.find((s) => s.id === source)?.label }} to chart its results.</p>

@@ -10,6 +10,16 @@ Each pane shows one of three things, chosen from the menu in its header:
 - **Chart:** a bar, line, scatter or area chart of a query pane's results.
 - **Schema:** your tables and their columns. **Query** writes a `SELECT` for a table into a query pane.
 
+## Querying a connection
+
+In the desktop app, each query pane has a **Run against** menu. **Local** is the default. Choose a connected database and schema, and its tables need no prefix:
+
+```sql
+SELECT * FROM orders;          -- instead of shop.public.orders
+```
+
+Your local tables still work by name; where both have a table of that name, the connection's wins. The query is still DuckDB SQL, and `CREATE TABLE` without a prefix creates the table in the connection. **Add to canvas** is off while a connection is chosen, since canvas cards need full names.
+
 **Add to canvas** turns a query or chart into a card on the canvas.
 
 ## Keys

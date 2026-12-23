@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -1046,10 +1047,64 @@ func (a *App) QueryPreview(ctx context.Context, query string, maxRows int) (Quer
 	return r, err
 }
 
+// QueryPreviewIn is QueryPreview run against a connected database: unqualified
+// table names resolve in catalog.schema first, then in the local tables.
+func (a *App) QueryPreviewIn(ctx context.Context, catalog, schema, query string, maxRows int) (QueryResult, error) {
+	if maxRows <= 0 {
+		return QueryResult{}, fmt.Errorf("maxRows must be positive, got %d", maxRows)
+	}
+	dropping := a.savedTablesDropping(ctx, query)
+	r, err := a.runQueryIn(ctx, catalog, schema, query, maxRows)
+	if err == nil {
+		a.saveChangedTables(ctx, query)
+		a.forgetDroppedTables(ctx, dropping)
+	}
+	return r, err
+}
+
+// runQueryIn holds the session's one connection while the search path points
+// elsewhere, so no other query runs with it changed, and puts it back after.
+func (a *App) runQueryIn(ctx context.Context, catalog, schema, query string, maxRows int) (QueryResult, error) {
+	conn, err := a.sess(ctx).duck.Conn(a.ctx)
+	if err != nil {
+		return QueryResult{}, err
+	}
+	defer conn.Close()
+
+	var tables int
+	if err := conn.QueryRowContext(a.ctx,
+		`SELECT count(*) FROM information_schema.schemata WHERE catalog_name = ? AND schema_name = ?`,
+		catalog, schema).Scan(&tables); err != nil {
+		return QueryResult{}, err
+	}
+	if tables == 0 {
+		return QueryResult{}, fmt.Errorf("%s.%s isn't connected", catalog, schema)
+	}
+
+	path := `"` + escapeDoubleQuote(catalog) + `"."` + escapeDoubleQuote(schema) + `",memory.main`
+	if _, err := conn.ExecContext(a.ctx, "SET search_path = '"+escapeSingleQuote(path)+"'"); err != nil {
+		return QueryResult{}, err
+	}
+	// Deferred after conn.Close above, so it runs first, also when the query
+	// fails. Always RESET: current_setting can still report a path that was
+	// reset earlier, so putting back "what was there" would leave it changed.
+	defer func() { _, _ = conn.ExecContext(context.Background(), "RESET search_path") }()
+	return scanQuery(a.ctx, conn, query, maxRows)
+}
+
 // runQuery backs Query and QueryPreview. maxRows <= 0 means no limit.
 func (a *App) runQuery(ctx context.Context, query string, maxRows int) (QueryResult, error) {
+	return scanQuery(a.ctx, a.sess(ctx).duck, query, maxRows)
+}
+
+// querier is a database or one connection to it.
+type querier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+func scanQuery(ctx context.Context, db querier, query string, maxRows int) (QueryResult, error) {
 	start := time.Now()
-	rows, err := a.sess(ctx).duck.QueryContext(a.ctx, query)
+	rows, err := db.QueryContext(ctx, query)
 	if err != nil {
 		return QueryResult{}, err
 	}
