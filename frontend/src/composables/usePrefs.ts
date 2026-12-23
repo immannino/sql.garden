@@ -4,6 +4,11 @@ const showGrid = ref<boolean>(localStorage.getItem('pref:showGrid') !== 'false')
 
 watch(showGrid, (v) => localStorage.setItem('pref:showGrid', String(v)))
 
+// Beta features, each off until switched on in Settings → Beta.
+const exploreBeta = ref<boolean>(localStorage.getItem('pref:beta:explore') === 'true')
+
+watch(exploreBeta, (v) => localStorage.setItem('pref:beta:explore', String(v)))
+
 // Full-screen query view: share of the split taken by the results pane, per
 // orientation (stacked = results at bottom; side = results left or right).
 export const RESULTS_SPLIT_DEFAULT = { stacked: 0.42, side: 0.44 } as const
@@ -21,5 +26,5 @@ watch(resultsSplit, (v) => {
 }, { deep: true })
 
 export function usePrefs() {
-  return { showGrid, resultsSplit }
+  return { showGrid, resultsSplit, exploreBeta }
 }

@@ -6,6 +6,8 @@ import { buildReport, type ChartCapture, type ReportData } from './lib/report'
 import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
+import ExploreView from './components/explore/ExploreView.vue'
+import { usePrefs } from './composables/usePrefs'
 import QueryPanel from './components/QueryPanel.vue'
 import ImportModal from './components/ImportModal.vue'
 import Sidebar from './components/Sidebar.vue'
@@ -26,6 +28,7 @@ import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
 import { useSchemaStore } from './stores/schema'
+import type { ChartNode } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
 import { useUpdater } from './composables/useUpdater'
@@ -434,8 +437,47 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; openFull
   }
 }
 
+// ── Explore tab (beta) ──
+const { exploreBeta } = usePrefs()
+const exploreOpen = ref(false)
+const exploring = computed(() => exploreBeta.value && exploreOpen.value)
+const exploreKey = computed(() => workspace.value?.path || 'app')
+
+function openExplore() {
+  closeContextMenu()
+  closePanel()
+  selectedIds.value = new Set()
+  exploreOpen.value = true
+}
+
+// Commands that act on the canvas, which is out of sight while exploring.
+const CANVAS_ONLY = /^(add-|zoom-|toggle-|export-)|^(duplicate|wrap-section|find-node|run-all|fit-view|mosaic)$/
+function hiddenCanvasCommand(id: string): boolean {
+  if (!exploring.value) return false
+  if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
+  return CANVAS_ONLY.test(id)
+}
+
+function onExploreChart(chart: { sql: string; chartType: string; xColumn: string; yColumn: string }) {
+  exploreOpen.value = false
+  nextTick(() => {
+    const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
+    const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
+    schemaStore.addChartNode({
+      id: `chart_${Date.now()}`, name: `chart_${n}`, x: center.x - 170, y: center.y - 120, sourceId: null,
+      sql: chart.sql, chartType: chart.chartType as ChartNode['chartType'], xColumn: chart.xColumn, yColumn: chart.yColumn,
+    })
+  })
+}
+
+function onExploreQuery(sql: string) {
+  exploreOpen.value = false
+  nextTick(() => onPanelCreate({ type: 'query', sql }))
+}
+
 // ── Canvas tab management ─────────────────────────────────────────────────────
 function onTabSwitch(id: string) {
+  exploreOpen.value = false
   if (id === schemaStore.activeCanvasId) return
   // Save current viewport before switching
   if (canvasRef.value) schemaStore.saveViewport(schemaStore.activeCanvasId, canvasRef.value.getViewport())
@@ -1600,6 +1642,8 @@ for (const item of menuCommands()) {
 
 /** Run a menu command by id; the web menu bar calls this. */
 function runCommand(id: string) {
+  if (hiddenCanvasCommand(id)) return
+  if (id === 'new-tab' || id === 'samples') exploreOpen.value = false
   commands[id]?.()
 }
 
@@ -1634,7 +1678,7 @@ function onGlobalKey(e: KeyboardEvent) {
   // Cmd+K opens the search palette from anywhere — check before the input guard
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
-    commands['find-node']()
+    runCommand('find-node')
     return
   }
 
@@ -1660,8 +1704,15 @@ function onGlobalKey(e: KeyboardEvent) {
     // too. Keys the editor used, and its own undo and redo, stay with it.
     if (IS_DESKTOP && IN_WINDOW_MENU && !e.defaultPrevented && (e.metaKey || e.ctrlKey)) {
       const item = accelItem(e)
-      if (item && !['undo', 'redo', 'duplicate'].includes(item.id!)) { e.preventDefault(); commands[item.id!]() }
+      if (item && !['undo', 'redo', 'duplicate'].includes(item.id!)) { e.preventDefault(); runCommand(item.id!) }
     }
+    return
+  }
+
+  if (exploring.value) {
+    // No canvas keys here; the app's shortcuts still work.
+    const item = (e.metaKey || e.ctrlKey) ? accelItem(e) : undefined
+    if (item) { e.preventDefault(); runCommand(item.id!) }
     return
   }
 
@@ -1672,13 +1723,13 @@ function onGlobalKey(e: KeyboardEvent) {
     if (e.key === 'y') { e.preventDefault(); schemaStore.redo(); return }
     // Handling the key here (preventDefault) keeps the menu from running it again.
     const item = accelItem(e)
-    if (item) { e.preventDefault(); commands[item.id!]() }
+    if (item) { e.preventDefault(); runCommand(item.id!) }
     return
   }
   if (e.altKey) return
 
   const id = SINGLE_KEYS.get(e.key.toLowerCase())
-  if (id && commands[id]) { e.preventDefault(); commands[id]() }
+  if (id && commands[id]) { e.preventDefault(); runCommand(id) }
 }
 
 // Navigate to a specific exercise node when the student clicks "Next Lesson" in AssertionCard
@@ -2015,7 +2066,10 @@ onUnmounted(async () => {
     <!-- Canvas tabs -->
     <CanvasTabs
       :canvases="schemaStore.canvases"
-      :active-id="schemaStore.activeCanvasId"
+      :active-id="exploring ? '' : schemaStore.activeCanvasId"
+      :explore="exploreBeta"
+      :explore-active="exploring"
+      @explore="openExplore"
       @switch="onTabSwitch"
       @add="onTabAdd"
       @remove="onTabRemove"
@@ -2023,8 +2077,10 @@ onUnmounted(async () => {
       @export="exportCanvasTab"
     />
 
+    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-chart="onExploreChart" />
+
     <!-- Main content -->
-    <div class="main-area">
+    <div v-show="!exploring" class="main-area">
       <!-- Left rail: sits below macOS traffic lights, contains Layers toggle -->
       <nav class="left-rail">
         <button
