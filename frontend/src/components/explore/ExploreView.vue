@@ -14,7 +14,7 @@ const emit = defineEmits<{
   'add-chart': [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }]
 }>()
 
-const { tree, focused, load } = useExplore()
+const { tree, focused, load, cancel, tabEvery, tick } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
 const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema']]
@@ -42,6 +42,7 @@ function splitPane(dir: SplitDir, id = current.value.id) {
 function closePane(id = current.value.id) {
   const panes = geometry.value.panes
   const index = panes.findIndex((p) => p.id === id)
+  cancel(id)
   tree.value = close(tree.value, id)
   focused.value = geometry.value.panes[Math.max(0, index - 1)].id
   zoomed.value = false
@@ -109,8 +110,13 @@ function onKey(e: KeyboardEvent) {
   else if (/^[123]$/.test(e.key)) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
 }
 
-onMounted(() => window.addEventListener('keydown', onKey, true))
-onUnmounted(() => { window.removeEventListener('keydown', onKey, true); disarm() })
+// Timed re-runs happen only while the tab is on screen.
+let clock: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  window.addEventListener('keydown', onKey, true)
+  clock = setInterval(() => { if (!document.hidden) tick(queries.value.map((q) => q.id)) }, 1000)
+})
+onUnmounted(() => { window.removeEventListener('keydown', onKey, true); disarm(); clearInterval(clock) })
 
 // ── Dividers ────────────────────────────────────────────────────────────────
 function drag(d: Divider, e: PointerEvent) {
@@ -172,6 +178,15 @@ function drag(d: Divider, e: PointerEvent) {
       </template>
     </div>
     <footer :class="{ armed }">
+      <label class="every">Re-run all
+        <select v-model.number="tabEvery" title="For every query pane without its own setting">
+          <option :value="0">Off</option>
+          <option :value="5">5s</option>
+          <option :value="30">30s</option>
+          <option :value="60">1m</option>
+          <option :value="300">5m</option>
+        </select>
+      </label>
       <template v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>z</kbd> zoom · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema</template>
       <template v-else>Beta · <kbd>Ctrl+B</kbd> for pane keys · <kbd>⌘/Ctrl+Enter</kbd> runs a query</template>
     </footer>
@@ -195,6 +210,8 @@ header button:disabled { opacity: 0.35; cursor: default; }
 .divider.column { height: 7px; margin-top: -3px; cursor: row-resize; }
 .divider:hover { background: var(--accent); opacity: 0.4; }
 footer { padding: 3px 10px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); }
+.every { float: right; display: flex; gap: 6px; align-items: center; }
+.every select { font-size: 11px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px; }
 footer.armed { color: var(--text-primary); background: var(--surface-2); }
 .explore :deep(.pane-btn) { font-size: 11.5px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; white-space: nowrap; }
 .explore :deep(.pane-btn.primary) { background: var(--accent); border-color: var(--accent); color: #fff; }

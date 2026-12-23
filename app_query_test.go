@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	_ "github.com/marcboeker/go-duckdb"
 )
@@ -123,5 +124,23 @@ func TestQueryPreviewIn(t *testing.T) {
 	}
 	if _, err := a.QueryPreviewIn(ctx, "gone", "main", "SELECT 1", 10); err == nil || !strings.Contains(err.Error(), "isn't connected") {
 		t.Fatalf("missing connection: %v", err)
+	}
+}
+
+// Cancelling a call stops its query and leaves the session usable.
+func TestQueryCancel(t *testing.T) {
+	a := newTestApp(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err := a.QueryPreview(ctx, "SELECT count(*) FROM range(1000000000000) t(i) WHERE i % 7 = 3", 10)
+	if err == nil {
+		t.Fatal("want an error from a cancelled query")
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("cancelling took %s: %v", took, err)
+	}
+	if r, err := a.QueryPreview(bg, "SELECT 1 AS n", 10); err != nil || r.RowCount != 1 {
+		t.Fatalf("after cancelling: %+v %v", r, err)
 	}
 }

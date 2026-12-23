@@ -1065,14 +1065,14 @@ func (a *App) QueryPreviewIn(ctx context.Context, catalog, schema, query string,
 // runQueryIn holds the session's one connection while the search path points
 // elsewhere, so no other query runs with it changed, and puts it back after.
 func (a *App) runQueryIn(ctx context.Context, catalog, schema, query string, maxRows int) (QueryResult, error) {
-	conn, err := a.sess(ctx).duck.Conn(a.ctx)
+	conn, err := a.sess(ctx).duck.Conn(ctx)
 	if err != nil {
 		return QueryResult{}, err
 	}
 	defer conn.Close()
 
 	var tables int
-	if err := conn.QueryRowContext(a.ctx,
+	if err := conn.QueryRowContext(ctx,
 		`SELECT count(*) FROM information_schema.schemata WHERE catalog_name = ? AND schema_name = ?`,
 		catalog, schema).Scan(&tables); err != nil {
 		return QueryResult{}, err
@@ -1082,19 +1082,20 @@ func (a *App) runQueryIn(ctx context.Context, catalog, schema, query string, max
 	}
 
 	path := `"` + escapeDoubleQuote(catalog) + `"."` + escapeDoubleQuote(schema) + `",memory.main`
-	if _, err := conn.ExecContext(a.ctx, "SET search_path = '"+escapeSingleQuote(path)+"'"); err != nil {
+	if _, err := conn.ExecContext(ctx, "SET search_path = '"+escapeSingleQuote(path)+"'"); err != nil {
 		return QueryResult{}, err
 	}
 	// Deferred after conn.Close above, so it runs first, also when the query
 	// fails. Always RESET: current_setting can still report a path that was
 	// reset earlier, so putting back "what was there" would leave it changed.
 	defer func() { _, _ = conn.ExecContext(context.Background(), "RESET search_path") }()
-	return scanQuery(a.ctx, conn, query, maxRows)
+	return scanQuery(ctx, conn, query, maxRows)
 }
 
 // runQuery backs Query and QueryPreview. maxRows <= 0 means no limit.
 func (a *App) runQuery(ctx context.Context, query string, maxRows int) (QueryResult, error) {
-	return scanQuery(a.ctx, a.sess(ctx).duck, query, maxRows)
+	// The call's context: cancelling the call from the window interrupts DuckDB.
+	return scanQuery(ctx, a.sess(ctx).duck, query, maxRows)
 }
 
 // querier is a database or one connection to it.

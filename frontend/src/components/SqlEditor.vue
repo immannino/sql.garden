@@ -18,7 +18,10 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
-  'run': []
+  /** ⌘/Ctrl+Enter, with the highlighted text when there is some. */
+  'run': [selection?: string]
+  /** Whether any text is highlighted. */
+  'selection': [has: boolean]
 }>()
 
 const container = ref<HTMLElement>()
@@ -34,7 +37,7 @@ function makeSqlExt(schema?: Record<string, readonly string[]>) {
 const theme = EditorView.theme({
   '&': {
     backgroundColor: 'transparent',
-    color: '#e6edf3',
+    color: 'var(--text-primary)',
     height: '100%',
   },
   '&.cm-focused': { outline: 'none' },
@@ -109,20 +112,20 @@ const duckdbFunctionCompletions = PostgreSQL.language.data.of({
 const sqlHighlight = Prec.highest(
   syntaxHighlighting(
     HighlightStyle.define([
-      { tag: tags.keyword,            color: '#ff7b72', fontWeight: '600' },
-      { tag: tags.operatorKeyword,    color: '#ff7b72', fontWeight: '600' },
-      { tag: tags.string,             color: '#a5d6ff' },
-      { tag: tags.number,             color: '#f2cc60' },
-      { tag: tags.comment,            color: '#6e7681', fontStyle: 'italic' },
-      { tag: tags.operator,           color: '#ff7b72' },
-      { tag: tags.punctuation,        color: '#8b949e' },
-      { tag: tags.name,               color: '#e6edf3' },
-      { tag: tags.variableName,       color: '#ffa657' },
-      { tag: tags.typeName,           color: '#ffa657' },
-      { tag: tags.function(tags.name),color: '#d2a8ff' },
-      { tag: tags.bool,               color: '#79c0ff' },
-      { tag: tags.null,               color: '#79c0ff' },
-      { tag: tags.special(tags.string), color: '#a5d6ff' },
+      { tag: tags.keyword,            color: 'var(--sql-keyword)', fontWeight: '600' },
+      { tag: tags.operatorKeyword,    color: 'var(--sql-keyword)', fontWeight: '600' },
+      { tag: tags.string,             color: 'var(--sql-string)' },
+      { tag: tags.number,             color: 'var(--sql-number)' },
+      { tag: tags.comment,            color: 'var(--text-muted)', fontStyle: 'italic' },
+      { tag: tags.operator,           color: 'var(--sql-keyword)' },
+      { tag: tags.punctuation,        color: 'var(--text-secondary)' },
+      { tag: tags.name,               color: 'var(--text-primary)' },
+      { tag: tags.variableName,       color: 'var(--sql-name)' },
+      { tag: tags.typeName,           color: 'var(--sql-name)' },
+      { tag: tags.function(tags.name),color: 'var(--sql-function)' },
+      { tag: tags.bool,               color: 'var(--sql-literal)' },
+      { tag: tags.null,               color: 'var(--sql-literal)' },
+      { tag: tags.special(tags.string), color: 'var(--sql-string)' },
     ])
   )
 )
@@ -188,11 +191,19 @@ const clipboardKeymap = Prec.highest(keymap.of([
   },
 ]))
 
+/** The highlighted text, or '' when there is none. */
+function selection(): string {
+  if (!view) return ''
+  const { from, to } = view.state.selection.main
+  return view.state.sliceDoc(from, to).trim()
+}
+defineExpose({ selection })
+
 // Prec.highest so our Mod-Enter overrides defaultKeymap's insertBlankLine binding
 const runKeymap = Prec.highest(keymap.of([
   {
     key: 'Mod-Enter',
-    run() { emit('run'); return true },
+    run() { emit('run', selection() || undefined); return true },
   },
 ]))
 
@@ -208,6 +219,7 @@ function createView(parent: HTMLElement) {
       clipboardKeymap,
       runKeymap,
       EditorView.updateListener.of((update) => {
+        if (update.selectionSet || update.docChanged) emit('selection', !update.state.selection.main.empty)
         if (update.docChanged) {
           ignoreNextUpdate = true
           emit('update:modelValue', update.state.doc.toString())

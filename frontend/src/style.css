@@ -21,6 +21,13 @@
   --error: #f85149;
   --warning: #d29922;
 
+  --sql-keyword: #ff7b72;
+  --sql-string: #a5d6ff;
+  --sql-number: #f2cc60;
+  --sql-name: #ffa657;
+  --sql-function: #d2a8ff;
+  --sql-literal: #79c0ff;
+
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --font-mono: ui-monospace, 'Cascadia Code', 'Fira Code', Consolas, monospace;
 
@@ -33,6 +40,12 @@
 
 [data-theme="light"] {
   color-scheme: light;
+  --sql-keyword: #cf222e;
+  --sql-string: #0a3069;
+  --sql-number: #953800;
+  --sql-name: #8250df;
+  --sql-function: #6639ba;
+  --sql-literal: #0550ae;
   --canvas-bg: #f6f8fa;
   --canvas-dot: #d8dee4;
   --surface-0: #f6f8fa;

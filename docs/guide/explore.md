@@ -22,6 +22,12 @@ Your local tables still work by name; where both have a table of that name, the 
 
 **Add to canvas** turns a query or chart into a card on the canvas.
 
+## Running queries
+
+- **Part of a query:** highlight some text and **Run** becomes **Run selection**. The query panel on the canvas does the same.
+- **Cancel:** in the desktop app, **Run** becomes **Cancel** while a query runs.
+- **Re-run on a timer:** choose an interval on a query pane, or **Re-run all** at the bottom for every pane without its own. A timer repeats the query you last ran, not what you've typed since, and only if it reads. It pauses while the Explore tab is out of sight and is off again after a restart.
+
 ## Keys
 
 Press **Ctrl+B** (on macOS too), then:

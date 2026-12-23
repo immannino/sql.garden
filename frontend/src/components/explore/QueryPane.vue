@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
-import { useDuckDB, type QueryResult } from '../../composables/useDuckDB'
+import { useDuckDB } from '../../composables/useDuckDB'
 import { paneState, useExplore } from '../../composables/useExplore'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import { useTables } from '../../composables/useTables'
 import { IS_DESKTOP } from '../../lib/env'
+import { isReadOnly } from '../../lib/sqlText'
 
 const props = defineProps<{ id: string }>()
 const emit = defineEmits<{ create: [sql: string] }>()
 
-const { isReady, queryPreview } = useDuckDB()
-const { results } = useExplore()
+const { isReady } = useDuckDB()
+const { results, runs, run: start, cancel, every, tabEvery } = useExplore()
 const { sqlSchema } = useSchemaCompletions()
 
 const sql = computed({
@@ -43,30 +44,29 @@ const completions = computed(() => {
 onMounted(() => { if (IS_DESKTOP) refresh() })
 
 const result = computed(() => results[props.id])
-const error = ref('')
-const running = ref(false)
+const state = computed(() => runs[props.id])
+const error = computed(() => state.value?.error ?? '')
+const running = computed(() => !!state.value?.running)
 // Enough to read; charts and exports re-run the SQL themselves.
 const SHOWN = 500
 
-async function run() {
-  const text = sql.value.trim()
-  if (!text || running.value || !isReady.value) return
-  running.value = true
-  error.value = ''
-  try {
-    const t = target.value
-    if (t) {
-      const { QueryPreviewIn } = await import('../../../bindings/sql.garden/app')
-      results[props.id] = (await QueryPreviewIn(t.catalog, t.schema, text, 5000)) as QueryResult
-    } else {
-      results[props.id] = await queryPreview(text, 5000)
-    }
-  } catch (e) {
-    error.value = e instanceof Error ? e.message : String(e)
-    results[props.id] = undefined
-  } finally {
-    running.value = false
-  }
+const editor = ref<InstanceType<typeof SqlEditor> | null>(null)
+const hasSelection = ref(false)
+// The highlighted text when there is some, otherwise all of it.
+function run() {
+  if (!isReady.value) return
+  start(props.id, editor.value?.selection() || sql.value, target.value)
+}
+
+const EVERY = [5, 30, 60, 300]
+const everyLabel = (s: number) => (!s ? 'Off' : s < 60 ? `${s}s` : `${s / 60}m`)
+const seconds = computed(() => every[props.id] ?? tabEvery.value)
+// A timer only repeats reads.
+const writes = computed(() => !!state.value?.last && !isReadOnly(state.value.last.sql))
+function setEvery(e: Event) {
+  const v = (e.target as HTMLSelectElement).value
+  if (v === '') delete every[props.id]
+  else every[props.id] = Number(v)
 }
 
 const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v))
@@ -74,14 +74,23 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 
 <template>
   <div class="query-pane">
-    <div class="editor"><SqlEditor v-model="sql" :schema="completions" @run="run" /></div>
+    <div class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
     <div class="bar">
-      <button class="pane-btn primary" :disabled="running || !isReady" @click="run">{{ running ? 'Running…' : 'Run' }}</button>
+      <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>
+      <button v-else class="pane-btn primary" :disabled="running || !isReady" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
       <select v-if="IS_DESKTOP" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
         <option :value="-1">Local</option>
         <option v-for="(o, i) in choices" :key="i" :value="i">{{ o.catalog }} · {{ o.schema }}</option>
       </select>
-      <span v-if="result" class="meta">{{ result.rowCount.toLocaleString() }} rows · {{ result.durationMs.toFixed(1) }}ms<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
+      <select :value="every[id] ?? ''" aria-label="Re-run every" :title="writes && seconds ? 'Only queries that read are re-run' : 'Re-run the last query on a timer'" @change="setEvery">
+        <option value="">Re-run: {{ everyLabel(tabEvery) }} (tab)</option>
+        <option value="0">Re-run: Off</option>
+        <option v-for="s in EVERY" :key="s" :value="s">Re-run: {{ everyLabel(s) }}</option>
+      </select>
+      <span v-if="running" class="meta">Running…</span>
+      <span v-else-if="state?.cancelled" class="meta">Cancelled</span>
+      <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
+      <span v-else-if="result" class="meta">{{ result.rowCount.toLocaleString() }} rows · {{ result.durationMs.toFixed(1) }}ms<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
       <button class="pane-btn" :disabled="!sql.trim() || !!target"
         :title="target ? 'Canvas cards need full table names: choose Local and write them out' : undefined"
@@ -105,7 +114,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 <style scoped>
 .query-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .editor { flex: 0 0 38%; min-height: 60px; overflow: hidden; border-bottom: 1px solid var(--border); }
-.bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .spacer { flex: 1; }
 select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
