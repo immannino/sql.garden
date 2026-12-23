@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
+import ConnectionSelect from './ConnectionSelect.vue'
+import type { Connection } from '../lib/connection'
+import { isReadOnly } from '../lib/sqlText'
 import { ref, nextTick, watch, computed, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import type { QueryNode, SqlHistoryEntry } from '../stores/schema'
@@ -170,7 +174,7 @@ async function toggleView(e: MouseEvent) {
   e.stopPropagation()
   const sql = localSql.value.trim()
   const wasView = props.node.isView ?? false
-  if (!sql && !wasView) return
+  if ((!sql && !wasView) || (props.node.connection && !wasView)) return
   isViewLoading.value = true
   viewError.value = null
   try {
@@ -262,6 +266,14 @@ function onExportClick(fmt: ExportFormat) {
   exportCurrent(fmt)
 }
 
+/** Every row of sql, from wherever this card runs. */
+const allRows = (sql: string) => (props.node.connection ? queryPreview(sql, 1_000_000_000, props.node.connection) : query(sql))
+
+function setConnection(c: Connection | undefined) {
+  schemaStore.setConnection(props.node.id, c)
+  if (localSql.value.trim() && isReadOnly(localSql.value)) run()
+}
+
 // Export the current result. When the in-memory rows are truncated
 // (RESULT_ROW_LIMIT), re-run the query in full for the export.
 async function exportCurrent(fmt: ExportFormat) {
@@ -275,7 +287,7 @@ async function exportCurrent(fmt: ExportFormat) {
   isExporting.value = true
   exportError.value = null
   try {
-    const full = await query(localSql.value)
+    const full = await allRows(localSql.value)
     exportData(fmt, full.columns, full.rows as Record<string, unknown>[], props.node.name)
   } catch (err) {
     exportError.value = err instanceof Error ? err.message : String(err)
@@ -292,7 +304,7 @@ async function exportWithoutLimit() {
   isExporting.value = true
   exportError.value = null
   try {
-    const result = await query(stripped)
+    const result = await allRows(stripped)
     exportData(fmt, result.columns, result.rows as Record<string, unknown>[], props.node.name)
   } catch (err) {
     exportError.value = err instanceof Error ? err.message : String(err)
@@ -345,7 +357,7 @@ async function run(e?: MouseEvent) {
   setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
 
   try {
-    const result = await queryPreview(sql)
+    const result = await queryPreview(sql, undefined, props.node.connection)
     runSummary.value = `${result.rowCount.toLocaleString()} ${result.rowCount === 1 ? 'row' : 'rows'}, ${result.columns.length} cols`
     setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
     schemaStore.pushQueryHistory(props.node.id, sql)
@@ -414,7 +426,7 @@ function startMaterialize(e: MouseEvent) {
 async function commitMaterialize() {
   const name = materializeName.value.trim()
   isMaterializing.value = false
-  if (!name || !localSql.value.trim()) return
+  if (!name || !localSql.value.trim() || props.node.connection) return
   const sql = localSql.value.trim().replace(/;+$/, '')
   const safe = name.replace(/"/g, '""')
   try {
@@ -668,6 +680,7 @@ onUnmounted(() => {
 
     <!-- Footer -->
     <div class="card-footer">
+          <ConnectionSelect :value="node.connection" :disabled="node.isView" @change="setConnection" />
       <span class="footer-status">
         <span v-if="runSummary" class="status-ok">{{ runSummary }}</span>
         <span v-else class="status-hint">⌘↵ to run</span>
@@ -675,7 +688,7 @@ onUnmounted(() => {
       <span v-if="(node.refreshInterval ?? 0) > 0" class="refresh-countdown" title="Next auto-refresh">
         ↻ {{ refreshCountdownLabel }}
       </span>
-      <select
+      <AppSelect
         class="refresh-select"
         :class="{ 'refresh-active': (node.refreshInterval ?? 0) > 0 }"
         :value="node.refreshInterval ?? 0"
@@ -683,7 +696,7 @@ onUnmounted(() => {
         @change.stop="setRefresh(+($event.target as HTMLSelectElement).value)"
       >
         <option v-for="sec in REFRESH_OPTIONS" :key="sec" :value="sec">{{ labelFor(sec) }}</option>
-      </select>
+      </AppSelect>
       <button class="ghost-btn" title="Create a ChartCard linked to this query" @mousedown.stop @click.stop="createChart">
         <svg viewBox="0 0 10 10" fill="none">
           <rect x="0.5" y="0.5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
@@ -695,7 +708,7 @@ onUnmounted(() => {
         class="ghost-btn"
         :class="{ 'view-active': node.isView }"
         :title="node.isView ? 'Drop DuckDB VIEW' : 'Publish as DuckDB VIEW'"
-        :disabled="isViewLoading"
+        :disabled="isViewLoading || !!node.connection"
         @mousedown.stop
         @click.stop="toggleView"
       >
@@ -719,9 +732,9 @@ onUnmounted(() => {
       <button
         v-else
         class="ghost-btn"
-        title="Materialize query result as a data table node"
+        :title="node.connection ? 'Only for cards on local tables' : 'Materialize query result as a data table node'"
         @mousedown.stop
-        @click.stop="startMaterialize"
+        :disabled="!!node.connection" @click.stop="startMaterialize"
       >
         <svg viewBox="0 0 10 10" fill="none">
           <ellipse cx="5" cy="3" rx="3" ry="1.2" stroke="currentColor" stroke-width="1.1"/>
@@ -926,6 +939,7 @@ onUnmounted(() => {
 
         <!-- Footer -->
         <div class="card-footer qf-footer">
+          <ConnectionSelect :value="node.connection" :disabled="node.isView" @change="setConnection" />
           <span class="footer-status">
             <span v-if="runSummary" class="status-ok">{{ runSummary }}</span>
             <span v-else class="status-hint">⌘↵ to run</span>
@@ -933,14 +947,14 @@ onUnmounted(() => {
           <span v-if="(node.refreshInterval ?? 0) > 0" class="refresh-countdown" title="Next auto-refresh">
             ↻ {{ refreshCountdownLabel }}
           </span>
-          <select
+          <AppSelect
             class="refresh-select"
             :class="{ 'refresh-active': (node.refreshInterval ?? 0) > 0 }"
             :value="node.refreshInterval ?? 0"
             @change.stop="setRefresh(+($event.target as HTMLSelectElement).value)"
           >
             <option v-for="sec in REFRESH_OPTIONS" :key="sec" :value="sec">{{ labelFor(sec) }}</option>
-          </select>
+          </AppSelect>
           <button class="ghost-btn" title="Create a ChartCard linked to this query" @click.stop="createChart">
             <svg viewBox="0 0 10 10" fill="none">
               <rect x="0.5" y="0.5" width="9" height="9" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
@@ -952,7 +966,7 @@ onUnmounted(() => {
             class="ghost-btn"
             :class="{ 'view-active': node.isView }"
             :title="node.isView ? 'Drop DuckDB VIEW' : 'Publish as DuckDB VIEW'"
-            :disabled="isViewLoading"
+            :disabled="isViewLoading || !!node.connection"
             @click.stop="toggleView"
           >
             <svg viewBox="0 0 10 10" fill="none">
@@ -971,7 +985,7 @@ onUnmounted(() => {
               @blur="commitMaterialize"
             />
           </template>
-          <button v-else class="ghost-btn" title="Materialize query result as a data table node" @click.stop="startMaterialize">
+          <button v-else class="ghost-btn" :title="node.connection ? 'Only for cards on local tables' : 'Materialize query result as a data table node'" :disabled="!!node.connection" @click.stop="startMaterialize">
             <svg viewBox="0 0 10 10" fill="none">
               <ellipse cx="5" cy="3" rx="3" ry="1.2" stroke="currentColor" stroke-width="1.1"/>
               <path d="M2 3v3.8c0 .66 1.34 1.2 3 1.2s3-.54 3-1.2V3" stroke="currentColor" stroke-width="1.1"/>

@@ -207,6 +207,10 @@ func runTest(db *sql.DB, canvas string, n workspace.Node) testResult {
 		r.Status, r.Detail = "error", "no SQL configured"
 		return r
 	}
+	if on := connectionOf(n); on != "" {
+		r.Status, r.Detail = "error", "runs against the connection "+on+", which sqlgarden doesn't connect; run it in the app"
+		return r
+	}
 	rows, err := queryRows(db, q)
 	if err != nil {
 		r.Status, r.Detail = "error", err.Error()

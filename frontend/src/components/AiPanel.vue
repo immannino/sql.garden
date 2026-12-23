@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useAiStore, ANTHROPIC_MODELS, OPENAI_MODELS } from '../stores/ai'
 import { AISystemPrompt } from '../lib/aiPrompt'
@@ -117,21 +118,21 @@ onMounted(scrollToBottom)
 
       <div class="setting-group">
         <label class="setting-label">Provider</label>
-        <select class="setting-input setting-select"
+        <AppSelect class="setting-input setting-select"
           :value="store.settings.provider"
           @change="store.saveSettings({ provider: ($event.target as HTMLSelectElement).value })">
           <option value="anthropic">Anthropic (Claude)</option>
           <option value="openai">OpenAI</option>
-        </select>
+        </AppSelect>
       </div>
 
       <div class="setting-group">
         <label class="setting-label">Model</label>
-        <select class="setting-input setting-select"
+        <AppSelect class="setting-input setting-select"
           :value="store.settings.model"
           @change="store.saveSettings({ model: ($event.target as HTMLSelectElement).value })">
           <option v-for="m in models" :key="m" :value="m">{{ m }}</option>
-        </select>
+        </AppSelect>
       </div>
 
       <div class="setting-group">

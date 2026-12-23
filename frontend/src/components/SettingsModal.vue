@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useTheme, type Theme } from '../composables/useTheme'
 import { usePrefs } from '../composables/usePrefs'
@@ -348,6 +349,10 @@ function onBackdrop(e: MouseEvent) {
             Updates
           </button>
           <button :class="['nav-item', { active: activeTab === 'beta' }]" @click="activeTab = 'beta'">
+            <svg viewBox="0 0 16 16" fill="none">
+              <path d="M6 1.8h4M6.8 1.8v4.1L3.2 12.4a1.2 1.2 0 0 0 1.05 1.8h7.5a1.2 1.2 0 0 0 1.05-1.8L9.2 5.9V1.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M5.2 10h5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/>
+            </svg>
             Beta
           </button>
           <button :class="['nav-item', { active: activeTab === 'changelog' }]" @click="activeTab = 'changelog'">
@@ -563,19 +568,19 @@ function onBackdrop(e: MouseEvent) {
 
             <div class="field-group">
               <label class="field-label">Active environment</label>
-              <select class="settings-input" :value="envInfo.active" @change="setActiveEnv(($event.target as HTMLSelectElement).value)">
+              <AppSelect class="settings-input" :value="envInfo.active" @change="setActiveEnv(($event.target as HTMLSelectElement).value)">
                 <option value="">None</option>
                 <option v-for="n in envInfo.names" :key="n" :value="n">{{ n }}</option>
-              </select>
+              </AppSelect>
             </div>
 
             <div class="field-group">
               <label class="field-label">Edit</label>
               <div class="env-edit-row">
-                <select v-model="envEditing" class="settings-input" :disabled="!envInfo.names.length">
+                <AppSelect v-model="envEditing" class="settings-input" :disabled="!envInfo.names.length">
                   <option v-if="!envInfo.names.length" value="">No environments yet</option>
                   <option v-for="n in envInfo.names" :key="n" :value="n">{{ n }}</option>
-                </select>
+                </AppSelect>
                 <button v-if="envEditing" class="env-btn env-btn-danger" @click="deleteEnv">Delete</button>
               </div>
               <div class="env-edit-row">

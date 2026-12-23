@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"sql.garden/internal/workspace"
 	"strings"
 
 	"sql.garden/internal/appstate"
@@ -114,22 +115,23 @@ type CanvasColumn struct {
 }
 
 type CanvasAction struct {
-	Type          string         `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
-	NodeID        string         `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
-	CanvasID      string         `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
-	Name          string         `json:"name"`
-	SQL           string         `json:"sql,omitempty"`
-	Content       string         `json:"content,omitempty"`   // markdown body
-	SourceID      string         `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
-	ChartType     string         `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
-	XColumn       string         `json:"xColumn,omitempty"`
-	YColumn       string         `json:"yColumn,omitempty"`
-	ColorColumn   string         `json:"colorColumn,omitempty"`
-	LabelColumn   string         `json:"labelColumn,omitempty"`
-	MermaidCode   string         `json:"mermaidCode,omitempty"`
-	MatrixColumns []string       `json:"matrixColumns,omitempty"`
-	Columns       []CanvasColumn `json:"columns,omitempty"`  // table import: column schema
-	RowCount      int64          `json:"rowCount,omitempty"` // table import: row count
+	Type          string                `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
+	NodeID        string                `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
+	CanvasID      string                `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
+	Name          string                `json:"name"`
+	SQL           string                `json:"sql,omitempty"`
+	Connection    *workspace.Connection `json:"connection,omitempty"`
+	Content       string                `json:"content,omitempty"`   // markdown body
+	SourceID      string                `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
+	ChartType     string                `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
+	XColumn       string                `json:"xColumn,omitempty"`
+	YColumn       string                `json:"yColumn,omitempty"`
+	ColorColumn   string                `json:"colorColumn,omitempty"`
+	LabelColumn   string                `json:"labelColumn,omitempty"`
+	MermaidCode   string                `json:"mermaidCode,omitempty"`
+	MatrixColumns []string              `json:"matrixColumns,omitempty"`
+	Columns       []CanvasColumn        `json:"columns,omitempty"`  // table import: column schema
+	RowCount      int64                 `json:"rowCount,omitempty"` // table import: row count
 	// Explicit canvas position — used by sample datasets for designed layouts.
 	// When HasPosition is false the frontend falls back to auto-placement.
 	HasPosition bool    `json:"hasPosition,omitempty"`
@@ -275,8 +277,8 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		s, _ := input["sql"].(string)
 		cid, _ := input["canvas_id"].(string)
 		id := mcpNodeID(n)
-		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "query", CanvasID: cid})
-		*actions = append(*actions, CanvasAction{Type: "query", NodeID: id, Name: n, SQL: s, CanvasID: cid})
+		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "query", CanvasID: cid, Connection: connectionArg(input)})
+		*actions = append(*actions, CanvasAction{Type: "query", NodeID: id, Name: n, SQL: s, CanvasID: cid, Connection: connectionArg(input)})
 		return fmt.Sprintf("Added query node name=%q id=%q — use this id as source_id in add_chart_node", n, id)
 	case "add_chart_node":
 		n, _ := input["name"].(string)
@@ -326,7 +328,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "chart", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{
-			Type: "chart", NodeID: id, Name: n, SQL: s, SourceID: sid,
+			Type: "chart", Connection: connectionArg(input), NodeID: id, Name: n, SQL: s, SourceID: sid,
 			ChartType: ct, XColumn: xc, YColumn: yc, ColorColumn: cc, LabelColumn: lc,
 			MermaidCode: mc, MatrixColumns: matrixCols, CanvasID: cid,
 		})
@@ -476,7 +478,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "test", CanvasID: cid})
 		*actions = append(*actions, CanvasAction{
 			Type: "test", NodeID: id, Name: n, CanvasID: cid,
-			SQL: sql, Interval: interval,
+			SQL: sql, Interval: interval, Connection: connectionArg(input),
 		})
 		return fmt.Sprintf("Added test node name=%q id=%q", n, id)
 	case "add_section":
@@ -851,6 +853,7 @@ func (a *App) toolListCanvases(ctx context.Context) string {
 func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) string {
 	type entry struct {
 		name, kind, canvasID string
+		on                   *workspace.Connection
 	}
 	merged := make(map[string]entry)
 
@@ -864,9 +867,10 @@ func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) st
 				Canvases []struct {
 					ID    string `json:"id"`
 					Nodes []struct {
-						Kind string `json:"kind"`
-						ID   string `json:"id"`
-						Name string `json:"name"`
+						Kind       string                `json:"kind"`
+						ID         string                `json:"id"`
+						Name       string                `json:"name"`
+						Connection *workspace.Connection `json:"connection"`
 					} `json:"nodes"`
 				} `json:"canvases"`
 			}
@@ -877,7 +881,7 @@ func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) st
 					}
 					for _, n := range canvas.Nodes {
 						if n.Kind == "query" || n.Kind == "data" {
-							merged[n.ID] = entry{name: n.Name, kind: n.Kind, canvasID: canvas.ID}
+							merged[n.ID] = entry{name: n.Name, kind: n.Kind, canvasID: canvas.ID, on: n.Connection}
 						}
 					}
 				}
@@ -910,7 +914,7 @@ func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) st
 		if filterCanvasID != "" && e.CanvasID != "" && e.CanvasID != filterCanvasID {
 			return true
 		}
-		merged[e.ID] = entry{name: e.Name, kind: e.Kind, canvasID: e.CanvasID}
+		merged[e.ID] = entry{name: e.Name, kind: e.Kind, canvasID: e.CanvasID, on: e.Connection}
 		return true
 	})
 
@@ -923,13 +927,29 @@ func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) st
 
 	var sb strings.Builder
 	for id, e := range merged {
+		fmt.Fprintf(&sb, "%s id=%q name=%q", e.kind, id, e.name)
 		if e.canvasID != "" {
-			fmt.Fprintf(&sb, "%s id=%q name=%q canvas=%q\n", e.kind, id, e.name, e.canvasID)
-		} else {
-			fmt.Fprintf(&sb, "%s id=%q name=%q\n", e.kind, id, e.name)
+			fmt.Fprintf(&sb, " canvas=%q", e.canvasID)
 		}
+		if e.on != nil {
+			fmt.Fprintf(&sb, " connection=%q connection_schema=%q", e.on.Catalog, e.on.Schema)
+		}
+		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+// connectionArg reads a tool's connection and connection_schema arguments.
+func connectionArg(input map[string]any) *workspace.Connection {
+	catalog, _ := input["connection"].(string)
+	if catalog == "" {
+		return nil
+	}
+	schema, _ := input["connection_schema"].(string)
+	if schema == "" {
+		schema = "main"
+	}
+	return &workspace.Connection{Catalog: catalog, Schema: schema}
 }
 
 func (a *App) toolListTables(ctx context.Context) string {
@@ -1107,9 +1127,11 @@ var anthropicTools = []map[string]any{
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"name":      map[string]any{"type": "string", "description": "Short descriptive label for the node"},
-				"sql":       map[string]any{"type": "string", "description": "SQL query to display in the node"},
-				"canvas_id": map[string]any{"type": "string", "description": "Canvas tab to add the node to (from list_canvases or create_canvas); default is the active canvas"},
+				"name":              map[string]any{"type": "string", "description": "Short descriptive label for the node"},
+				"sql":               map[string]any{"type": "string", "description": "SQL query to display in the node"},
+				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
+				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public)"},
+				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to (from list_canvases or create_canvas); default is the active canvas"},
 			},
 			"required": []string{"name", "sql"},
 		},
@@ -1120,17 +1142,19 @@ var anthropicTools = []map[string]any{
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"name":           map[string]any{"type": "string"},
-				"source_id":      map[string]any{"type": "string", "description": "ID of an existing query node whose data this chart visualises (omit for mermaid)"},
-				"sql":            map[string]any{"type": "string", "description": "SQL that produces the chart data — omit when source_id is provided or for mermaid"},
-				"chart_type":     map[string]any{"type": "string", "enum": []string{"barY", "barX", "lineY", "areaY", "dot", "cell", "pie", "donut", "histogram", "boxplot", "sankey", "waterfall", "heatmap", "scatter-matrix", "number", "boolean", "conditional", "mermaid", "table"}, "description": "barY/barX=bar chart, lineY=line, areaY=area, dot=scatter, cell=grid heatmap, pie/donut=pie chart, histogram=1D binned distribution (needs x), boxplot=box-and-whisker distribution (needs y, optional x group), sankey=flow diagram (needs x source + y target, optional color value), waterfall=running-total waterfall (needs x+y), heatmap=2D density heatmap (needs x+y), scatter-matrix=pairwise scatter grid (needs matrix_columns with 2+ numeric columns), number=big single value, boolean=true/false badge, conditional=N-state badge, mermaid=Mermaid diagram (needs mermaid_code, no sql/source_id), table=formatted data table (no columns needed)"},
-				"x_column":       map[string]any{"type": "string", "description": "Column for the x-axis / category (required for histogram, sankey source, and standard plots; optional group for boxplot)"},
-				"y_column":       map[string]any{"type": "string", "description": "Column for the y-axis / value (required for boxplot, sankey target, number, boolean, conditional, and standard plots)"},
-				"color_column":   map[string]any{"type": "string", "description": "Optional column for grouping/color (flow weight for sankey)"},
-				"label_column":   map[string]any{"type": "string", "description": "Optional column for slice labels (pie/donut)"},
-				"mermaid_code":   map[string]any{"type": "string", "description": "Mermaid diagram syntax (required when chart_type is mermaid; omit sql and source_id)"},
-				"matrix_columns": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered list of 2 or more numeric column names to plot pairwise (required when chart_type is scatter-matrix)"},
-				"canvas_id":      map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
+				"name":              map[string]any{"type": "string"},
+				"source_id":         map[string]any{"type": "string", "description": "ID of an existing query node whose data this chart visualises (omit for mermaid)"},
+				"sql":               map[string]any{"type": "string", "description": "SQL that produces the chart data — omit when source_id is provided or for mermaid"},
+				"chart_type":        map[string]any{"type": "string", "enum": []string{"barY", "barX", "lineY", "areaY", "dot", "cell", "pie", "donut", "histogram", "boxplot", "sankey", "waterfall", "heatmap", "scatter-matrix", "number", "boolean", "conditional", "mermaid", "table"}, "description": "barY/barX=bar chart, lineY=line, areaY=area, dot=scatter, cell=grid heatmap, pie/donut=pie chart, histogram=1D binned distribution (needs x), boxplot=box-and-whisker distribution (needs y, optional x group), sankey=flow diagram (needs x source + y target, optional color value), waterfall=running-total waterfall (needs x+y), heatmap=2D density heatmap (needs x+y), scatter-matrix=pairwise scatter grid (needs matrix_columns with 2+ numeric columns), number=big single value, boolean=true/false badge, conditional=N-state badge, mermaid=Mermaid diagram (needs mermaid_code, no sql/source_id), table=formatted data table (no columns needed)"},
+				"x_column":          map[string]any{"type": "string", "description": "Column for the x-axis / category (required for histogram, sankey source, and standard plots; optional group for boxplot)"},
+				"y_column":          map[string]any{"type": "string", "description": "Column for the y-axis / value (required for boxplot, sankey target, number, boolean, conditional, and standard plots)"},
+				"color_column":      map[string]any{"type": "string", "description": "Optional column for grouping/color (flow weight for sankey)"},
+				"label_column":      map[string]any{"type": "string", "description": "Optional column for slice labels (pie/donut)"},
+				"mermaid_code":      map[string]any{"type": "string", "description": "Mermaid diagram syntax (required when chart_type is mermaid; omit sql and source_id)"},
+				"matrix_columns":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered list of 2 or more numeric column names to plot pairwise (required when chart_type is scatter-matrix)"},
+				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
+				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public)"},
+				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"name", "chart_type"},
 		},
@@ -1290,10 +1314,12 @@ var anthropicTools = []map[string]any{
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"name":      map[string]any{"type": "string", "description": "Name for the test node"},
-				"sql":       map[string]any{"type": "string", "description": "SQL that returns the rows that break the rule: the test passes when it returns no rows (e.g. SELECT * FROM orders WHERE amount < 0). Other checks (a value, a row count) are set in the app"},
-				"interval":  map[string]any{"type": "number", "description": "Auto-run interval in seconds; 0 = manual only (default 0)"},
-				"canvas_id": map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
+				"name":              map[string]any{"type": "string", "description": "Name for the test node"},
+				"sql":               map[string]any{"type": "string", "description": "SQL that returns the rows that break the rule: the test passes when it returns no rows (e.g. SELECT * FROM orders WHERE amount < 0). Other checks (a value, a row count) are set in the app"},
+				"interval":          map[string]any{"type": "number", "description": "Auto-run interval in seconds; 0 = manual only (default 0)"},
+				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
+				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public)"},
+				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"name"},
 		},

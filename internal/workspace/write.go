@@ -564,6 +564,7 @@ This folder is a sql.garden workspace. You can read and edit it directly.
 - ` + "`canvases/<folder>/canvas.yml`" + `: the canvas id and name, node order, and one layout line per node (x, y, w, h, color). Sections are layout entries with a ` + "`section:`" + ` name.
 - ` + "`canvases/<folder>/nodes/`" + `: one file per node, named ` + "`<slug>.<kind>.<ext>`" + `:
   - ` + "`*.query.sql`" + `: SQL, with ` + "`-- id:`" + ` / ` + "`-- name:`" + ` header lines.
+    ` + "`-- connection: {catalog: name, schema: public}`" + ` (or a ` + "`connection:`" + ` key in chart and test files) runs the SQL in that connected database instead of on local tables.
   - ` + "`*.note.md`" + `: Markdown with ` + "`id`" + ` / ` + "`name`" + ` front matter.
   - ` + "`*.chart.yml`" + `, ` + "`*.test.yml`" + `, ` + "`*.table.yml`" + `, …: YAML.
 - ` + "`data/<table>.parquet`" + `: saved table data.

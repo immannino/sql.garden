@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
 import { ref, computed, watch } from 'vue'
 import { renderMarkdown } from '../lib/markdown'
 import { useSchemaStore } from '../stores/schema'
@@ -556,7 +557,7 @@ watch(() => props.node.checks, resetState, { deep: true })
       <!-- Next lesson link -->
       <div class="edit-section edit-inline" @mousedown.stop>
         <label class="edit-label">Next lesson</label>
-        <select
+        <AppSelect
           class="edit-select-sm next-select"
           :value="node.nextId ?? ''"
           @change="schemaStore.updateExerciseNode(node.id, { nextId: ($event.target as HTMLSelectElement).value || undefined })"
@@ -564,7 +565,7 @@ watch(() => props.node.checks, resetState, { deep: true })
         >
           <option value="">(none)</option>
           <option v-for="n in otherAssertions" :key="n.id" :value="n.id">{{ n.name }}</option>
-        </select>
+        </AppSelect>
       </div>
 
       <!-- Checks list in edit mode -->
@@ -572,10 +573,10 @@ watch(() => props.node.checks, resetState, { deep: true })
         <div class="edit-checks-header">
           <label class="edit-label">Checks</label>
           <div class="add-check-row">
-            <select class="add-kind-select" @change="addCheck(($event.target as HTMLSelectElement).value as ExerciseCheckKind); ($event.target as HTMLSelectElement).value = ''">
+            <AppSelect class="add-kind-select" @change="addCheck(($event.target as HTMLSelectElement).value as ExerciseCheckKind); ($event.target as HTMLSelectElement).value = ''">
               <option value="">+ Add check…</option>
               <option v-for="k in CHECK_KINDS" :key="k.value" :value="k.value">{{ k.label }}</option>
-            </select>
+            </AppSelect>
           </div>
         </div>
 
@@ -616,13 +617,13 @@ watch(() => props.node.checks, resetState, { deep: true })
         <template v-else-if="editingCheck.kind === 'row_count'">
           <div class="edit-inline">
             <label class="edit-label">Row count</label>
-            <select v-model="checkDraft.countOperator" class="edit-select-sm">
+            <AppSelect v-model="checkDraft.countOperator" class="edit-select-sm">
               <option value="==">==</option>
               <option value=">=">>=</option>
               <option value="<="><=</option>
               <option value=">">&gt;</option>
               <option value="<">&lt;</option>
-            </select>
+            </AppSelect>
             <input v-model.number="checkDraft.expectedCount" class="edit-number" type="number" min="0" @keydown.stop />
           </div>
         </template>

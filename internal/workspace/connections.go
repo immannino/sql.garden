@@ -90,6 +90,12 @@ func StateText(st State) string {
 	for _, c := range st.Canvases {
 		for _, n := range c.Nodes {
 			walk(map[string]any(n))
+			// A card can name its connection without the SQL doing so.
+			if on, ok := n["connection"].(map[string]any); ok {
+				if catalog, _ := on["catalog"].(string); catalog != "" {
+					b.WriteString(catalog + ".\n")
+				}
+			}
 		}
 	}
 	return b.String()

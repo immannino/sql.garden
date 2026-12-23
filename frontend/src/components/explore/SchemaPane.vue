@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { sqlName, useTables } from '../../composables/useTables'
 
+defineProps<{ readonly?: boolean }>()
 const emit = defineEmits<{ pick: [table: string] }>()
 const { tables: all, error, refresh } = useTables()
 const tables = computed(() => all.value.map((t) => ({ name: sqlName(t), columns: t.columns })))
@@ -25,7 +26,7 @@ onMounted(refresh)
       <li v-for="t in tables" :key="t.name">
         <div class="row">
           <button class="name" :aria-expanded="open.has(t.name)" @click="toggle(t.name)">{{ open.has(t.name) ? '▾' : '▸' }} {{ t.name.replace(/"/g, '') }}</button>
-          <button class="pane-btn" title="Query this table" @click="emit('pick', t.name)">Query</button>
+          <button v-if="!readonly" class="pane-btn" title="Query this table" @click="emit('pick', t.name)">Query</button>
         </div>
         <ul v-if="open.has(t.name)">
           <li v-for="c in t.columns" :key="c.name" class="column"><span>{{ c.name }}</span><em>{{ c.type }}</em></li>

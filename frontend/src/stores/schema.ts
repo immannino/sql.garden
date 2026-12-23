@@ -1,3 +1,4 @@
+import type { Connection } from '../lib/connection'
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 
@@ -49,6 +50,8 @@ export interface QueryNode {
   /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
   autoSize?: boolean
   sqlHistory?: SqlHistoryEntry[]
+  /** Where the SQL runs: a connected database, or (unset) the local tables. */
+  connection?: Connection
 }
 
 export interface ConditionRule {
@@ -108,6 +111,8 @@ export interface ChartNode {
   viewMode?: ViewMode
   /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
   autoSize?: boolean
+  /** Where the SQL runs: a connected database, or (unset) the local tables. */
+  connection?: Connection
 }
 
 export interface MarkdownNode {
@@ -252,6 +257,8 @@ export interface TestNode {
   operator?: TestOperator          // scalar_equals / row_count: comparison operator (default ==)
   interval: number                 // seconds between auto-runs; 0 = manual only
   history: { ts: number; passed: boolean }[]
+  /** Where the SQL runs: a connected database, or (unset) the local tables. */
+  connection?: Connection
 }
 
 export type CanvasNode = TableNode | QueryNode | ChartNode | MarkdownNode | SectionNode | DataNode | IngestNode | ExerciseNode | TestNode
@@ -558,7 +565,7 @@ export const useSchemaStore = defineStore('schema', () => {
     if (n?.kind === 'query') n.isView = isView
   }
 
-  function updateChartConfig(id: string, updates: Partial<Pick<ChartNode, 'sourceId' | 'sql' | 'chartType' | 'xColumn' | 'yColumn' | 'colorColumn' | 'labelColumn' | 'chartLabel' | 'trueText' | 'falseText' | 'trueColor' | 'falseColor' | 'conditions' | 'mermaidCode' | 'matrixColumns' | 'tableColumnConfigs'>>) {
+  function updateChartConfig(id: string, updates: Partial<Pick<ChartNode, 'sourceId' | 'sql' | 'chartType' | 'xColumn' | 'yColumn' | 'colorColumn' | 'labelColumn' | 'chartLabel' | 'trueText' | 'falseText' | 'trueColor' | 'falseColor' | 'conditions' | 'mermaidCode' | 'matrixColumns' | 'tableColumnConfigs' | 'connection'>>) {
     const n = nodes.value.find((n) => n.id === id)
     if (n?.kind === 'chart') Object.assign(n, updates)
   }
@@ -566,6 +573,13 @@ export const useSchemaStore = defineStore('schema', () => {
   function updateMarkdownContent(id: string, content: string) {
     const n = nodes.value.find((n) => n.id === id)
     if (n?.kind === 'markdown') n.content = content
+  }
+
+  function setConnection(id: string, connection: Connection | undefined) {
+    const n = nodes.value.find((n) => n.id === id)
+    if (n?.kind !== 'query' && n?.kind !== 'chart' && n?.kind !== 'test') return
+    snapshot()
+    n.connection = connection
   }
 
   function setRefreshInterval(id: string, seconds: number) {
@@ -686,7 +700,7 @@ export const useSchemaStore = defineStore('schema', () => {
     addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, renameNode,
     moveNodeToIndex, bringToFront, sendToBack,
-    setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, updateChartConfig, updateMarkdownContent,
+    setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
     snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }

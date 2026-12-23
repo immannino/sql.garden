@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import type { Connection } from '../../lib/connection'
+import AppSelect from '../AppSelect.vue'
 import * as Plot from '@observablehq/plot'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { bandAxisFit, withDateColumn } from '../../lib/chartData'
 import { paneState, useExplore } from '../../composables/useExplore'
 
-const props = defineProps<{ id: string; sources: { id: string; label: string }[] }>()
-const emit = defineEmits<{ create: [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }] }>()
+const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
+const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }] }>()
 
 const { results } = useExplore()
 const state = computed(() => paneState(props.id))
@@ -19,7 +21,6 @@ const x = computed(() => (result.value?.columns.includes(state.value.x ?? '') ? 
 const y = computed(() => (result.value?.columns.includes(state.value.y ?? '') ? state.value.y! : result.value?.columns[1] ?? ''))
 
 // A query run against a connection has bare table names a canvas card can't use.
-const targeted = computed(() => !!paneState(source.value).target)
 
 const host = ref<HTMLElement | null>(null)
 
@@ -64,29 +65,29 @@ watch([result, chartType, x, y], () => nextTick(draw))
 
 function addToCanvas() {
   const sql = paneState(source.value).sql ?? ''
-  emit('create', { sql, chartType: chartType.value, xColumn: x.value, yColumn: y.value })
+  emit('create', { sql, connection: paneState(source.value).target, chartType: chartType.value, xColumn: x.value, yColumn: y.value })
 }
 </script>
 
 <template>
   <div class="chart-pane">
-    <div class="bar">
-      <select :value="source" aria-label="Data from" @change="state.source = ($event.target as HTMLSelectElement).value">
+    <div v-if="!readonly" class="bar">
+      <AppSelect :value="source" aria-label="Data from" @change="state.source = ($event.target as HTMLSelectElement).value">
         <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.label }}</option>
-      </select>
-      <select :value="chartType" aria-label="Chart type" @change="state.chartType = ($event.target as HTMLSelectElement).value">
+      </AppSelect>
+      <AppSelect :value="chartType" aria-label="Chart type" @change="state.chartType = ($event.target as HTMLSelectElement).value">
         <option v-for="[value, label] in TYPES" :key="value" :value="value">{{ label }}</option>
-      </select>
+      </AppSelect>
       <template v-if="result">
-        <select :value="x" aria-label="X column" @change="state.x = ($event.target as HTMLSelectElement).value">
+        <AppSelect :value="x" aria-label="X column" @change="state.x = ($event.target as HTMLSelectElement).value">
           <option v-for="c in result.columns" :key="c" :value="c">x: {{ c }}</option>
-        </select>
-        <select :value="y" aria-label="Y column" @change="state.y = ($event.target as HTMLSelectElement).value">
+        </AppSelect>
+        <AppSelect :value="y" aria-label="Y column" @change="state.y = ($event.target as HTMLSelectElement).value">
           <option v-for="c in result.columns" :key="c" :value="c">y: {{ c }}</option>
-        </select>
+        </AppSelect>
       </template>
       <span class="spacer" />
-      <button class="pane-btn" :disabled="!result || targeted" :title="targeted ? 'Canvas cards need full table names' : undefined" @click="addToCanvas">Add to canvas</button>
+      <button class="pane-btn" :disabled="!result" @click="addToCanvas">Add to canvas</button>
     </div>
     <p v-if="!sources.length" class="hint">Add a query pane to chart its results.</p>
     <p v-else-if="!result" class="hint">Run {{ sources.find((s) => s.id === source)?.label }} to chart its results.</p>
@@ -97,7 +98,7 @@ function addToCanvas() {
 <style scoped>
 .chart-pane { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
-select { max-width: 140px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
+.app-select { max-width: 140px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .spacer { flex: 1; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
 .plot { flex: 1; min-height: 0; margin: 8px; overflow: hidden; font-size: 12px; color: var(--text-muted); }

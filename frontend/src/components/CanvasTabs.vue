@@ -6,9 +6,10 @@ interface Tab { id: string; name: string }
 const props = defineProps<{
   canvases: Tab[]
   activeId: string
-  /** Shows the Explore tab (beta). */
-  explore?: boolean
-  exploreActive?: boolean
+  /** The Explore tabs (beta); none when it's turned off. */
+  explore?: Tab[]
+  /** The one on screen, if Explore is. */
+  exploreActive?: string
 }>()
 
 const emit = defineEmits<{
@@ -17,13 +18,19 @@ const emit = defineEmits<{
   remove:  [id: string]
   rename:  [id: string, name: string]
   export:  [id: string]
-  explore: []
+  explore: [id: string]
+  exploreAdd: []
+  exploreRemove: [id: string]
+  exploreRename: [id: string, name: string]
 }>()
 
 const renamingId  = ref<string | null>(null)
 const renameValue = ref('')
+// Explore and canvas tabs share the rename box.
+const renamingExplore = ref(false)
 
-function startRename(tab: Tab) {
+function startRename(tab: Tab, isExplore = false) {
+  renamingExplore.value = isExplore
   renamingId.value  = tab.id
   renameValue.value = tab.name
   nextTick(() => {
@@ -35,7 +42,8 @@ function startRename(tab: Tab) {
 
 function commitRename() {
   if (renamingId.value) {
-    emit('rename', renamingId.value, renameValue.value)
+    if (renamingExplore.value) emit('exploreRename', renamingId.value, renameValue.value)
+    else emit('rename', renamingId.value, renameValue.value)
     renamingId.value = null
   }
 }
@@ -76,10 +84,49 @@ onUnmounted(() => document.removeEventListener('click', closeCtxMenu, true))
 
 <template>
   <div class="tab-bar">
-    <button v-if="explore" class="canvas-tab explore-tab" :class="{ active: exploreActive }" @click="emit('explore')">
-      <span class="tab-name">Explore</span>
-      <span class="beta-badge">beta</span>
-    </button>
+    <template v-if="explore?.length">
+      <div
+        v-for="tab in explore"
+        :key="tab.id"
+        class="canvas-tab explore-tab"
+        :class="{ active: tab.id === exploreActive }"
+        :title="tab.name"
+        @click="renamingId !== tab.id && emit('explore', tab.id)"
+        @dblclick.stop="startRename(tab, true)"
+      >
+        <button
+          class="tab-close"
+          :style="{ visibility: explore.length > 1 ? undefined : 'hidden' }"
+          title="Close Explore tab"
+          @click.stop="emit('exploreRemove', tab.id)"
+          @mousedown.stop
+          @dblclick.stop
+        >
+          <svg viewBox="0 0 8 8" fill="none">
+            <path d="M1.5 1.5l5 5M6.5 1.5l-5 5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <input
+          v-if="renamingId === tab.id"
+          class="tab-rename-input"
+          :value="renameValue"
+          @input="renameValue = ($event.target as HTMLInputElement).value"
+          @blur="commitRename"
+          @keydown="onRenameKey"
+          @click.stop
+          @mousedown.stop
+        />
+        <span v-else class="tab-name">{{ tab.name }}</span>
+        <span class="beta-badge">beta</span>
+      </div>
+      <button v-if="exploreActive" class="tab-add explore-add" title="New Explore tab (Ctrl+B c)" aria-label="New Explore tab" @click="emit('exploreAdd')" @dblclick.stop>
+        <svg viewBox="0 0 10 10" fill="none">
+          <path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <span class="tab-split" />
+    </template>
+
     <div
       v-for="(tab, index) in canvases"
       :key="tab.id"
@@ -182,8 +229,8 @@ onUnmounted(() => document.removeEventListener('click', closeCtxMenu, true))
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-.explore-tab { border-top: none; border-left: none; border-bottom: none; background: none; font-family: inherit; justify-content: center; }
-.explore-tab.active { background: var(--surface-0, var(--canvas-bg)); }
+.tab-split { width: 1px; flex-shrink: 0; margin: 0 4px; background: var(--border); }
+.explore-add { border-right: 1px solid var(--border); }
 .beta-badge { font-size: 9px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; }
 
 /* Close button — left, slides in on hover */

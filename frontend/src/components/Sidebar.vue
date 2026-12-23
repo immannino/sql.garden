@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useTables } from '../composables/useTables'
+import AppSelect from './AppSelect.vue'
 import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useSchemaStore } from '../stores/schema'
 import { runAll } from '../composables/useRunAll'
@@ -266,6 +268,9 @@ async function removeConnection(id: string) {
   await DeleteConnection(id)
   connections.value = connections.value.filter((c) => c.id !== id)
 }
+
+// The card pickers list what's attached, so reread it when that changes.
+watch(() => connectedIds.value.size, () => useTables().refresh())
 
 function forget(id: string) {
   connectedIds.value.delete(id)
@@ -627,10 +632,10 @@ onMounted(async () => {
       <!-- Active environment: resolves { env: NAME } in connections.yml -->
       <div v-if="IS_DESKTOP && (environments.names.length || wsVisible.length)" class="env-row">
         <label class="env-label" for="env-select">Environment</label>
-        <select id="env-select" class="form-input form-select env-select" :value="environments.active" @change="switchEnvironment(($event.target as HTMLSelectElement).value)">
+        <AppSelect id="env-select" class="form-input form-select env-select" :value="environments.active" @change="switchEnvironment(($event.target as HTMLSelectElement).value)">
           <option value="">None</option>
           <option v-for="n in environments.names" :key="n" :value="n">{{ n }}</option>
-        </select>
+        </AppSelect>
       </div>
 
       <!-- Add-connection form -->
@@ -641,9 +646,9 @@ onMounted(async () => {
         </div>
         <div class="form-row">
           <label class="form-label">Type</label>
-          <select v-model="form.type" class="form-input form-select">
+          <AppSelect v-model="form.type" class="form-input form-select">
             <option v-for="(label, key) in TYPE_LABELS" :key="key" :value="key">{{ label }}</option>
-          </select>
+          </AppSelect>
         </div>
         <!-- S3-specific fields -->
         <template v-if="isS3Form">

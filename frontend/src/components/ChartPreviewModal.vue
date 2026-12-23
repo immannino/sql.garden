@@ -17,7 +17,7 @@ const { chartResults, setChartResult, clearChartResult } = useChartResults()
 const CONFIG_KEYS = [
   'sourceId', 'sql', 'chartType', 'xColumn', 'yColumn', 'colorColumn', 'labelColumn',
   'chartLabel', 'trueText', 'falseText', 'trueColor', 'falseColor',
-  'conditions', 'mermaidCode', 'matrixColumns', 'tableColumnConfigs',
+  'conditions', 'mermaidCode', 'matrixColumns', 'tableColumnConfigs', 'connection',
 ] as const
 type ConfigKey = typeof CONFIG_KEYS[number]
 type Config = Partial<Pick<ChartNode, ConfigKey>>
@@ -101,6 +101,8 @@ function cancel() {
 }
 
 function onKey(e: KeyboardEvent) {
+  // An open dropdown takes Escape and Enter for itself.
+  if ((e.target as HTMLElement)?.closest?.('.app-select-pop')) return
   if (e.key === 'Escape') {
     e.preventDefault(); e.stopPropagation()
     if (confirmingDiscard.value) confirmingDiscard.value = false

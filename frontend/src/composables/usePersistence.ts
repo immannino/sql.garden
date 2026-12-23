@@ -72,8 +72,8 @@ function useDesktopPersistence() {
       return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, columnCasts, w, h, viewMode, autoSize }
     }
     if (node.kind === 'query') {
-      const { kind, id, name, x, y, color, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
-      return { kind, id, name, x, y, color, sql, isView, refreshInterval, w, h, viewMode, autoSize }
+      const { kind, id, name, x, y, color, connection, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, connection, sql, isView, refreshInterval, w, h, viewMode, autoSize }
     }
     if (node.kind === 'markdown') {
       const { kind, id, name, x, y, color, content, w, h, viewMode, autoSize } = node
@@ -92,14 +92,14 @@ function useDesktopPersistence() {
       return { kind, id, name, x, y, color, sql, prompt, successText, checks, revealHintsAfter, nextId, w, h, autoSize }
     }
     if (node.kind === 'test') {
-      const { kind, id, name, x, y, color, sql, assertionMode, expectedValue, operator, interval, w, h, autoSize } = node
-      return { kind, id, name, x, y, color, sql, assertionMode, expectedValue, operator, interval, w, h, autoSize }
+      const { kind, id, name, x, y, color, connection, sql, assertionMode, expectedValue, operator, interval, w, h, autoSize } = node
+      return { kind, id, name, x, y, color, connection, sql, assertionMode, expectedValue, operator, interval, w, h, autoSize }
     }
     // chart — include all config fields
-    const { kind, id, name, x, y, color, sourceId, sql, chartType, xColumn, yColumn, colorColumn, labelColumn,
+    const { kind, id, name, x, y, color, connection, sourceId, sql, chartType, xColumn, yColumn, colorColumn, labelColumn,
             chartLabel, trueText, falseText, trueColor, falseColor, conditions, mermaidCode, matrixColumns,
             tableColumnConfigs, w, h, viewMode, autoSize } = node
-    return { kind, id, name, x, y, color, sourceId, sql, chartType, xColumn, yColumn, colorColumn, labelColumn,
+    return { kind, id, name, x, y, color, connection, sourceId, sql, chartType, xColumn, yColumn, colorColumn, labelColumn,
              chartLabel, trueText, falseText, trueColor, falseColor, conditions, mermaidCode, matrixColumns,
              tableColumnConfigs, w, h, viewMode, autoSize }
   }
@@ -163,7 +163,7 @@ function useDesktopPersistence() {
           schemaStore.setRowCount(entry.id, Number(countResult.rows[0]?.n ?? 0))
           tablesRestored++
         } else if (kind === 'query') {
-          schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
+          schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
           if (entry.isView && entry.sql?.trim()) {
             import('../../bindings/sql.garden/app').then(({ CreateView }) =>
               CreateView(entry.name, entry.sql).catch(console.warn)
@@ -178,7 +178,7 @@ function useDesktopPersistence() {
         } else if (kind === 'chart') {
           const c: Omit<ChartNode, 'kind' | 'color'> & { color?: string } = {
             id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color,
-            sourceId: entry.sourceId ?? null, sql: entry.sql ?? '',
+            sourceId: entry.sourceId ?? null, sql: entry.sql ?? '', connection: entry.connection,
             chartType: entry.chartType ?? 'barY', xColumn: entry.xColumn ?? '', yColumn: entry.yColumn ?? '',
             colorColumn: entry.colorColumn, labelColumn: entry.labelColumn,
             chartLabel: entry.chartLabel, trueText: entry.trueText, falseText: entry.falseText,
@@ -206,7 +206,7 @@ function useDesktopPersistence() {
         } else if (kind === 'test') {
           schemaStore.addTestNode({
             id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color ?? '#6366f1',
-            sql: entry.sql ?? '',
+            sql: entry.sql ?? '', connection: entry.connection,
             assertionMode: entry.assertionMode ?? 'no_rows',
             expectedValue: entry.expectedValue,
             operator: entry.operator,
@@ -343,7 +343,7 @@ function useDesktopPersistence() {
         } else if (kind === 'chart') {
           const c: Omit<ChartNode, 'kind' | 'color'> & { color?: string } = {
             id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color,
-            sourceId: entry.sourceId ?? null, sql: entry.sql ?? '',
+            sourceId: entry.sourceId ?? null, sql: entry.sql ?? '', connection: entry.connection,
             chartType: entry.chartType ?? 'barY', xColumn: entry.xColumn ?? '', yColumn: entry.yColumn ?? '',
             colorColumn: entry.colorColumn, labelColumn: entry.labelColumn,
             w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode,

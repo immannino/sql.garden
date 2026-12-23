@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
+import ConnectionSelect from './ConnectionSelect.vue'
+import { connectionKey, type Connection } from '../lib/connection'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import SqlEditor from './SqlEditor.vue'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
@@ -144,8 +147,8 @@ async function runInline() {
   runError.value = null
   setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql)
-    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql })
+    const result = await queryPreview(sql, undefined, node.value.connection)
+    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(node.value.connection)}\n${sql}` })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg
@@ -184,7 +187,7 @@ async function runLinked() {
   if (!sql) { isRunning.value = false; return }
   setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql)
+    const result = await queryPreview(sql, undefined, sourceNode.connection)
     setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -193,6 +196,13 @@ async function runLinked() {
   } finally {
     isRunning.value = false
   }
+}
+
+function setConnection(connection: Connection | undefined) {
+  if (!node.value) return
+  // The preview window edits a draft that isn't on the canvas.
+  if (props.draft) props.draft.connection = connection
+  else schemaStore.setConnection(node.value.id, connection)
 }
 
 // ── Config helpers ────────────────────────────────────────────────────────────
@@ -393,6 +403,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
           <!-- Inline SQL mode -->
           <template v-if="!node.sourceId">
+            <ConnectionSelect :value="node.connection" @change="setConnection" />
             <SqlEditor
               :model-value="localSql"
               :height="embedded ? 260 : 120"
@@ -414,13 +425,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
           <!-- Linked query mode -->
           <template v-else>
-            <select
+            <AppSelect
               class="source-select"
               :value="node.sourceId"
               @change="setSource(($event.target as HTMLSelectElement).value)"
             >
               <option v-for="qn in queryNodes" :key="qn.id" :value="qn.id">{{ qn.name }}{{ qn.kind === 'data' ? ' (table)' : '' }}</option>
-            </select>
+            </AppSelect>
             <button
               class="run-btn"
               :disabled="isRunning"
@@ -450,31 +461,31 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Columns</div>
           <div class="col-row">
             <label>X axis</label>
-            <select :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Y axis</label>
-            <select :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Color</label>
-            <select :value="node.colorColumn ?? ''" @change="setColumn('colorColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.colorColumn ?? ''" @change="setColumn('colorColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Label</label>
-            <select :value="node.labelColumn ?? ''" @change="setColumn('labelColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.labelColumn ?? ''" @change="setColumn('labelColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div v-if="!availableColumns.length" class="pp-hint">Run a query to see columns</div>
         </section>
@@ -484,17 +495,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Columns</div>
           <div class="col-row">
             <label>X (bins)</label>
-            <select :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Color</label>
-            <select :value="node.colorColumn ?? ''" @change="setColumn('colorColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.colorColumn ?? ''" @change="setColumn('colorColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div v-if="!availableColumns.length" class="pp-hint">Run a query to see columns</div>
         </section>
@@ -504,24 +515,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Columns</div>
           <div class="col-row">
             <label>Source</label>
-            <select :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Target</label>
-            <select :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Value</label>
-            <select :value="node.colorColumn ?? ''" @change="setColumn('colorColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.colorColumn ?? ''" @change="setColumn('colorColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div v-if="!availableColumns.length" class="pp-hint">Run a query to see columns</div>
         </section>
@@ -555,17 +566,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Columns</div>
           <div class="col-row">
             <label>Label</label>
-            <select :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.xColumn" @change="setColumn('xColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Value</label>
-            <select :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div v-if="!availableColumns.length" class="pp-hint">Run a query to see columns</div>
         </section>
@@ -575,10 +586,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Number display</div>
           <div class="col-row">
             <label>Value</label>
-            <select :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="col-row">
             <label>Label</label>
@@ -598,10 +609,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Badge display</div>
           <div class="col-row">
             <label>Value</label>
-            <select :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div class="bool-row">
             <div class="bool-cell">
@@ -631,10 +642,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <div class="pp-section-label">Status rules</div>
           <div class="col-row">
             <label>Value</label>
-            <select :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
+            <AppSelect :value="node.yColumn" @change="setColumn('yColumn', ($event.target as HTMLSelectElement).value)">
               <option value="">— none —</option>
               <option v-for="c in availableColumns" :key="c" :value="c">{{ c }}</option>
-            </select>
+            </AppSelect>
           </div>
           <div v-if="!availableColumns.length" class="pp-hint">Run a query to see columns</div>
 
@@ -729,13 +740,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
                 <!-- format + alignment row -->
                 <div class="tcol-fmt-row">
-                  <select
+                  <AppSelect
                     class="tcol-fmt-select"
                     :value="getColConfig(col).formatType ?? 'auto'"
                     @change="setColConfig(col, { formatType: ($event.target as HTMLSelectElement).value as ColumnFormatType })"
                   >
                     <option v-for="ft in FORMAT_TYPES" :key="ft.value" :value="ft.value">{{ ft.label }}</option>
-                  </select>
+                  </AppSelect>
 
                   <!-- alignment chips -->
                   <div class="align-chips">
@@ -793,13 +804,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                 </div>
                 <div v-if="getColConfig(col).formatType === 'date'" class="tcol-sub">
                   <label class="tcol-sub-label">Pattern</label>
-                  <select
+                  <AppSelect
                     class="tcol-fmt-select"
                     :value="getColConfig(col).datePattern ?? 'date'"
                     @change="setColConfig(col, { datePattern: ($event.target as HTMLSelectElement).value as DatePattern })"
                   >
                     <option v-for="dp in DATE_PATTERNS" :key="dp.value" :value="dp.value">{{ dp.label }}</option>
-                  </select>
+                  </AppSelect>
                 </div>
               </div>
             </div>
@@ -1103,7 +1114,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   color: var(--text-muted);
   font-weight: 500;
 }
-.col-row select, .col-row input {
+.col-row .app-select, .col-row input {
   flex: 1;
   min-width: 0;
   padding: 4px 7px;
@@ -1116,7 +1127,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   outline: none;
   transition: border-color 0.12s;
 }
-.col-row select:focus, .col-row input:focus { border-color: var(--accent); }
+.col-row .app-select:focus, .col-row input:focus { border-color: var(--accent); }
 
 /* ── Shared inputs ── */
 .text-input {

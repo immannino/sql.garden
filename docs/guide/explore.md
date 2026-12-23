@@ -4,21 +4,32 @@ A second way to work with your data: queries, tables and charts in tiled panes, 
 
 ## Panes
 
-Each pane shows one of three things, chosen from the menu in its header:
+Each pane shows one of four things, chosen from the menu in its header:
 
 - **Query:** a SQL editor and its results. **⌘↵** (**Ctrl+Enter** on Windows and Linux) runs it.
 - **Chart:** a bar, line, scatter or area chart of a query pane's results.
 - **Schema:** your tables and their columns. **Query** writes a `SELECT` for a table into a query pane.
+- **Canvas card:** a query or chart card from the current canvas. It's the same card, so what you change here changes there.
+
+## Tabs
+
+Explore can have several tabs, each with its own panes and its own Explore or Dashboard mode. While one is open, **+** beside it adds another; double-click a tab to rename it. Timed re-runs happen in the tab on screen.
+
+## Dashboard
+
+Switch to **Dashboard** at the bottom to show the panes as a finished view: no editors or pane menus, and nothing can be split, closed or resized. Refreshing, re-run timers, cancelling and zoom still work. After a restart, **Run all** loads the query panes; canvas cards load by themselves.
+
+It protects the layout from slips. It isn't a safety lock: a query or card that writes still writes when it's run.
 
 ## Querying a connection
 
-In the desktop app, each query pane has a **Run against** menu. **Local** is the default. Choose a connected database and schema, and its tables need no prefix:
+In the desktop app, each query pane has a **Run against** menu. **Canvas**, the tables on your canvas, is the default. Choose a connected database and schema, and its tables need no prefix:
 
 ```sql
 SELECT * FROM orders;          -- instead of shop.public.orders
 ```
 
-Your local tables still work by name; where both have a table of that name, the connection's wins. The query is still DuckDB SQL, and `CREATE TABLE` without a prefix creates the table in the connection. **Add to canvas** is off while a connection is chosen, since canvas cards need full names.
+Your local tables still work by name; where both have a table of that name, the connection's wins. The query is still DuckDB SQL, and `CREATE TABLE` without a prefix creates the table in the connection. **Add to canvas** keeps the choice, and canvas cards [have the same menu](/guide/connections#choosing-where-a-card-runs).
 
 **Add to canvas** turns a query or chart into a card on the canvas.
 
@@ -39,7 +50,10 @@ Press **Ctrl+B** (on macOS too), then:
 | **-** | Split down |
 | **x** | Close the pane |
 | **z** | Zoom the pane, or zoom back out |
-| **1** **2** **3** | Show a query, a chart or the schema |
+| **1** **2** **3** **4** | Show a query, a chart, the schema or a canvas card |
+| **d** | Switch between Explore and Dashboard |
+| **c** | New Explore tab |
+| **n** / **p** | Next or previous Explore tab |
 
 You can also use the buttons in each pane's header, and drag the lines between panes to resize them.
 

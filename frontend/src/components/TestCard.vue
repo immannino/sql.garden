@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppSelect from './AppSelect.vue'
+import ConnectionSelect from './ConnectionSelect.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import { useSchemaStore } from '../stores/schema'
@@ -12,7 +14,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { query } = useDuckDB()
+const { query, queryPreview } = useDuckDB()
 
 const DEFAULT_W = 400
 const DEFAULT_H = 280
@@ -165,7 +167,8 @@ async function runTest() {
   try {
     const sql = props.node.sql.trim()
     if (!sql) { runError.value = 'No SQL configured'; return }
-    const result = await query(sql)
+    // Row-count checks need every row; a connection reports the total.
+    const result = props.node.connection ? await queryPreview(sql, 1_000_000_000, props.node.connection) : await query(sql)
     const passed = evaluate(result.rows)
     schemaStore.updateTestNode(props.node.id, {
       history: [...props.node.history.slice(-19), { ts: Date.now(), passed }],
@@ -253,15 +256,16 @@ onUnmounted(() => { if (_timer) clearInterval(_timer) })
         <template v-if="localMode !== 'no_rows'">
           <div class="test-card__section-label">Expected</div>
           <div class="test-card__expected-row">
-            <select v-model="localOperator" class="test-card__op-select">
+            <AppSelect v-model="localOperator" class="test-card__op-select">
               <option v-for="op in OPERATORS" :key="op.value" :value="op.value">{{ op.label }}</option>
-            </select>
+            </AppSelect>
             <input v-model.number="localExpected" type="number" class="test-card__expected-input" min="0" />
           </div>
         </template>
 
         <!-- SQL -->
         <div class="test-card__section-label">SQL</div>
+        <ConnectionSelect :value="node.connection" @change="(c) => schemaStore.setConnection(node.id, c)" />
         <textarea
           v-model="localSql"
           class="test-card__sql-editor"

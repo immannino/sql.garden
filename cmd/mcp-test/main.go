@@ -55,31 +55,32 @@ const (
 // ── Canvas-action SSE buffer ──────────────────────────────────────────────────
 
 type canvasAction struct {
-	Type          string   `json:"type"`
-	NodeID        string   `json:"nodeId"`
-	CanvasID      string   `json:"canvasId"`
-	Name          string   `json:"name"`
-	SQL           string   `json:"sql"`
-	Content       string   `json:"content"`
-	SourceID      string   `json:"sourceId"`
-	ChartType     string   `json:"chartType"`
-	XColumn       string   `json:"xColumn"`
-	YColumn       string   `json:"yColumn"`
-	ColorColumn   string   `json:"colorColumn"`
-	MermaidCode   string   `json:"mermaidCode"`
-	MatrixColumns []string `json:"matrixColumns"`
-	RowCount      int64    `json:"rowCount"`
-	Width         float64  `json:"width"`
-	Height        float64  `json:"height"`
-	X             float64  `json:"x"`
-	Y             float64  `json:"y"`
-	Mode          string   `json:"mode"`
-	URL           string   `json:"url"`
-	TargetTable   string   `json:"targetTable"`
-	ConflictMode  string   `json:"conflictMode"`
-	Interval      float64  `json:"interval"`
-	SuccessText   string   `json:"successText"`
-	NextID        string   `json:"nextId"`
+	Connection    *struct{ Catalog, Schema string } `json:"connection"`
+	Type          string                            `json:"type"`
+	NodeID        string                            `json:"nodeId"`
+	CanvasID      string                            `json:"canvasId"`
+	Name          string                            `json:"name"`
+	SQL           string                            `json:"sql"`
+	Content       string                            `json:"content"`
+	SourceID      string                            `json:"sourceId"`
+	ChartType     string                            `json:"chartType"`
+	XColumn       string                            `json:"xColumn"`
+	YColumn       string                            `json:"yColumn"`
+	ColorColumn   string                            `json:"colorColumn"`
+	MermaidCode   string                            `json:"mermaidCode"`
+	MatrixColumns []string                          `json:"matrixColumns"`
+	RowCount      int64                             `json:"rowCount"`
+	Width         float64                           `json:"width"`
+	Height        float64                           `json:"height"`
+	X             float64                           `json:"x"`
+	Y             float64                           `json:"y"`
+	Mode          string                            `json:"mode"`
+	URL           string                            `json:"url"`
+	TargetTable   string                            `json:"targetTable"`
+	ConflictMode  string                            `json:"conflictMode"`
+	Interval      float64                           `json:"interval"`
+	SuccessText   string                            `json:"successText"`
+	NextID        string                            `json:"nextId"`
 }
 
 type actionBuffer struct {
@@ -403,6 +404,29 @@ func (r *runner) runAll() {
 		}
 		if act.Name != "Test Revenue" {
 			return fmt.Errorf("want name=%q, got %q", "Test Revenue", act.Name)
+		}
+		return nil
+	})
+
+	r.run("add_query_node and add_test_node carry a connection, schema main by default", func() error {
+		for tool, kind := range map[string]string{"add_query_node": "query", "add_test_node": "test", "add_chart_node": "chart"} {
+			_, actions, err := r.call(tool, map[string]any{
+				"name": "On Connection " + kind, "sql": "SELECT 1", "chart_type": "barY", "x_column": "a", "y_column": "a", "connection": "warehouse",
+			})
+			if err != nil {
+				return err
+			}
+			act := findAction(actions, kind)
+			if act == nil || act.Connection == nil || act.Connection.Catalog != "warehouse" || act.Connection.Schema != "main" {
+				return fmt.Errorf("%s: want connection warehouse.main, got %+v", tool, act)
+			}
+		}
+		resp, _, err := r.call("list_canvas_nodes", map[string]any{})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(resp, `connection="warehouse" connection_schema="main"`) {
+			return fmt.Errorf("list_canvas_nodes doesn't say where the card runs: %q", resp)
 		}
 		return nil
 	})

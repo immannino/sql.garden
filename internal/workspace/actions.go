@@ -14,6 +14,12 @@ type CanvasColumn struct {
 	Type string `json:"type"`
 }
 
+// Connection is the connected database and schema a card's SQL runs against.
+type Connection struct {
+	Catalog string `json:"catalog"`
+	Schema  string `json:"schema"`
+}
+
 // CanvasAction describes an action that creates or updates a canvas node
 // (as stored in sampledata/<id>/canvas.json and emitted by MCP / AI tools).
 type CanvasAction struct {
@@ -22,6 +28,7 @@ type CanvasAction struct {
 	CanvasID         string           `json:"canvasId,omitempty"`
 	Name             string           `json:"name"`
 	SQL              string           `json:"sql,omitempty"`
+	Connection       *Connection      `json:"connection,omitempty"`
 	Content          string           `json:"content,omitempty"`
 	SourceID         string           `json:"sourceId,omitempty"`
 	ChartType        string           `json:"chartType,omitempty"`
@@ -193,6 +200,9 @@ func NodesFromActions(actions []CanvasAction) []Node {
 				"sql":   a.SQL,
 				"color": nextColor(a.Color),
 			}
+			if a.Connection != nil {
+				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}
+			}
 			applyLayout(n, a)
 			byID[id] = n
 			nodes = append(nodes, n)
@@ -250,6 +260,9 @@ func NodesFromActions(actions []CanvasAction) []Node {
 			if len(a.MatrixColumns) > 0 {
 				n["matrixColumns"] = append([]string(nil), a.MatrixColumns...)
 			}
+			if a.Connection != nil {
+				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}
+			}
 			applyLayout(n, a)
 			byID[id] = n
 			nodes = append(nodes, n)
@@ -305,6 +318,9 @@ func NodesFromActions(actions []CanvasAction) []Node {
 			}
 			if a.ExpectedValue != nil {
 				n["expectedValue"] = *a.ExpectedValue
+			}
+			if a.Connection != nil {
+				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}
 			}
 			applyLayout(n, a)
 			byID[id] = n
