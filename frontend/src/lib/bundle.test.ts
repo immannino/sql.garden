@@ -16,6 +16,17 @@ describe('parseBundle', () => {
   })
 })
 
+describe('card connections', () => {
+  it('lists where a card runs, and keeps a garbled one from becoming local', () => {
+    const [a, b] = bundle(
+      { kind: 'query', name: 'a', sql: 'SELECT 1', connection: { catalog: 'prod', schema: 'public' } },
+      { kind: 'query', name: 'b', sql: 'SELECT 1', connection: 'prod' },
+    )
+    expect(b.connection).toEqual({ catalog: 'unknown', schema: 'main' })
+    expect(codeItems([a])[0].warnings).toContain('Runs against prod · public')
+  })
+})
+
 describe('codeItems', () => {
   it('lists every field the app can run', () => {
     const items = codeItems(bundle(

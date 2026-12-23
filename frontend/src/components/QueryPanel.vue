@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ConnectionSelect from './ConnectionSelect.vue'
+import type { Connection } from '../lib/connection'
 import { ref, watch } from 'vue'
 import { useDuckDB, type QueryResult } from '../composables/useDuckDB'
 import { classifyColumnType } from '../lib/columnType'
@@ -9,7 +11,7 @@ import { usePersistence } from '../composables/usePersistence'
 import SqlEditor from './SqlEditor.vue'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 
-const { isReady, query, getTableInfo } = useDuckDB()
+const { isReady, query, queryPreview, getTableInfo } = useDuckDB()
 const { saveTable } = usePersistence()
 const schemaStore = useSchemaStore()
 const { sqlSchema } = useSchemaCompletions()
@@ -87,6 +89,9 @@ async function syncCreatedTable(name: string) {
 const editor = ref<InstanceType<typeof SqlEditor> | null>(null)
 const hasSelection = ref(false)
 
+/** Where the panel's query runs; not saved. */
+const connection = ref<Connection>()
+
 // Runs the highlighted text when there is some, otherwise the whole query.
 async function runQuery() {
   if (!isReady.value || isRunning.value) return
@@ -98,6 +103,11 @@ async function runQuery() {
   result.value = null
 
   try {
+    if (connection.value) {
+      // Another database: nothing here to add to the canvas or recount.
+      result.value = await queryPreview(trimmed, 1000, connection.value)
+      return
+    }
     result.value = await query(trimmed)
 
     // Sync any CREATE TABLE statements to the canvas
@@ -225,6 +235,7 @@ defineExpose({ refreshStats })
           @run="runQuery"
         />
         <div class="editor-actions">
+          <ConnectionSelect :value="connection" @change="(c) => (connection = c)" />
           <button
             class="run-btn"
             :disabled="!isReady || isRunning"

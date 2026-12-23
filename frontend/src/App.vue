@@ -46,6 +46,7 @@ import { useExerciseResults } from './composables/useExerciseResults'
 import { useAutoSize, installAutoSize } from './composables/useAutoSize'
 import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
+import type { Connection } from './lib/connection'
 import { parseBundle, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
 import type * as main from '../bindings/sql.garden/models'
 
@@ -408,7 +409,7 @@ async function exportCanvasMarkdown() {
   }
 }
 
-function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; openFullscreen?: boolean }) {
+function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connection?: Connection; openFullscreen?: boolean }) {
   const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
   if (payload.type === 'query') {
     const n = schemaStore.nodes.filter((n) => n.kind === 'query').length + 1
@@ -419,6 +420,7 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; openFull
       x: center.x - 140,
       y: center.y - 80,
       sql: payload.sql,
+      connection: payload.connection,
     })
     if (payload.openFullscreen) pendingFullscreenId.value = id
   } else {
@@ -458,21 +460,21 @@ function hiddenCanvasCommand(id: string): boolean {
   return CANVAS_ONLY.test(id)
 }
 
-function onExploreChart(chart: { sql: string; chartType: string; xColumn: string; yColumn: string }) {
+function onExploreChart(chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }) {
   exploreOpen.value = false
   nextTick(() => {
     const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
     const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
     schemaStore.addChartNode({
       id: `chart_${Date.now()}`, name: `chart_${n}`, x: center.x - 170, y: center.y - 120, sourceId: null,
-      sql: chart.sql, chartType: chart.chartType as ChartNode['chartType'], xColumn: chart.xColumn, yColumn: chart.yColumn,
+      sql: chart.sql, connection: chart.connection, chartType: chart.chartType as ChartNode['chartType'], xColumn: chart.xColumn, yColumn: chart.yColumn,
     })
   })
 }
 
-function onExploreQuery(sql: string) {
+function onExploreQuery(sql: string, connection?: Connection) {
   exploreOpen.value = false
-  nextTick(() => onPanelCreate({ type: 'query', sql }))
+  nextTick(() => onPanelCreate({ type: 'query', sql, connection }))
 }
 
 // ── Canvas tab management ─────────────────────────────────────────────────────
@@ -866,7 +868,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
     const base = { id: newId, name, x, y, color: node.color, w: node.w, h: node.h, viewMode: node.viewMode }
 
     if (node.kind === 'query') {
-      schemaStore.addQueryNode({ ...base, sql: node.sql ?? '' })
+      schemaStore.addQueryNode({ ...base, sql: node.sql ?? '', connection: node.connection })
     } else if (node.kind === 'markdown') {
       schemaStore.addMarkdownNode({ ...base, content: node.content ?? '' })
     } else if (node.kind === 'section') {
@@ -877,6 +879,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
         ...base,
         sourceId,
         sql: node.sql ?? '',
+        connection: node.connection,
         chartType: node.chartType ?? 'barY',
         xColumn: node.xColumn ?? '',
         yColumn: node.yColumn ?? '',
@@ -906,6 +909,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
       schemaStore.addTestNode({
         ...base,
         sql: node.sql ?? '',
+        connection: node.connection,
         assertionMode: node.assertionMode ?? 'no_rows',
         expectedValue: node.expectedValue,
         operator: node.operator,
@@ -1176,11 +1180,12 @@ function handleCanvasAction(action: main.CanvasAction) {
   }
 
   if (action.type === 'query') {
-    withTarget(() => schemaStore.addQueryNode({ id, name: action.name, sql: action.sql ?? '', ...pos }))
+    withTarget(() => schemaStore.addQueryNode({ id, name: action.name, sql: action.sql ?? '', connection: action.connection ?? undefined, ...pos }))
   } else if (action.type === 'chart') {
     withTarget(() => schemaStore.addChartNode({
       id, name: action.name, ...pos,
       sql: action.sql ?? '',
+      connection: action.connection ?? undefined,
       sourceId: action.sourceId ?? null,
       chartType: (action.chartType as any) || 'barY',
       xColumn: action.xColumn ?? '',
@@ -1236,6 +1241,7 @@ function handleCanvasAction(action: main.CanvasAction) {
       name: action.name,
       ...pos,
       sql: action.sql ?? '',
+      connection: action.connection ?? undefined,
       assertionMode: 'no_rows',
       interval: Number(action.interval ?? 0),
       history: [],

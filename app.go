@@ -34,10 +34,11 @@ import (
 // mcpNodeEntry is a lightweight record of a node added via MCP/AI this session,
 // kept in memory so list_canvas_nodes doesn't depend on the frontend auto-save.
 type mcpNodeEntry struct {
-	ID       string
-	Name     string
-	Kind     string // "query" | "chart" | "markdown" | "table" | "data"
-	CanvasID string // canvas the node belongs to ("" = active canvas at creation time)
+	ID         string
+	Name       string
+	Kind       string                // "query" | "chart" | "markdown" | "table" | "data"
+	CanvasID   string                // canvas the node belongs to ("" = active canvas at creation time)
+	Connection *workspace.Connection // nil: local tables
 }
 
 // App holds all application state. Every exported method becomes a callable

@@ -88,7 +88,7 @@ my-workspace/
 
 ### `connections.yml`
 
-When a query in the folder starts using a saved connection, sql.garden adds that connection to `connections.yml`. A query uses a connection when it refers to `alias.schema.table`, or for S3 to `s3://bucket/...`. Teammates and agents reading the folder can then see what the queries depend on.
+When a query in the folder starts using a saved connection, sql.garden adds that connection to `connections.yml`. A query uses a connection when it refers to `alias.schema.table`, or for S3 to `s3://bucket/...`, or when its card is [set to run there](/guide/connections#choosing-where-a-card-runs). Teammates and agents reading the folder can then see what the queries depend on.
 
 ```yaml
 connections:

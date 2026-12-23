@@ -78,3 +78,13 @@ An environment is a named set of variables, such as `dev` and `prod`. Pick the a
 - Secret values (a variable marked secret, or named like one: `…PASSWORD`, `…TOKEN`, `…KEY`) are kept in your [credential store](#where-secrets-are-stored) and never shown again, in the app or the CLI.
 
 Connections are desktop only, environments included. The [browser sandbox](/guide/installation#browser-sandbox) has no Connections tab: import files or URLs to add tables there.
+
+## Choosing where a card runs
+
+Once a database is connected, query cards, test cards, charts with their own SQL and the query panel offer a menu that starts on **Canvas** (the tables on your canvas). Pick a database and schema there and write table names without the `name.schema.` prefix.
+
+- The choice is saved with the card, in canvas files and in workspace folders. If the connection isn't there, the card fails with an error; it never falls back to a local table of the same name.
+- **View** and **→ Data** work on local tables only, so they're off while a card runs against a connection.
+- `sqlgarden run` and `sqlgarden test` don't connect to databases, and report an error for these cards. The browser version does too.
+- Versions of sql.garden before this one ignore the choice and run the SQL locally.
+

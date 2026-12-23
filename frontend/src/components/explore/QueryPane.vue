@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import AppSelect from '../AppSelect.vue'
+import ConnectionSelect from '../ConnectionSelect.vue'
+import type { Connection } from '../../lib/connection'
 import { computed, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useDuckDB } from '../../composables/useDuckDB'
@@ -10,7 +12,7 @@ import { IS_DESKTOP } from '../../lib/env'
 import { isReadOnly } from '../../lib/sqlText'
 
 const props = defineProps<{ id: string; readonly?: boolean }>()
-const emit = defineEmits<{ create: [sql: string] }>()
+const emit = defineEmits<{ create: [sql: string, connection?: Connection] }>()
 
 const { isReady } = useDuckDB()
 const { results, runs, run: start, cancel, every, tabEvery } = useExplore()
@@ -22,20 +24,10 @@ const sql = computed({
 })
 // Run against a connected database: its tables need no prefix. Connections are
 // desktop only.
-const { tables, targets, refresh } = useTables()
+const { tables, refresh } = useTables()
 const target = computed(() => (IS_DESKTOP ? paneState(props.id).target : undefined))
 const same = (a?: { catalog: string; schema: string }, b?: { catalog: string; schema: string }) =>
   a?.catalog === b?.catalog && a?.schema === b?.schema
-// A saved choice stays listed even while its connection is down.
-const choices = computed(() => {
-  const t = target.value
-  return t && !targets.value.some((o) => same(o, t)) ? [...targets.value, t] : targets.value
-})
-const chosen = computed(() => (target.value ? choices.value.findIndex((o) => same(o, target.value)) : -1))
-function choose(e: Event) {
-  const i = Number((e.target as HTMLSelectElement).value)
-  paneState(props.id).target = i < 0 ? undefined : { ...choices.value[i] }
-}
 const completions = computed(() => {
   const t = target.value
   if (!t) return sqlSchema.value
@@ -79,10 +71,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     <div class="bar">
       <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>
       <button v-else class="pane-btn primary" :disabled="running || !isReady || !sql.trim()" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
-      <AppSelect v-if="IS_DESKTOP && !readonly" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
-        <option :value="-1">Local</option>
-        <option v-for="(o, i) in choices" :key="i" :value="i">{{ o.catalog }} · {{ o.schema }}</option>
-      </AppSelect>
+      <ConnectionSelect v-if="!readonly" :value="target" @change="(c) => (paneState(id).target = c)" />
       <AppSelect :value="every[id] ?? ''" aria-label="Re-run every" :title="writes && seconds ? 'Only queries that read are re-run' : 'Re-run the last query on a timer'" @change="setEvery">
         <option value="">Re-run: {{ everyLabel(tabEvery) }} (tab)</option>
         <option value="0">Re-run: Off</option>
@@ -93,9 +82,8 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
       <span v-else-if="result" class="meta">{{ result.rowCount.toLocaleString() }} rows · {{ result.durationMs.toFixed(1) }}ms<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
-      <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim() || !!target"
-        :title="target ? 'Canvas cards need full table names: choose Local and write them out' : undefined"
-        @click="emit('create', sql)">Add to canvas</button>
+      <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim()"
+        @click="emit('create', sql, target)">Add to canvas</button>
     </div>
     <div class="results">
       <pre v-if="error" class="error">{{ error }}</pre>

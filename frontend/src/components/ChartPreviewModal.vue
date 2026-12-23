@@ -17,7 +17,7 @@ const { chartResults, setChartResult, clearChartResult } = useChartResults()
 const CONFIG_KEYS = [
   'sourceId', 'sql', 'chartType', 'xColumn', 'yColumn', 'colorColumn', 'labelColumn',
   'chartLabel', 'trueText', 'falseText', 'trueColor', 'falseColor',
-  'conditions', 'mermaidCode', 'matrixColumns', 'tableColumnConfigs',
+  'conditions', 'mermaidCode', 'matrixColumns', 'tableColumnConfigs', 'connection',
 ] as const
 type ConfigKey = typeof CONFIG_KEYS[number]
 type Config = Partial<Pick<ChartNode, ConfigKey>>

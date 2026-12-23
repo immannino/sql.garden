@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import AppSelect from './AppSelect.vue'
+import ConnectionSelect from './ConnectionSelect.vue'
+import { connectionKey, type Connection } from '../lib/connection'
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import SqlEditor from './SqlEditor.vue'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
@@ -145,8 +147,8 @@ async function runInline() {
   runError.value = null
   setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql)
-    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql })
+    const result = await queryPreview(sql, undefined, node.value.connection)
+    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(node.value.connection)}\n${sql}` })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg
@@ -185,7 +187,7 @@ async function runLinked() {
   if (!sql) { isRunning.value = false; return }
   setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql)
+    const result = await queryPreview(sql, undefined, sourceNode.connection)
     setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -194,6 +196,13 @@ async function runLinked() {
   } finally {
     isRunning.value = false
   }
+}
+
+function setConnection(connection: Connection | undefined) {
+  if (!node.value) return
+  // The preview window edits a draft that isn't on the canvas.
+  if (props.draft) props.draft.connection = connection
+  else schemaStore.setConnection(node.value.id, connection)
 }
 
 // ── Config helpers ────────────────────────────────────────────────────────────
@@ -394,6 +403,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
           <!-- Inline SQL mode -->
           <template v-if="!node.sourceId">
+            <ConnectionSelect :value="node.connection" @change="setConnection" />
             <SqlEditor
               :model-value="localSql"
               :height="embedded ? 260 : 120"

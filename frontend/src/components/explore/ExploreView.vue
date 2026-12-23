@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Connection } from '../../lib/connection'
 import AppSelect from '../AppSelect.vue'
 // The Explore tab (beta): queries, schema and charts in tiled panes. Ctrl+B
 // then a key splits, moves between, swaps and closes panes, as in tmux.
@@ -13,8 +14,8 @@ import { useSchemaStore } from '../../stores/schema'
 
 const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
-  'add-query': [sql: string]
-  'add-chart': [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }]
+  'add-query': [sql: string, connection?: Connection]
+  'add-chart': [chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -179,7 +180,7 @@ function drag(d: Divider, e: PointerEvent) {
           <button title="Close pane (Ctrl+B x)" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
         </header>
         <div class="body">
-          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="emit('add-query', $event)" />
+          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection) => emit('add-query', sql, connection)" />
           <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="pick($event, p.id)" />
           <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" @create="emit('add-chart', $event)" />

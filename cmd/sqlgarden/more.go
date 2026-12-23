@@ -188,7 +188,7 @@ func targetCanvas(cmd *cli.Command, dir string) (string, error) {
 	return m.Canvases[0], nil
 }
 
-type queryRef struct{ id, name, sql string }
+type queryRef struct{ id, name, sql, connection string }
 
 // findQuery finds a query node by id, or by name ignoring case.
 func findQuery(st workspace.State, ref string) (queryRef, error) {
@@ -198,7 +198,7 @@ func findQuery(st workspace.State, ref string) (queryRef, error) {
 			if n["kind"] != "query" {
 				continue
 			}
-			q := queryRef{str(n["id"]), str(n["name"]), str(n["sql"])}
+			q := queryRef{str(n["id"]), str(n["name"]), str(n["sql"]), connectionOf(n)}
 			if q.id == ref {
 				return q, nil
 			}
@@ -218,6 +218,21 @@ func findQuery(st workspace.State, ref string) (queryRef, error) {
 		ids = append(ids, q.id)
 	}
 	return queryRef{}, fmt.Errorf("%d queries are named %q; use an id: %s", len(byName), ref, strings.Join(ids, ", "))
+}
+
+// connectionOf names the connection a card runs against, or "" for local
+// tables. Anything set counts: a card must not fall back to a local table.
+func connectionOf(n workspace.Node) string {
+	v, ok := n["connection"]
+	if !ok || v == nil {
+		return ""
+	}
+	c, _ := v.(map[string]any)
+	name := strings.Trim(fmt.Sprintf("%v.%v", c["catalog"], c["schema"]), ".")
+	if c == nil || name == "" {
+		name = fmt.Sprint(v)
+	}
+	return name
 }
 
 func str(v any) string { s, _ := v.(string); return s }
@@ -266,6 +281,9 @@ func runAction(_ context.Context, cmd *cli.Command) error {
 		q, err := findQuery(st, cmd.Args().First())
 		if err != nil {
 			return exit(exitUsage, "%v", err)
+		}
+		if q.connection != "" {
+			return exit(exitFailed, "%q runs against the connection %s, which sqlgarden doesn't connect; run it in the app", q.name, q.connection)
 		}
 		sqlText = q.sql
 	}

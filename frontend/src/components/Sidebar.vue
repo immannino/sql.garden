@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTables } from '../composables/useTables'
 import AppSelect from './AppSelect.vue'
 import { ref, computed, reactive, onMounted, watch } from 'vue'
 import { useSchemaStore } from '../stores/schema'
@@ -267,6 +268,9 @@ async function removeConnection(id: string) {
   await DeleteConnection(id)
   connections.value = connections.value.filter((c) => c.id !== id)
 }
+
+// The card pickers list what's attached, so reread it when that changes.
+watch(() => connectedIds.value.size, () => useTables().refresh())
 
 function forget(id: string) {
   connectedIds.value.delete(id)

@@ -2,6 +2,8 @@
 
 Run a query and print its result.
 
+A query card set to run against a connection is refused: `sqlgarden` doesn't connect to databases.
+
 ## Usage
 
 ```

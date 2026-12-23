@@ -19,13 +19,13 @@ It protects the layout from slips. It isn't a safety lock: a query or card that 
 
 ## Querying a connection
 
-In the desktop app, each query pane has a **Run against** menu. **Local** is the default. Choose a connected database and schema, and its tables need no prefix:
+In the desktop app, each query pane has a **Run against** menu. **Canvas**, the tables on your canvas, is the default. Choose a connected database and schema, and its tables need no prefix:
 
 ```sql
 SELECT * FROM orders;          -- instead of shop.public.orders
 ```
 
-Your local tables still work by name; where both have a table of that name, the connection's wins. The query is still DuckDB SQL, and `CREATE TABLE` without a prefix creates the table in the connection. **Add to canvas** is off while a connection is chosen, since canvas cards need full names.
+Your local tables still work by name; where both have a table of that name, the connection's wins. The query is still DuckDB SQL, and `CREATE TABLE` without a prefix creates the table in the connection. **Add to canvas** keeps the choice, and canvas cards [have the same menu](/guide/connections#choosing-where-a-card-runs).
 
 **Add to canvas** turns a query or chart into a card on the canvas.
 

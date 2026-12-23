@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { connectionKey } from '../lib/connection'
 import { ref, nextTick, watch, computed, watchEffect, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import * as Plot from '@observablehq/plot'
@@ -110,14 +111,17 @@ const effectiveData = computed(() => {
   return (r && !r.error && !r.isRunning) ? r : null
 })
 
+/** What an inline result was made from; a change in either means run again. */
+const cacheKey = () => `${connectionKey(props.node.connection)}\n${props.node.sql.trim()}`
+
 async function runInline() {
   const sql = props.node.sql.trim()
   if (!sql || isRunning.value) return
   isRunning.value = true
   setChartResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql)
-    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql })
+    const result = await queryPreview(sql, undefined, props.node.connection)
+    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql: cacheKey() })
   } catch (err) {
     setChartResult(props.node.id, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
   } finally {
@@ -153,7 +157,7 @@ async function runLinked() {
   isRunning.value = true
   setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql)
+    const result = await queryPreview(sql, undefined, sourceNode.connection)
     setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -903,6 +907,8 @@ async function downloadPng() {
 // Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
 watch(() => isStale(props.node.id), (s) => { if (s && takeStale(props.node.id)) void (props.node.sourceId ? runLinked() : runInline()) }, { immediate: true })
 
+watch(() => connectionKey(props.node.connection), () => { if (!props.node.sourceId) runInline() })
+
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
 function closeExportMenu() { showExportMenu.value = false }
 
@@ -917,7 +923,7 @@ onMounted(() => {
   if (!props.node.sql.trim()) return
   // Remounted after viewport culling / LOD: reuse the result for unchanged SQL.
   const cached = chartResults[props.node.id]
-  if (cached && !cached.error && !cached.isRunning && cached.sql === props.node.sql.trim()) return
+  if (cached && !cached.error && !cached.isRunning && cached.sql === cacheKey()) return
   if (isAppReady.value) { runInline(); return }
   const stop = watch(isAppReady, (ready) => { if (ready) { stop(); runInline() } })
 })

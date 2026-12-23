@@ -1,3 +1,4 @@
+import { connectionLabel, type Connection } from '../lib/connection'
 import { ref } from 'vue'
 import type { Column } from '../stores/schema'
 import * as GoApp from '../../bindings/sql.garden/app'
@@ -65,7 +66,13 @@ async function query(sql: string): Promise<QueryResult> {
  * with rowCount = true total and truncated set when rows were dropped. Use for
  * results that are displayed or charted; use query() when every row matters.
  */
-async function queryPreview(sql: string, maxRows = RESULT_ROW_LIMIT): Promise<QueryResult> {
+async function queryPreview(sql: string, maxRows = RESULT_ROW_LIMIT, connection?: Connection): Promise<QueryResult> {
+  // A card that names a connection runs there or not at all: never locally,
+  // where a table of the same name could answer instead.
+  if (connection) {
+    if (!IS_DESKTOP) throw new Error(`This card runs against ${connectionLabel(connection)}, which needs the desktop app.`)
+    return GoApp.QueryPreviewIn(connection.catalog, connection.schema, sql, maxRows) as Promise<QueryResult>
+  }
   if (IS_DESKTOP) return GoApp.QueryPreview(sql, maxRows) as Promise<QueryResult>
   return (await getWebImpl()).wasmQuery(sql, maxRows)
 }

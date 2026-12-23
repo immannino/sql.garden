@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Connection } from '../../lib/connection'
 import AppSelect from '../AppSelect.vue'
 import * as Plot from '@observablehq/plot'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -6,7 +7,7 @@ import { bandAxisFit, withDateColumn } from '../../lib/chartData'
 import { paneState, useExplore } from '../../composables/useExplore'
 
 const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
-const emit = defineEmits<{ create: [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }] }>()
+const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }] }>()
 
 const { results } = useExplore()
 const state = computed(() => paneState(props.id))
@@ -20,7 +21,6 @@ const x = computed(() => (result.value?.columns.includes(state.value.x ?? '') ? 
 const y = computed(() => (result.value?.columns.includes(state.value.y ?? '') ? state.value.y! : result.value?.columns[1] ?? ''))
 
 // A query run against a connection has bare table names a canvas card can't use.
-const targeted = computed(() => !!paneState(source.value).target)
 
 const host = ref<HTMLElement | null>(null)
 
@@ -65,7 +65,7 @@ watch([result, chartType, x, y], () => nextTick(draw))
 
 function addToCanvas() {
   const sql = paneState(source.value).sql ?? ''
-  emit('create', { sql, chartType: chartType.value, xColumn: x.value, yColumn: y.value })
+  emit('create', { sql, connection: paneState(source.value).target, chartType: chartType.value, xColumn: x.value, yColumn: y.value })
 }
 </script>
 
@@ -87,7 +87,7 @@ function addToCanvas() {
         </AppSelect>
       </template>
       <span class="spacer" />
-      <button class="pane-btn" :disabled="!result || targeted" :title="targeted ? 'Canvas cards need full table names' : undefined" @click="addToCanvas">Add to canvas</button>
+      <button class="pane-btn" :disabled="!result" @click="addToCanvas">Add to canvas</button>
     </div>
     <p v-if="!sources.length" class="hint">Add a query pane to chart its results.</p>
     <p v-else-if="!result" class="hint">Run {{ sources.find((s) => s.id === source)?.label }} to chart its results.</p>

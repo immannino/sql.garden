@@ -30,7 +30,11 @@ const targets = computed<Target[]>(() => {
   return [...seen.values()]
 })
 
-async function refresh() {
+// Every card with a picker asks on mount; they share one read.
+let pending: Promise<void> | null = null
+const refresh = () => (pending ??= read().finally(() => { pending = null }))
+
+async function read() {
   const { queryPreview } = useDuckDB()
   error.value = ''
   try {

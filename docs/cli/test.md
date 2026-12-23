@@ -2,6 +2,8 @@
 
 Run a workspace's test nodes.
 
+A test card set to run against a connection is reported as an error: `sqlgarden` doesn't connect to databases.
+
 ## Usage
 
 ```

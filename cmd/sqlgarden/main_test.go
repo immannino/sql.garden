@@ -302,6 +302,27 @@ func TestOpenAndInitOpen(t *testing.T) {
 	}
 }
 
+// sqlgarden attaches no connections, so a card that names one must fail, not
+// answer from a local table.
+func TestRunAndTestRefuseConnectionCards(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "w")
+	on := &workspace.Connection{Catalog: "prod", Schema: "public"}
+	nodes := workspace.NodesFromActions([]workspace.CanvasAction{
+		{Type: "query", NodeID: "q", Name: "live", SQL: "SELECT 1", Connection: on},
+		{Type: "test", NodeID: "t", Name: "check", SQL: "SELECT 1 WHERE false", Connection: on},
+	})
+	st := workspace.State{Version: 2, ActiveCanvasID: "a", Canvases: []workspace.Canvas{{ID: "a", Name: "A", Nodes: nodes}}}
+	if err := workspace.Write(dir, st, workspace.WriteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := runCLI("run", "-w", dir, "live"); code != exitFailed || !strings.Contains(errOut, "prod.public") {
+		t.Fatalf("run: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := runCLI("test", "-w", dir); code != exitFailed || !strings.Contains(out+errOut, "prod.public") {
+		t.Fatalf("test: %d %q %q", code, out, errOut)
+	}
+}
+
 func TestRunNewInfoAuditOnTheSampleTemplate(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "shop")
 	if code, _, stderr := runCLI("init", dir, "--template", "sample"); code != 0 {

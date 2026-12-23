@@ -349,6 +349,10 @@ function onBackdrop(e: MouseEvent) {
             Updates
           </button>
           <button :class="['nav-item', { active: activeTab === 'beta' }]" @click="activeTab = 'beta'">
+            <svg viewBox="0 0 16 16" fill="none">
+              <path d="M6 1.8h4M6.8 1.8v4.1L3.2 12.4a1.2 1.2 0 0 0 1.05 1.8h7.5a1.2 1.2 0 0 0 1.05-1.8L9.2 5.9V1.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M5.2 10h5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/>
+            </svg>
             Beta
           </button>
           <button :class="['nav-item', { active: activeTab === 'changelog' }]" @click="activeTab = 'changelog'">
