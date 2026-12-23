@@ -7,6 +7,7 @@ import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import ExploreView from './components/explore/ExploreView.vue'
+import { useExplore } from './composables/useExplore'
 import { usePrefs } from './composables/usePrefs'
 import QueryPanel from './components/QueryPanel.vue'
 import ImportModal from './components/ImportModal.vue'
@@ -444,8 +445,13 @@ const { exploreBeta } = usePrefs()
 const exploreOpen = ref(false)
 const exploring = computed(() => exploreBeta.value && exploreOpen.value)
 const exploreKey = computed(() => workspace.value?.path || 'app')
+const explore = useExplore()
+const { tabs: exploreTabs, activeId: exploreTabId } = explore
+// The tab bar lists the Explore tabs before Explore is first opened.
+watch([exploreKey, exploreBeta], ([key, on]) => { if (on) explore.load(key) }, { immediate: true })
 
-function openExplore() {
+function openExplore(id?: string) {
+  if (id) explore.selectTab(id)
   closeContextMenu()
   closePanel()
   selectedIds.value = new Set()
@@ -2073,9 +2079,12 @@ onUnmounted(async () => {
     <CanvasTabs
       :canvases="schemaStore.canvases"
       :active-id="exploring ? '' : schemaStore.activeCanvasId"
-      :explore="exploreBeta"
-      :explore-active="exploring"
+      :explore="exploreBeta ? exploreTabs : undefined"
+      :explore-active="exploring ? exploreTabId : undefined"
       @explore="openExplore"
+      @explore-add="explore.addTab()"
+      @explore-remove="explore.closeTab($event)"
+      @explore-rename="explore.renameTab"
       @switch="onTabSwitch"
       @add="onTabAdd"
       @remove="onTabRemove"

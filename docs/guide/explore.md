@@ -11,6 +11,10 @@ Each pane shows one of four things, chosen from the menu in its header:
 - **Schema:** your tables and their columns. **Query** writes a `SELECT` for a table into a query pane.
 - **Canvas card:** a query or chart card from the current canvas. It's the same card, so what you change here changes there.
 
+## Tabs
+
+Explore can have several tabs, each with its own panes and its own Explore or Dashboard mode. While one is open, **+** beside it adds another; double-click a tab to rename it. Timed re-runs happen in the tab on screen.
+
 ## Dashboard
 
 Switch to **Dashboard** at the bottom to show the panes as a finished view: no editors or pane menus, and nothing can be split, closed or resized. Refreshing, re-run timers, cancelling and zoom still work. After a restart, **Run all** loads the query panes; canvas cards load by themselves.
@@ -48,6 +52,8 @@ Press **Ctrl+B** (on macOS too), then:
 | **z** | Zoom the pane, or zoom back out |
 | **1** **2** **3** **4** | Show a query, a chart, the schema or a canvas card |
 | **d** | Switch between Explore and Dashboard |
+| **c** | New Explore tab |
+| **n** / **p** | Next or previous Explore tab |
 
 You can also use the buttons in each pane's header, and drag the lines between panes to resize them.
 

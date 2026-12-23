@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest'
 import { computed } from 'vue'
 
@@ -66,5 +67,37 @@ describe('useExplore runs', () => {
     await flush()
     expect(QueryPreview.mock.calls).toEqual([['SELECT 1', 5000]])
     settle(result)
+  })
+})
+
+describe('useExplore tabs', () => {
+  it('turns a layout saved before tabs into the first one', () => {
+    const tree = { kind: 'pane', id: 'only', view: 'query' }
+    localStorage.setItem('explore:v1:old', JSON.stringify({ tree, states: { only: { sql: 'SELECT 7' } }, dashboard: true }))
+    const x = useExplore()
+    x.load('old')
+    expect(x.tabs.value).toHaveLength(1)
+    expect(x.tree.value).toEqual(tree)
+    expect(x.dashboard.value).toBe(true)
+    expect(paneState('only').sql).toBe('SELECT 7')
+  })
+
+  it('gives each tab its own panes and mode, and drops them with the tab', () => {
+    const x = useExplore()
+    x.load('two')
+    const first = x.activeId.value
+    x.addTab()
+    const second = x.activeId.value
+    expect(x.tabs.value.map((t) => t.name)).toEqual(['Explore', 'Explore 2'])
+    x.dashboard.value = true
+    const query = (x.tree.value as any).b.a.id
+    expect(query).not.toBe('query-1')
+    paneState(query).sql = 'SELECT 2'
+    x.selectTab(first)
+    expect(x.dashboard.value).toBe(false)
+    x.closeTab(second)
+    expect(paneState(query).sql).toBeUndefined()
+    x.closeTab(first)
+    expect(x.tabs.value).toHaveLength(1)
   })
 })

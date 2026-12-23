@@ -19,7 +19,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick } = useExplore()
+const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
 const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema'], ['node', 'Canvas card']]
@@ -31,6 +31,12 @@ const title = (id: string) => queries.value.find((q) => q.id === id)?.label ?? '
 const zoomed = ref(false)
 const viewName = (view: PaneView) => VIEWS.find(([v]) => v === view)![1]
 const cardName = (id: string) => schemaStore.nodes.find((n) => n.id === paneState(id).nodeId)?.name ?? 'Canvas card'
+// Another tab: nothing is zoomed, and focus starts on its query.
+watch(activeId, () => {
+  zoomed.value = false
+  focused.value = queries.value[0]?.id ?? geometry.value.panes[0].id
+}, { immediate: true })
+
 function setDashboard(on: boolean) {
   dashboard.value = on
   zoomed.value = false
@@ -117,6 +123,9 @@ function onKey(e: KeyboardEvent) {
   if (e.key in ARROWS) move(ARROWS[e.key])
   else if (e.code === 'KeyZ') zoomed.value = !zoomed.value
   else if (e.code === 'KeyD') setDashboard(!dashboard.value)
+  else if (e.code === 'KeyC') addTab()
+  else if (e.code === 'KeyN') stepTab(1)
+  else if (e.code === 'KeyP') stepTab(-1)
   else if (dashboard.value) return // nothing else rearranges a dashboard
   else if (e.key === '\\' || e.key === '|' || e.key === '%') splitPane('row')
   else if (e.key === '-' || e.key === '"') splitPane('column')
@@ -212,7 +221,7 @@ function drag(d: Divider, e: PointerEvent) {
           <option :value="300">5m</option>
         </AppSelect>
       </label>
-      <span v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>z</kbd> zoom · <kbd>d</kbd> {{ dashboard ? 'explore' : 'dashboard' }}<template v-if="!dashboard"> · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema <kbd>4</kbd> canvas card</template></span>
+      <span v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>z</kbd> zoom · <kbd>d</kbd> {{ dashboard ? 'explore' : 'dashboard' }} · <kbd>c</kbd> new tab · <kbd>n</kbd>/<kbd>p</kbd> next/previous tab<template v-if="!dashboard"> · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema <kbd>4</kbd> canvas card</template></span>
       <span v-else>{{ dashboard ? 'View only' : 'Beta' }} · <kbd>Ctrl+B</kbd> for pane keys</span>
     </footer>
   </div>
