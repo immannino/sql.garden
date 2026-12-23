@@ -9,7 +9,7 @@ import { useTables } from '../../composables/useTables'
 import { IS_DESKTOP } from '../../lib/env'
 import { isReadOnly } from '../../lib/sqlText'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{ id: string; readonly?: boolean }>()
 const emit = defineEmits<{ create: [sql: string] }>()
 
 const { isReady } = useDuckDB()
@@ -75,11 +75,11 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 
 <template>
   <div class="query-pane">
-    <div class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
+    <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
     <div class="bar">
       <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>
-      <button v-else class="pane-btn primary" :disabled="running || !isReady" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
-      <AppSelect v-if="IS_DESKTOP" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
+      <button v-else class="pane-btn primary" :disabled="running || !isReady || !sql.trim()" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
+      <AppSelect v-if="IS_DESKTOP && !readonly" :value="chosen" aria-label="Run against" title="Run against" @focus="refresh" @change="choose">
         <option :value="-1">Local</option>
         <option v-for="(o, i) in choices" :key="i" :value="i">{{ o.catalog }} · {{ o.schema }}</option>
       </AppSelect>
@@ -93,7 +93,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
       <span v-else-if="result" class="meta">{{ result.rowCount.toLocaleString() }} rows · {{ result.durationMs.toFixed(1) }}ms<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
-      <button class="pane-btn" :disabled="!sql.trim() || !!target"
+      <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim() || !!target"
         :title="target ? 'Canvas cards need full table names: choose Local and write them out' : undefined"
         @click="emit('create', sql)">Add to canvas</button>
     </div>
@@ -107,7 +107,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
           </tr>
         </tbody>
       </table>
-      <p v-else class="hint">Write a query and press Run.</p>
+      <p v-else class="hint">{{ readonly ? (sql.trim() ? 'Press Run to load this.' : 'No query here.') : 'Write a query and press Run.' }}</p>
     </div>
   </div>
 </template>

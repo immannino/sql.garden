@@ -14,7 +14,7 @@ vi.mock('../../bindings/sql.garden/app', () => ({ QueryPreview, QueryPreviewIn: 
 vi.mock('../lib/env', () => ({ IS_DESKTOP: true }))
 vi.mock('./useDuckDB', () => ({ useDuckDB: () => ({}) }))
 
-const { useExplore } = await import('./useExplore')
+const { useExplore, paneState } = await import('./useExplore')
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const result = { columns: ['n'], rows: [{ n: 1 }], rowCount: 1, durationMs: 1 }
 
@@ -40,6 +40,17 @@ describe('useExplore runs', () => {
     expect(cancelled).toHaveBeenCalled()
     expect(x.runs.a).toMatchObject({ running: false, cancelled: true, error: '' })
     expect(x.results.a).toEqual(result)
+  })
+
+  it('runs saved reads for a dashboard, never saved writes', async () => {
+    const x = useExplore()
+    paneState('d1').sql = 'SELECT 9'
+    paneState('d2').sql = 'DELETE FROM t'
+    QueryPreview.mockClear()
+    x.runSaved(['d1', 'd2'])
+    await flush()
+    expect(QueryPreview.mock.calls).toEqual([['SELECT 9', 5000]])
+    settle(result)
   })
 
   it('re-runs a due read, and never a write', async () => {

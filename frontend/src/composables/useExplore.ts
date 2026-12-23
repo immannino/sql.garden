@@ -6,12 +6,14 @@ import { isReadOnly } from '../lib/sqlText'
 import { useDuckDB, type QueryResult } from './useDuckDB'
 import { isTree, pane, split, type Tree } from '../lib/paneTree'
 
-export interface PaneState { sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string }
+export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string }
 
 const tree = ref<Tree>(starter())
 const states = reactive<Record<string, PaneState>>({})
 const results = reactive<Record<string, QueryResult | undefined>>({})
 const focused = ref('query-1')
+/** Dashboard mode: look and refresh, nothing to edit or rearrange. */
+const dashboard = ref(false)
 
 // Runs live here, not in the panes, so they carry on while the tab is hidden.
 // Nothing below is saved: a restart never runs or re-runs anything.
@@ -82,6 +84,17 @@ function cancel(id: string) {
   cancels.get(id)?.()
 }
 
+/**
+ * Runs each query pane's saved SQL: what Dashboard mode offers after a restart,
+ * since nothing runs by itself. Only reads, as with the timer.
+ */
+function runSaved(ids: string[]) {
+  for (const id of ids) {
+    const state = states[id]
+    if (state?.sql && isReadOnly(state.sql)) run(id, state.sql, state.target)
+  }
+}
+
 /** Re-runs every query pane that is due. Only reads are repeated. */
 function tick(ids: string[], now = Date.now()) {
   for (const id of ids) {
@@ -112,16 +125,17 @@ function load(workspaceKey: string) {
   for (const id of Object.keys(runs)) { cancel(id); delete runs[id] }
   for (const id of Object.keys(every)) delete every[id]
   tabEvery.value = 0
-  let saved: { tree?: unknown; states?: Record<string, PaneState> } = {}
+  let saved: { tree?: unknown; states?: Record<string, PaneState>; dashboard?: unknown } = {}
   try { saved = JSON.parse(localStorage.getItem(key) ?? '{}') } catch { /* start fresh */ }
   tree.value = isTree(saved.tree) ? saved.tree : starter()
   Object.assign(states, saved.states ?? {})
+  dashboard.value = saved.dashboard === true
 }
 
-watch([tree, states], () => {
+watch([tree, states, dashboard], () => {
   if (!storageKey) return
   try {
-    localStorage.setItem(storageKey, JSON.stringify({ tree: tree.value, states }))
+    localStorage.setItem(storageKey, JSON.stringify({ tree: tree.value, states, dashboard: dashboard.value }))
   } catch { /* storage full or denied */ }
 }, { deep: true })
 
@@ -131,5 +145,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tree, results, focused, load, runs, run, cancel, every, tabEvery, tick }
+  return { tree, results, focused, dashboard, runSaved, load, runs, run, cancel, every, tabEvery, tick }
 }

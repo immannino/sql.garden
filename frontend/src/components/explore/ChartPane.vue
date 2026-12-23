@@ -5,7 +5,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { bandAxisFit, withDateColumn } from '../../lib/chartData'
 import { paneState, useExplore } from '../../composables/useExplore'
 
-const props = defineProps<{ id: string; sources: { id: string; label: string }[] }>()
+const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
 const emit = defineEmits<{ create: [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }] }>()
 
 const { results } = useExplore()
@@ -71,7 +71,7 @@ function addToCanvas() {
 
 <template>
   <div class="chart-pane">
-    <div class="bar">
+    <div v-if="!readonly" class="bar">
       <AppSelect :value="source" aria-label="Data from" @change="state.source = ($event.target as HTMLSelectElement).value">
         <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.label }}</option>
       </AppSelect>

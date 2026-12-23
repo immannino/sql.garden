@@ -4,11 +4,18 @@ A second way to work with your data: queries, tables and charts in tiled panes, 
 
 ## Panes
 
-Each pane shows one of three things, chosen from the menu in its header:
+Each pane shows one of four things, chosen from the menu in its header:
 
 - **Query:** a SQL editor and its results. **⌘↵** (**Ctrl+Enter** on Windows and Linux) runs it.
 - **Chart:** a bar, line, scatter or area chart of a query pane's results.
 - **Schema:** your tables and their columns. **Query** writes a `SELECT` for a table into a query pane.
+- **Canvas card:** a query or chart card from the current canvas. It's the same card, so what you change here changes there.
+
+## Dashboard
+
+Switch to **Dashboard** at the bottom to show the panes as a finished view: no editors or pane menus, and nothing can be split, closed or resized. Refreshing, re-run timers, cancelling and zoom still work. After a restart, **Run all** loads the query panes; canvas cards load by themselves.
+
+It protects the layout from slips. It isn't a safety lock: a query or card that writes still writes when it's run.
 
 ## Querying a connection
 
@@ -39,7 +46,8 @@ Press **Ctrl+B** (on macOS too), then:
 | **-** | Split down |
 | **x** | Close the pane |
 | **z** | Zoom the pane, or zoom back out |
-| **1** **2** **3** | Show a query, a chart or the schema |
+| **1** **2** **3** **4** | Show a query, a chart, the schema or a canvas card |
+| **d** | Switch between Explore and Dashboard |
 
 You can also use the buttons in each pane's header, and drag the lines between panes to resize them.
 

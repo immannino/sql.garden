@@ -8,6 +8,8 @@ import { newId, paneState, useExplore } from '../../composables/useExplore'
 import QueryPane from './QueryPane.vue'
 import SchemaPane from './SchemaPane.vue'
 import ChartPane from './ChartPane.vue'
+import NodePane from './NodePane.vue'
+import { useSchemaStore } from '../../stores/schema'
 
 const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
@@ -15,16 +17,24 @@ const emit = defineEmits<{
   'add-chart': [chart: { sql: string; chartType: string; xColumn: string; yColumn: string }]
 }>()
 
-const { tree, focused, load, cancel, tabEvery, tick } = useExplore()
+const schemaStore = useSchemaStore()
+const { tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
-const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema']]
+const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema'], ['node', 'Canvas card']]
 
 const geometry = computed(() => layout(tree.value))
 const queries = computed(() => geometry.value.panes.filter((p) => p.view === 'query').map((p, i) => ({ id: p.id, label: `Query ${i + 1}` })))
 const title = (id: string) => queries.value.find((q) => q.id === id)?.label ?? ''
 
 const zoomed = ref(false)
+const viewName = (view: PaneView) => VIEWS.find(([v]) => v === view)![1]
+const cardName = (id: string) => schemaStore.nodes.find((n) => n.id === paneState(id).nodeId)?.name ?? 'Canvas card'
+function setDashboard(on: boolean) {
+  dashboard.value = on
+  zoomed.value = false
+  disarm()
+}
 const current = computed(() => geometry.value.panes.find((p) => p.id === focused.value) ?? geometry.value.panes[0])
 
 const pct = (n: number) => `${n * 100}%`
@@ -104,11 +114,13 @@ function onKey(e: KeyboardEvent) {
   e.preventDefault(); e.stopPropagation()
   disarm()
   if (e.key in ARROWS) move(ARROWS[e.key])
+  else if (e.code === 'KeyZ') zoomed.value = !zoomed.value
+  else if (e.code === 'KeyD') setDashboard(!dashboard.value)
+  else if (dashboard.value) return // nothing else rearranges a dashboard
   else if (e.key === '\\' || e.key === '|' || e.key === '%') splitPane('row')
   else if (e.key === '-' || e.key === '"') splitPane('column')
   else if (e.code === 'KeyX') closePane()
-  else if (e.code === 'KeyZ') zoomed.value = !zoomed.value
-  else if (/^[123]$/.test(e.key)) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
+  else if (/^[1234]$/.test(e.key)) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
 }
 
 // Timed re-runs happen only while the tab is on screen.
@@ -121,6 +133,7 @@ onUnmounted(() => { window.removeEventListener('keydown', onKey, true); disarm()
 
 // ── Dividers ────────────────────────────────────────────────────────────────
 function drag(d: Divider, e: PointerEvent) {
+  if (dashboard.value) return
   e.preventDefault()
   const box = root.value!.getBoundingClientRect()
   const moveTo = (ev: PointerEvent) => {
@@ -152,7 +165,11 @@ function drag(d: Divider, e: PointerEvent) {
         @pointerdown="focused = p.id"
         @focusin="focused = p.id"
       >
-        <header>
+        <header v-if="dashboard">
+          <span class="title">{{ p.view === 'query' ? title(p.id) : p.view === 'node' ? cardName(p.id) : viewName(p.view) }}</span>
+          <button title="Zoom (Ctrl+B z)" aria-label="Zoom pane" @click="focused = p.id; zoomed = !zoomed">⤢</button>
+        </header>
+        <header v-else>
           <AppSelect :value="p.view" aria-label="Pane type" @change="tree = setView(tree, p.id, ($event.target as HTMLSelectElement).value as PaneView)">
             <option v-for="[value, label] in VIEWS" :key="value" :value="value">{{ label }}</option>
           </AppSelect>
@@ -162,12 +179,13 @@ function drag(d: Divider, e: PointerEvent) {
           <button title="Close pane (Ctrl+B x)" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
         </header>
         <div class="body">
-          <QueryPane v-if="p.view === 'query'" :id="p.id" @create="emit('add-query', $event)" />
-          <SchemaPane v-else-if="p.view === 'schema'" @pick="pick($event, p.id)" />
-          <ChartPane v-else :id="p.id" :sources="queries" @create="emit('add-chart', $event)" />
+          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="emit('add-query', $event)" />
+          <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
+          <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="pick($event, p.id)" />
+          <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" @create="emit('add-chart', $event)" />
         </div>
       </section>
-      <template v-if="!zoomed">
+      <template v-if="!zoomed && !dashboard">
         <div
           v-for="d in geometry.dividers"
           :key="d.id"
@@ -179,6 +197,11 @@ function drag(d: Divider, e: PointerEvent) {
       </template>
     </div>
     <footer :class="{ armed }">
+      <span class="mode" role="group" aria-label="Mode">
+        <button :class="{ on: !dashboard }" :aria-pressed="!dashboard" @click="setDashboard(false)">Explore</button>
+        <button :class="{ on: dashboard }" :aria-pressed="dashboard" title="View only (Ctrl+B d)" @click="setDashboard(true)">Dashboard</button>
+      </span>
+      <button v-if="dashboard" class="pane-btn" @click="runSaved(queries.map((q) => q.id))">Run all</button>
       <label class="every">Re-run all
         <AppSelect v-model.number="tabEvery" title="For every query pane without its own setting">
           <option :value="0">Off</option>
@@ -188,8 +211,8 @@ function drag(d: Divider, e: PointerEvent) {
           <option :value="300">5m</option>
         </AppSelect>
       </label>
-      <template v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>z</kbd> zoom · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema</template>
-      <template v-else>Beta · <kbd>Ctrl+B</kbd> for pane keys · <kbd>⌘/Ctrl+Enter</kbd> runs a query</template>
+      <span v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>z</kbd> zoom · <kbd>d</kbd> {{ dashboard ? 'explore' : 'dashboard' }}<template v-if="!dashboard"> · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema <kbd>4</kbd> canvas card</template></span>
+      <span v-else>{{ dashboard ? 'View only' : 'Beta' }} · <kbd>Ctrl+B</kbd> for pane keys</span>
     </footer>
   </div>
 </template>
@@ -211,7 +234,11 @@ header button:disabled { opacity: 0.35; cursor: default; }
 .divider.column { height: 7px; margin-top: -3px; cursor: row-resize; }
 .divider:hover { background: var(--accent); opacity: 0.4; }
 footer { padding: 3px 10px; font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); }
-.every { float: right; display: flex; gap: 6px; align-items: center; }
+.mode { display: inline-flex; margin-right: 8px; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; }
+.mode button { font-size: 11px; padding: 2px 10px; background: none; border: none; color: var(--text-muted); cursor: pointer; }
+.mode button.on { background: var(--accent); color: #fff; }
+footer { display: flex; align-items: center; gap: 8px; }
+.every { margin-left: auto; order: 1; display: flex; gap: 6px; align-items: center; }
 .every .app-select { font-size: 11px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px; }
 footer.armed { color: var(--text-primary); background: var(--surface-2); }
 .explore :deep(.pane-btn) { font-size: 11.5px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; white-space: nowrap; }
