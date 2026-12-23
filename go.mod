@@ -61,3 +61,6 @@ require (
 	modernc.org/mathutil v1.7.1 // indirect
 	modernc.org/memory v1.12.1 // indirect
 )
+
+// npm changes node_modules while a build runs go mod tidy; Go has no business there.
+ignore node_modules
