@@ -63,6 +63,7 @@ Open the panel with **⇧⌘E** (macOS), **View → Exercises Panel**, or the ch
 - Pass, fail, or pending status for each exercise
 - Attempt count and pass rate per exercise
 - Overall progress bar
+- A 🎉 banner once every exercise passes
 
 Click any row to focus that node on the canvas.
 

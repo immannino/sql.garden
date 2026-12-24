@@ -159,8 +159,8 @@ Add a chart node visualizing query results or rendering a Mermaid diagram.
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | Display label |
 | `chart_type` | string | ✓ | Chart type (see table below) |
-| `x_column` | string | | X-axis column (or label column for `pie`/`donut`) |
-| `y_column` | string | | Y-axis column (or value column for `pie`/`donut`) |
+| `x_column` | string | | X-axis column (or label column for `pie`/`donut`). The table below says which types need it |
+| `y_column` | string | | Y-axis column (or value column for `pie`/`donut`). The table below says which types need it |
 | `source_id` | string | | Source query or data node ID (omit for `mermaid`) |
 | `sql` | string | | Inline SQL alternative to `source_id` (omit for `mermaid`) |
 | `color_column` | string | | Column for color grouping (or flow weight for `sankey`) |

@@ -35,7 +35,7 @@ The six dataset templates (`f1`, `markets`, `economy`, `ecommerce`, `weather`, a
 | `--name <name>` | Workspace name displayed in the app | Folder name |
 | `-t`, `--template <name>` | `blank`, `sample`, `ci`, `f1`, `markets`, `economy`, `ecommerce`, `weather`, or `finance` | `blank` |
 | `--open` | Open the new workspace in the desktop app (equivalent to running [`open`](/cli/open)) | |
-| `--app <path>` | Desktop app binary to launch with `--open` (or set `SQLGARDEN_APP`) | |
+| `--app <path>` | Desktop app to launch with `--open`: the `.app` on macOS, the program elsewhere (or set `SQLGARDEN_APP`) | |
 
 ## Examples
 
