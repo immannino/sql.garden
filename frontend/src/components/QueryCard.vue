@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
 import type { Connection } from '../lib/connection'
@@ -358,8 +359,8 @@ async function run(e?: MouseEvent) {
 
   try {
     const result = await queryPreview(sql, undefined, props.node.connection)
-    runSummary.value = `${result.rowCount.toLocaleString()} ${result.rowCount === 1 ? 'row' : 'rows'}, ${result.columns.length} cols`
-    setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
+    runSummary.value = `${result.rowCount.toLocaleString()} ${result.rowCount === 1 ? 'row' : 'rows'}, ${result.columns.length} cols · ${formatDuration(result.durationMs)}`
+    setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
     schemaStore.pushQueryHistory(props.node.id, sql)
     activeTab.value = 'results'
     fsResultsTab.value = 'results'

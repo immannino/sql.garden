@@ -8,6 +8,8 @@ export interface ChartResult {
   /** Total rows the query produced; rows may hold only the first RESULT_ROW_LIMIT. */
   totalRows?: number
   truncated?: boolean
+  /** How long the query took to run and be read. */
+  durationMs?: number
   /** Inline SQL that produced this result (runtime only). Lets a remounted
    *  card reuse the result instead of re-querying. */
   sql?: string
