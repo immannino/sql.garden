@@ -92,7 +92,9 @@ func TestCodeKeys(t *testing.T) {
 		n[k] = v
 		return n
 	}
-	same := func(a, b map[string]any) bool { return strings.Join(codeKeys(a), ",") == strings.Join(codeKeys(b), ",") }
+	same := func(a, b map[string]any) bool {
+		return strings.Join(codeKeys(a), ",") == strings.Join(codeKeys(b), ",")
+	}
 	if !same(base, with("x", 50.0)) || !same(base, with("name", "b")) {
 		t.Error("moving or renaming a card changed its code")
 	}
