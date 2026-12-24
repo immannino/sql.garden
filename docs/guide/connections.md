@@ -83,6 +83,16 @@ Connections are desktop only, environments included. The [browser sandbox](/guid
 
 Once a database is connected, query cards, test cards, charts with their own SQL and the query panel offer a menu that starts on **Canvas** (the tables on your canvas). Pick a database and schema there and write table names without the `name.schema.` prefix.
 
+### On the Postgres server
+
+A Postgres connection also has its own entry, such as **prod (Postgres)**. With it, your SQL goes to the server as it is:
+
+- Write Postgres SQL, including `pg_stat_activity` and other things DuckDB doesn't have. Names resolve as they do in `psql`.
+- The server does the filtering, joining and sorting, so large tables are much faster to query.
+- Your canvas tables aren't visible to it. To join them with Postgres data, pick a schema instead.
+- One statement at a time.
+- On a read-only connection, reading stops at the rows shown, and the count reads **1,000+**. A connection that can write runs the statement to the end.
+
 - The choice is saved with the card, in canvas files and in workspace folders. If the connection isn't there, the card fails with an error; it never falls back to a local table of the same name.
 - **View** and **→ Data** work on local tables only, so they're off while a card runs against a connection.
 - `sqlgarden run` and `sqlgarden test` don't connect to databases, and report an error for these cards. The browser version does too.

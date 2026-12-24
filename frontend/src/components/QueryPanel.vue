@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rowCountLabel } from '../lib/rows'
 import ConnectionSelect from './ConnectionSelect.vue'
 import type { Connection } from '../lib/connection'
 import { ref, watch } from 'vue'
@@ -266,7 +267,7 @@ defineExpose({ refreshStats })
         <template v-else-if="result">
           <div class="results-meta">
             <span class="meta-rows">
-              {{ result.rowCount.toLocaleString() }} {{ result.rowCount === 1 ? 'row' : 'rows' }}
+              {{ rowCountLabel(result.rowCount, result.more) }} {{ result.rowCount === 1 ? 'row' : 'rows' }}
             </span>
             <span class="meta-time">{{ result.durationMs.toFixed(1) }}ms</span>
             <div class="meta-actions">

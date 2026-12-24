@@ -2,12 +2,15 @@
 // schema pane and the query panes' connection picker.
 import { computed, ref } from 'vue'
 import { useDuckDB } from './useDuckDB'
+import { IS_DESKTOP } from '../lib/env'
 
 export interface TableInfo { catalog: string; schema: string; table: string; columns: { name: string; type: string }[] }
 export interface Target { catalog: string; schema: string }
 
 const tables = ref<TableInfo[]>([])
 const error = ref('')
+/** Connected Postgres databases, whose SQL can run on the server. */
+const servers = ref<string[]>([])
 
 export const isLocal = (t: { catalog: string; schema: string }) =>
   t.schema === 'main' && (t.catalog === 'memory' || t.catalog === 'temp')
@@ -27,7 +30,7 @@ const targets = computed<Target[]>(() => {
       seen.set(`${t.catalog}\n${t.schema}`, { catalog: t.catalog, schema: t.schema })
     }
   }
-  return [...seen.values()]
+  return [...servers.value.map((catalog) => ({ catalog, schema: '' })), ...seen.values()]
 })
 
 // Every card with a picker asks on mount; they share one read.
@@ -37,6 +40,15 @@ const refresh = () => (pending ??= read().finally(() => { pending = null }))
 async function read() {
   const { queryPreview } = useDuckDB()
   error.value = ''
+  // First, and apart: it's quick, while listing a remote database's columns isn't.
+  if (IS_DESKTOP) {
+    try {
+      const { ServerConnections } = await import('../../bindings/sql.garden/app')
+      servers.value = (await ServerConnections()) ?? []
+    } catch {
+      servers.value = []
+    }
+  }
   try {
     const r = await queryPreview(
       `SELECT table_catalog, table_schema, table_name, column_name, data_type FROM information_schema.columns ORDER BY 1, 2, 3, ordinal_position`,

@@ -488,7 +488,8 @@ export function QueryPreview(query: string, maxRows: number): $CancellablePromis
 
 /**
  * QueryPreviewIn is QueryPreview run against a connected database: unqualified
- * table names resolve in catalog.schema first, then in the local tables.
+ * table names resolve in catalog.schema first, then in the local tables. With
+ * no schema, the SQL is sent to the Postgres server behind catalog as it is.
  */
 export function QueryPreviewIn(catalog: string, schema: string, query: string, maxRows: number): $CancellablePromise<$models.QueryResult> {
     return $Call.ByID(1860811830, catalog, schema, query, maxRows);
@@ -583,6 +584,14 @@ export function SaveTableData(tableName: string): $CancellablePromise<void> {
 
 export function SendAIMessage(history: $models.AIChatMessage[] | null): $CancellablePromise<$models.AIResponse> {
     return $Call.ByID(1863844984, history);
+}
+
+/**
+ * ServerConnections lists the connected Postgres databases whose cards can run
+ * on the server.
+ */
+export function ServerConnections(): $CancellablePromise<string[] | null> {
+    return $Call.ByID(1179148407);
 }
 
 /**

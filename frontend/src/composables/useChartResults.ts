@@ -8,6 +8,8 @@ export interface ChartResult {
   /** Total rows the query produced; rows may hold only the first RESULT_ROW_LIMIT. */
   totalRows?: number
   truncated?: boolean
+  /** There are more rows than totalRows. */
+  more?: boolean
   /** Inline SQL that produced this result (runtime only). Lets a remounted
    *  card reuse the result instead of re-querying. */
   sql?: string

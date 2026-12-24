@@ -26,6 +26,8 @@ export interface QueryResult {
   durationMs: number
   /** True when rows holds only the first `maxRows` of rowCount (queryPreview). */
   truncated?: boolean
+  /** There are more rows than rowCount: a server query stops reading at the rows shown. */
+  more?: boolean
 }
 
 async function init(): Promise<void> {

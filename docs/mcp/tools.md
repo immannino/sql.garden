@@ -144,7 +144,7 @@ Add a SQL query node to the canvas.
 | `name` | string | ✓ | Display label for the node |
 | `sql` | string | ✓ | SQL to populate the node |
 | `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
-| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`) |
+| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 Returns a node ID — pass it as `source_id` to `add_chart_node`.
@@ -167,7 +167,7 @@ Add a chart node that visualizes query results (or renders a Mermaid diagram).
 | `mermaid_code` | string | | Mermaid diagram syntax (required when `chart_type` is `mermaid`; omit `sql` and `source_id`) |
 | `matrix_columns` | string[] | | Ordered list of 2+ numeric column names to plot pairwise (required when `chart_type` is `scatter-matrix`) |
 | `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
-| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`) |
+| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Chart types:**
@@ -273,7 +273,7 @@ Create a TestNode that runs a SQL query on a schedule or manually and validates 
 | `sql` | string | | SQL that returns the rows that break the rule. The test passes when it returns no rows; other checks (a value, a row count) are set in the app |
 | `interval` | number | | Auto-run interval in seconds; `0` = manual only (default) |
 | `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
-| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`) |
+| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Example:**

@@ -33,6 +33,8 @@ Your local tables still work by name; where both have a table of that name, the 
 
 **Add to canvas** turns a query or chart into a card on the canvas.
 
+For Postgres, choose the connection itself, such as **prod (Postgres)**, to [run Postgres SQL on the server](/guide/connections#on-the-postgres-server). It's much faster on large tables.
+
 ## Running queries
 
 - **Part of a query:** highlight some text and **Run** becomes **Run selection**. The query panel on the canvas does the same.

@@ -265,6 +265,11 @@ export interface QueryResult {
     "durationMs": number;
 
     /**
+     * More: there are more rows than RowCount; reading stopped there.
+     */
+    "more"?: boolean;
+
+    /**
      * Truncated is true when Rows holds only the first maxRows of RowCount
      * (QueryPreview). Query never truncates.
      */
