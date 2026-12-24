@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boundSql } from '../composables/useParams'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
 import { connectionKey, type Connection } from '../lib/connection'
@@ -147,7 +148,7 @@ async function runInline() {
   runError.value = null
   setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql, undefined, node.value.connection)
+    const result = await queryPreview(boundSql(node.value, sql), undefined, node.value.connection)
     setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(node.value.connection)}\n${sql}` })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
@@ -187,7 +188,7 @@ async function runLinked() {
   if (!sql) { isRunning.value = false; return }
   setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql, undefined, sourceNode.connection)
+    const result = await queryPreview(boundSql(sourceNode, sql), undefined, sourceNode.connection)
     setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)

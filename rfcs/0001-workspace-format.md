@@ -98,7 +98,7 @@ The file name is `<slug>.<kind>.<ext>`. The slug is readable and changes when yo
 
 | Kind | Extension | Content |
 |---|---|---|
-| query | `.query.sql` | SQL body, with a comment header |
+| query | `.query.sql` | SQL body, with a comment header. A `-- param:` line ends the header: it declares a query variable and belongs to the SQL |
 | note (markdown) | `.note.md` | Markdown, with YAML front matter |
 | chart | `.chart.yml` | chart spec; `source:` node ID or inline `sql:` |
 | test | `.test.yml` | `sql`, assertion, schedule |

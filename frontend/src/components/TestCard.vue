@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boundSql } from '../composables/useParams'
 import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
@@ -170,7 +171,8 @@ async function runTest() {
     const sql = props.node.sql.trim()
     if (!sql) { runError.value = 'No SQL configured'; return }
     // Row-count checks need every row; a connection reports the total.
-    const result = props.node.connection ? await queryPreview(sql, 1_000_000_000, props.node.connection) : await query(sql)
+    const bound = boundSql(props.node, sql)
+    const result = props.node.connection ? await queryPreview(bound, 1_000_000_000, props.node.connection) : await query(bound)
     lastDuration.value = result.durationMs
     const passed = evaluate(result.rows)
     schemaStore.updateTestNode(props.node.id, {

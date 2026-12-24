@@ -316,7 +316,8 @@ func decodeNodeFile(kind string, b []byte) (Node, error) {
 		i := 0
 		for ; i < len(lines); i++ {
 			m := headerLine.FindStringSubmatch(strings.TrimSuffix(lines[i], "\n"))
-			if m == nil {
+			// `-- param:` declares a query variable: it's part of the SQL.
+			if m == nil || m[1] == "param" {
 				break
 			}
 			var v any

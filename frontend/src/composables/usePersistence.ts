@@ -1,4 +1,5 @@
 import { toRaw } from 'vue'
+import { boundSql } from './useParams'
 import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
 import { useDuckDB } from './useDuckDB'
 import { useSchemaStore } from '../stores/schema'
@@ -166,8 +167,8 @@ function useDesktopPersistence() {
           schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, asTable: entry.asTable === true || undefined, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
           if (entry.isView && entry.sql?.trim()) {
             import('../../bindings/sql.garden/app').then(({ CreateView }) =>
-              CreateView(entry.name, entry.sql).catch(console.warn)
-            )
+              CreateView(entry.name, boundSql(entry)).catch(console.warn)
+            ).catch(console.warn)
           }
         } else if (kind === 'markdown') {
           const m: Omit<MarkdownNode, 'kind' | 'color'> & { color?: string } = {

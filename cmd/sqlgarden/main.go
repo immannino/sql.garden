@@ -19,6 +19,7 @@ import (
 	"github.com/urfave/cli/v3"
 	_ "modernc.org/sqlite"
 
+	"sql.garden/internal/params"
 	"sql.garden/internal/workspace"
 )
 
@@ -200,7 +201,11 @@ func loadWorkspace(db *sql.DB, dir string, st workspace.State) []string {
 		var next []view
 		var lastErr = map[string]error{}
 		for _, v := range pending {
-			if _, err := db.Exec(fmt.Sprintf(`CREATE OR REPLACE VIEW %s AS %s`, ident(v.name), v.sql)); err != nil {
+			q, err := params.Bind(v.sql, nil, params.DuckDB)
+			if err == nil {
+				_, err = db.Exec(fmt.Sprintf(`CREATE OR REPLACE VIEW %s AS %s`, ident(v.name), q))
+			}
+			if err != nil {
 				next = append(next, v)
 				lastErr[v.name] = err
 			}
@@ -227,6 +232,11 @@ func runTest(db *sql.DB, canvas string, n workspace.Node) testResult {
 	}
 	if on := connectionOf(n); on != "" {
 		r.Status, r.Detail = "error", "runs against the connection "+on+", which sqlgarden doesn't connect; run it in the app"
+		return r
+	}
+	q, err := params.Bind(q, nil, params.DuckDB) // variables take their defaults
+	if err != nil {
+		r.Status, r.Detail = "error", err.Error()
 		return r
 	}
 	rows, err := queryRows(db, q)

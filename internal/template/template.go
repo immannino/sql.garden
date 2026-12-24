@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"sql.garden/internal/params"
 	"sql.garden/internal/workspace"
 	"sql.garden/sampledata"
 )
@@ -363,6 +364,7 @@ func runSQLChecks(openEngine func() (Engine, error), tables []TableSource, nodes
 	}
 
 	queries, tests := 0, 0
+	eng = withDefaults{eng}
 	for _, n := range nodes {
 		kind, _ := n["kind"].(string)
 		label := workspaceNodeLabel(n)
@@ -449,4 +451,16 @@ func formatBytes(n int64) string {
 	default:
 		return fmt.Sprintf("%d B", n)
 	}
+}
+
+// withDefaults runs SQL the way a card without typed values does: its variables
+// take their defaults.
+type withDefaults struct{ Engine }
+
+func (e withDefaults) Query(q string) ([][]any, error) {
+	q, err := params.Bind(q, nil, params.DuckDB)
+	if err != nil {
+		return nil, err
+	}
+	return e.Engine.Query(q)
 }

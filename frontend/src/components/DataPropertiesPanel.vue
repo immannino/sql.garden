@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import AppSelect from './AppSelect.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -117,7 +118,8 @@ async function removeCast(colName: string) {
   if (sql) {
     const safe = n.name.replace(/"/g, '""')
     try {
-      await snapshotTable(n.name, sql, sourceNode?.kind === 'query' ? sourceNode.connection : n.sourceConnection)
+      const connection = sourceNode?.kind === 'query' ? sourceNode.connection : n.sourceConnection
+      await snapshotTable(n.name, boundSql({ id: sourceNode?.id, sql, connection }), connection)
       for (const [cn, cast] of Object.entries(newCasts)) {
         const sc = cn.replace(/"/g, '""')
         const s = cast.expr

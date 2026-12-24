@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boundSql } from '../composables/useParams'
 import { rowCountLabel } from '../lib/rows'
 import { formatDuration } from '../lib/duration'
 import { connectionKey } from '../lib/connection'
@@ -122,7 +123,7 @@ async function runInline() {
   isRunning.value = true
   setChartResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql, undefined, props.node.connection)
+    const result = await queryPreview(boundSql(props.node, sql), undefined, props.node.connection)
     setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false, sql: cacheKey() })
   } catch (err) {
     setChartResult(props.node.id, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
@@ -159,7 +160,7 @@ async function runLinked() {
   isRunning.value = true
   setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(sql, undefined, sourceNode.connection)
+    const result = await queryPreview(boundSql(sourceNode, sql), undefined, sourceNode.connection)
     setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)

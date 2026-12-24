@@ -1,0 +1,258 @@
+[
+ {
+  "name": "no variables",
+  "sql": "SELECT 1 -- @x\n",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT 1 -- @x\n",
+  "params": []
+ },
+ {
+  "name": "at name",
+  "sql": "SELECT * FROM t WHERE a = @a",
+  "values": {
+   "a": "x"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT * FROM t WHERE a = 'x'",
+  "params": [
+   "a"
+  ]
+ },
+ {
+  "name": "dollar name and number",
+  "sql": "SELECT $1, $who, $1",
+  "values": {
+   "$1": "7",
+   "who": "me"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT '7', 'me', '7'",
+  "params": [
+   "$1",
+   "who"
+  ]
+ },
+ {
+  "name": "sqlc forms",
+  "sql": "SELECT sqlc.arg(a), SQLC.ARG('b'), sqlc.narg( c )",
+  "values": {
+   "a": "1",
+   "b": "2"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT '1', '2', NULL",
+  "params": [
+   "a",
+   "b",
+   "c"
+  ]
+ },
+ {
+  "name": "quote in value",
+  "sql": "SELECT @a",
+  "values": {
+   "a": "'; DROP TABLE t; --"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT '''; DROP TABLE t; --'"
+ },
+ {
+  "name": "backslash on postgres",
+  "sql": "SELECT @a",
+  "values": {
+   "a": "a\\'b"
+  },
+  "dialect": "postgres",
+  "out": "SELECT E'a\\\\''b'"
+ },
+ {
+  "name": "backslash on duckdb",
+  "sql": "SELECT @a",
+  "values": {
+   "a": "a\\'b"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT 'a\\''b'"
+ },
+ {
+  "name": "strings and names are left alone",
+  "sql": "SELECT 'a@b.com', '$1', \"@col\", 'it''s @x'",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT 'a@b.com', '$1', \"@col\", 'it''s @x'",
+  "params": []
+ },
+ {
+  "name": "comments are left alone",
+  "sql": "SELECT 1 -- $1 @a\n/* @b /* @c */ $d */",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT 1 -- $1 @a\n/* @b /* @c */ $d */",
+  "params": []
+ },
+ {
+  "name": "dollar quoted",
+  "sql": "SELECT $$ @a $1 $$, $q$ $$ @b $q$",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT $$ @a $1 $$, $q$ $$ @b $q$",
+  "params": []
+ },
+ {
+  "name": "escape string",
+  "sql": "SELECT E'\\' @a', @b",
+  "values": {
+   "b": "2"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT E'\\' @a', '2'",
+  "params": [
+   "b"
+  ]
+ },
+ {
+  "name": "postgres operators",
+  "sql": "SELECT a @> b, a <@ b, a<@b, v @@ q, j @? p",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT a @> b, a <@ b, a<@b, v @@ q, j @? p",
+  "params": []
+ },
+ {
+  "name": "dollar inside a name",
+  "sql": "SELECT a$b, x@y",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT a$b, x@y",
+  "params": []
+ },
+ {
+  "name": "prepare keeps its own",
+  "sql": "PREPARE q AS SELECT $1",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "PREPARE q AS SELECT $1",
+  "params": []
+ },
+ {
+  "name": "cast after a variable",
+  "sql": "SELECT @d::date",
+  "values": {
+   "d": "2026-01-01"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT '2026-01-01'::date"
+ },
+ {
+  "name": "default",
+  "sql": "-- param: since = 2026-01-01\nSELECT @since",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "-- param: since = 2026-01-01\nSELECT '2026-01-01'"
+ },
+ {
+  "name": "value beats default",
+  "sql": "-- param: s = a\nSELECT @s",
+  "values": {
+   "s": "b"
+  },
+  "dialect": "duckdb",
+  "out": "-- param: s = a\nSELECT 'b'"
+ },
+ {
+  "name": "empty value uses default",
+  "sql": "-- param: s = 'x y'\nSELECT @s",
+  "values": {
+   "s": ""
+  },
+  "dialect": "duckdb",
+  "out": "-- param: s = 'x y'\nSELECT 'x y'"
+ },
+ {
+  "name": "empty string default",
+  "sql": "-- param: s = ''\nSELECT @s",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "-- param: s = ''\nSELECT ''"
+ },
+ {
+  "name": "null default",
+  "sql": "-- param: s = null\nSELECT @s",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "-- param: s = null\nSELECT NULL"
+ },
+ {
+  "name": "int",
+  "sql": "-- param: n int = 10\nSELECT 1 LIMIT @n",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "-- param: n int = 10\nSELECT 1 LIMIT 10"
+ },
+ {
+  "name": "negative number is bracketed",
+  "sql": "-- param: n number\nSELECT 5-@n",
+  "values": {
+   "n": "-1.5"
+  },
+  "dialect": "duckdb",
+  "out": "-- param: n number\nSELECT 5-(-1.5)"
+ },
+ {
+  "name": "int refuses text",
+  "sql": "-- param: n int\nSELECT @n",
+  "values": {
+   "n": "1 OR 1=1"
+  },
+  "dialect": "duckdb",
+  "error": "n must be a whole number"
+ },
+ {
+  "name": "bool",
+  "sql": "-- param: b bool\nSELECT @b",
+  "values": {
+   "b": "True"
+  },
+  "dialect": "duckdb",
+  "out": "-- param: b bool\nSELECT TRUE"
+ },
+ {
+  "name": "positional header",
+  "sql": "-- param: $1 int = 3\nSELECT $1",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "-- param: $1 int = 3\nSELECT 3"
+ },
+ {
+  "name": "missing",
+  "sql": "SELECT @a, @b",
+  "values": {},
+  "dialect": "duckdb",
+  "error": "set a value for a, b"
+ },
+ {
+  "name": "narg also used as arg is required",
+  "sql": "SELECT sqlc.narg(a), @a",
+  "values": {},
+  "dialect": "duckdb",
+  "error": "set a value for a"
+ },
+ {
+  "name": "unicode around",
+  "sql": "SELECT 'é', @a, 'ü'",
+  "values": {
+   "a": "ñ"
+  },
+  "dialect": "duckdb",
+  "out": "SELECT 'é', 'ñ', 'ü'"
+ },
+ {
+  "name": "unterminated string",
+  "sql": "SELECT 'abc @a",
+  "values": {},
+  "dialect": "duckdb",
+  "out": "SELECT 'abc @a",
+  "params": []
+ }
+]

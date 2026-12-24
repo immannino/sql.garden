@@ -20,6 +20,7 @@ import (
 	"github.com/urfave/cli/v3"
 	"gopkg.in/yaml.v3"
 
+	"sql.garden/internal/params"
 	"sql.garden/internal/workspace"
 )
 
@@ -244,7 +245,10 @@ func runCommand() *cli.Command {
 		Name:      "run",
 		Usage:     "Run a query node, or SQL with -e, against the workspace's tables and views",
 		ArgsUsage: "<query name or id>",
+		// A value may hold commas: one --param is one variable.
+		DisableSliceFlagSeparator: true,
 		Flags: []cli.Flag{
+			&cli.StringSliceFlag{Name: "param", Aliases: []string{"p"}, Usage: "set a query variable, as `name=value` (repeatable)"},
 			&cli.StringFlag{Name: "execute", Aliases: []string{"e"}, Usage: "run this `SQL` instead of a query node"},
 			&cli.StringFlag{Name: "format", Aliases: []string{"f"}, Usage: "table, csv or json", Value: "table"},
 			&cli.IntFlag{Name: "limit", Usage: "print at most this many rows (0: all; the table format defaults to 100)", Value: -1},
@@ -287,6 +291,10 @@ func runAction(_ context.Context, cmd *cli.Command) error {
 		}
 		sqlText = q.sql
 	}
+	sqlText, err = bindArgs(sqlText, cmd.StringSlice("param"))
+	if err != nil {
+		return exit(exitUsage, "%v", err)
+	}
 	db, err := sql.Open("duckdb", "")
 	if err != nil {
 		return exit(exitBroken, "opening DuckDB: %v", err)
@@ -301,6 +309,30 @@ func runAction(_ context.Context, cmd *cli.Command) error {
 		return exit(exitFailed, "%v", err)
 	}
 	return printRows(out(cmd), errw(cmd), format, cols, rows, total)
+}
+
+// bindArgs fills in a query's variables from --param name=value.
+func bindArgs(q string, args []string) (string, error) {
+	declared := map[string]bool{}
+	for _, p := range params.List(q) {
+		declared[p.Name] = true
+	}
+	values := map[string]string{}
+	for _, a := range args {
+		name, value, ok := strings.Cut(a, "=")
+		if !ok {
+			return "", fmt.Errorf("--param takes name=value, not %q", a)
+		}
+		// 1 means $1, which is awkward to type in a shell.
+		if !declared[name] && declared["$"+name] {
+			name = "$" + name
+		}
+		if !declared[name] {
+			return "", fmt.Errorf("the query has no variable %q", name)
+		}
+		values[name] = value
+	}
+	return params.Bind(q, values, params.DuckDB)
 }
 
 // queryTable runs q and returns its columns and up to limit rows (0: all),

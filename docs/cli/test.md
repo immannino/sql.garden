@@ -24,6 +24,8 @@ Assertions match the desktop app:
 | `row_count` | The returned row count satisfies `operator` and `expected` |
 | `scalar_equals` | The first cell of the first row satisfies `operator` and `expected` |
 
+[Query variables](/guide/variables) take their defaults, so give each one in a test a `-- param:` default.
+
 Any `schedule:` field on a test node is ignored; scheduling is handled by CI or cron.
 
 ## Options
