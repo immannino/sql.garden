@@ -567,3 +567,28 @@ func TestInitSampleDatasetTemplates(t *testing.T) {
 		})
 	}
 }
+
+func TestTestFailsWhenAFileDoesNotLoad(t *testing.T) {
+	dir := t.TempDir()
+	if code, _, stderr := runCLI("init", "-t", "sample", dir); code != 0 {
+		t.Fatalf("init: %s", stderr)
+	}
+	tests, _ := filepath.Glob(filepath.Join(dir, "canvases", "*", "nodes", "*.test.yml"))
+	if len(tests) != 1 {
+		t.Fatalf("want one test file, got %v", tests)
+	}
+	if err := os.WriteFile(tests[0], []byte("name: no id\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, stdout, stderr := runCLI("test", "-w", dir)
+	if code != exitFailed {
+		t.Fatalf("exit = %d, want %d\n%s%s", code, exitFailed, stdout, stderr)
+	}
+	if !strings.Contains(stderr, "missing `id`") || !strings.Contains(stdout, "1 workspace error(s)") {
+		t.Fatalf("output:\n%s%s", stdout, stderr)
+	}
+	_, stdout, _ = runCLI("test", "--json", "-w", dir)
+	if !strings.Contains(stdout, `"errors": [`) || !strings.Contains(stdout, "missing `id`") {
+		t.Fatalf("json: %s", stdout)
+	}
+}
