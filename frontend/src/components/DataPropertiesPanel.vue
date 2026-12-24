@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { snapshotTable } from '../composables/useSnapshot'
 import AppSelect from './AppSelect.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useDataPanel } from '../composables/useDataPanel'
@@ -116,7 +117,7 @@ async function removeCast(colName: string) {
   if (sql) {
     const safe = n.name.replace(/"/g, '""')
     try {
-      await exec(`CREATE OR REPLACE TABLE "${safe}" AS (${sql})`)
+      await snapshotTable(n.name, sql, sourceNode?.kind === 'query' ? sourceNode.connection : n.sourceConnection)
       for (const [cn, cast] of Object.entries(newCasts)) {
         const sc = cn.replace(/"/g, '""')
         const s = cast.expr

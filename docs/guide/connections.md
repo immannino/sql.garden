@@ -113,7 +113,8 @@ SELECT segment, sum(amount) FROM recent_orders JOIN customer_segments USING (cus
 - It's desktop only, and `sqlgarden` doesn't have these tables.
 
 - The choice is saved with the card, in canvas files and in workspace folders. If the connection isn't there, the card fails with an error; it never falls back to a local table of the same name.
-- **View** and **→ Data** work on local tables only, so they're off while a card runs against a connection.
+- **→ Data** copies the result into a table on your canvas, which is saved like other tables. Refreshing it runs the SQL against the connection again. A server result over 1,000,000 rows is refused.
+- **View** works on local tables only, so it's off while a card runs against a connection.
 - `sqlgarden run` and `sqlgarden test` don't connect to databases, and report an error for these cards. The browser version does too.
 - Versions of sql.garden before this one ignore the choice and run the SQL locally.
 

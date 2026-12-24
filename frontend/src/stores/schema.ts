@@ -155,6 +155,7 @@ export interface DataNode {
   rowCount?: number
   sourceId?: string     // QueryNode that created this
   sourceSql?: string    // SQL used at materialize time — for stale detection
+  sourceConnection?: Connection // where that SQL ran; none: the canvas's tables
   w?: number
   h?: number
   viewMode?: ViewMode
@@ -483,7 +484,7 @@ export const useSchemaStore = defineStore('schema', () => {
     if (n?.kind === 'ingest') Object.assign(n, updates)
   }
 
-  function updateDataNode(id: string, updates: Partial<Pick<DataNode, 'columns' | 'rowCount' | 'sourceSql' | 'name' | 'columnCasts'>>) {
+  function updateDataNode(id: string, updates: Partial<Pick<DataNode, 'columns' | 'rowCount' | 'sourceSql' | 'sourceConnection' | 'name' | 'columnCasts'>>) {
     const n = nodes.value.find((n) => n.id === id)
     if (n?.kind === 'data') Object.assign(n, updates)
   }

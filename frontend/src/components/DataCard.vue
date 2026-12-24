@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { snapshotTable } from '../composables/useSnapshot'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import type { DataNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
@@ -132,7 +133,9 @@ async function refresh(e: MouseEvent) {
   refreshError.value = null
   const safe = props.node.name.replace(/"/g, '""')
   try {
-    await exec(`CREATE OR REPLACE TABLE "${safe}" AS (${sql})`)
+    // Where the source card runs now; without one, where it ran when copied.
+    const connection = sourceNode?.kind === 'query' ? sourceNode.connection : props.node.sourceConnection
+    await snapshotTable(props.node.name, sql, connection && { ...connection })
     // Re-apply column casts
     if (props.node.columnCasts) {
       for (const [colName, cast] of Object.entries(props.node.columnCasts)) {
@@ -149,7 +152,7 @@ async function refresh(e: MouseEvent) {
     ])
     const rowCount = Number(countResult.rows[0]?.n ?? 0)
     const newSql = sourceNode?.kind === 'query' ? sourceNode.sql.trim() : sql
-    schemaStore.updateDataNode(props.node.id, { columns, rowCount, sourceSql: newSql })
+    schemaStore.updateDataNode(props.node.id, { columns, rowCount, sourceSql: newSql, sourceConnection: connection && { ...connection } })
     // Invalidate cached query results so charts re-fetch on next render
     setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: false })
     if (IS_DESKTOP) {

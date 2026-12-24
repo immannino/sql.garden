@@ -944,7 +944,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
         rowCount = Number(rc.rows[0]?.n ?? 0)
       }
       if (node.kind === 'data') {
-        schemaStore.addDataNode({ ...base, name, columns, rowCount, columnCasts: node.columnCasts, sourceSql: node.sourceSql })
+        schemaStore.addDataNode({ ...base, name, columns, rowCount, columnCasts: node.columnCasts, sourceSql: node.sourceSql, sourceConnection: node.sourceConnection })
       } else {
         schemaStore.addTable({ ...base, name, columns, rowCount, columnCasts: node.columnCasts })
       }
