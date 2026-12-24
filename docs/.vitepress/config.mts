@@ -60,6 +60,7 @@ export default defineConfig({
               { text: 'new', link: '/cli/new' },
               { text: 'run', link: '/cli/run' },
               { text: 'info', link: '/cli/info' },
+              { text: 'ls', link: '/cli/ls' },
               { text: 'import', link: '/cli/import' },
               { text: 'test', link: '/cli/test' },
               { text: 'lint', link: '/cli/lint' },

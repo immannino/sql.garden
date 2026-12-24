@@ -41,4 +41,4 @@ sqlgarden info --json | jq '.tables[].name'
 
 ## See also
 
-[`run`](/cli/run) · [Workspace folders](/guide/workspaces)
+[`ls`](/cli/ls) · [`run`](/cli/run) · [Workspace folders](/guide/workspaces)

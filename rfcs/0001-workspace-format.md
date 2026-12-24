@@ -237,6 +237,7 @@ sqlgarden lint     [<workspace>]        # schema + reference checks (was: valida
 sqlgarden test     [<workspace>]        # runs test nodes; exit 1 if any fail (was: check)
 sqlgarden audit    [<workspace>]        # lint + secrets, unset env vars, missing or large data
 sqlgarden info     [<workspace>]
+sqlgarden ls       [<workspace>]        # cards, ids and variables
 sqlgarden import   <state.db> [<workspace>]
 sqlgarden export   <workspace> --format json|csv|parquet   # not built yet
 ```
