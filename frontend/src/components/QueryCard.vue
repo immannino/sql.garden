@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { snapshotTable } from '../composables/useSnapshot'
 import { rowCountLabel } from '../lib/rows'
 import { markStale } from '../composables/useRunAll'
 import { dropServerTable, fillServerTable, isServerTable, readsTable } from '../composables/useServerTables'
@@ -464,11 +465,12 @@ function startMaterialize(e: MouseEvent) {
 async function commitMaterialize() {
   const name = materializeName.value.trim()
   isMaterializing.value = false
-  if (!name || !localSql.value.trim() || props.node.connection) return
+  if (!name || !localSql.value.trim()) return
   const sql = localSql.value.trim().replace(/;+$/, '')
   const safe = name.replace(/"/g, '""')
+  const connection = props.node.connection && { ...props.node.connection }
   try {
-    await exec(`CREATE OR REPLACE TABLE "${safe}" AS (${sql})`)
+    await snapshotTable(name, sql, connection)
     const [columns, countResult] = await Promise.all([
       getTableInfo(name),
       query(`SELECT COUNT(*) AS n FROM "${safe}"`),
@@ -483,6 +485,7 @@ async function commitMaterialize() {
       rowCount,
       sourceId: props.node.id,
       sourceSql: sql,
+      sourceConnection: connection,
     })
     if (IS_DESKTOP) {
       const { SaveTableData } = await import('../../bindings/sql.garden/app')
@@ -782,9 +785,8 @@ onUnmounted(() => {
       <button
         v-else
         class="ghost-btn"
-        :title="node.connection ? 'Only for cards on local tables' : 'Materialize query result as a data table node'"
-        @mousedown.stop
-        :disabled="!!node.connection" @click.stop="startMaterialize"
+        title="Materialize query result as a data table node"
+        @mousedown.stop @click.stop="startMaterialize"
       >
         <svg viewBox="0 0 10 10" fill="none">
           <ellipse cx="5" cy="3" rx="3" ry="1.2" stroke="currentColor" stroke-width="1.1"/>
@@ -1013,6 +1015,17 @@ onUnmounted(() => {
             Chart
           </button>
           <button
+            v-if="node.connection && !node.connection.schema"
+            class="ghost-btn"
+            :class="{ 'view-active': node.asTable }"
+            :title="node.asTable ? 'Stop using the result as a table' : `Use the whole result as a DuckDB table named ${node.name}`"
+            :disabled="isRunning"
+            @click.stop="toggleTable"
+          >
+            Table
+          </button>
+          <button
+            v-else
             class="ghost-btn"
             :class="{ 'view-active': node.isView }"
             :title="node.isView ? 'Drop DuckDB VIEW' : 'Publish as DuckDB VIEW'"
@@ -1035,7 +1048,7 @@ onUnmounted(() => {
               @blur="commitMaterialize"
             />
           </template>
-          <button v-else class="ghost-btn" :title="node.connection ? 'Only for cards on local tables' : 'Materialize query result as a data table node'" :disabled="!!node.connection" @click.stop="startMaterialize">
+          <button v-else class="ghost-btn" title="Materialize query result as a data table node" @click.stop="startMaterialize">
             <svg viewBox="0 0 10 10" fill="none">
               <ellipse cx="5" cy="3" rx="3" ry="1.2" stroke="currentColor" stroke-width="1.1"/>
               <path d="M2 3v3.8c0 .66 1.34 1.2 3 1.2s3-.54 3-1.2V3" stroke="currentColor" stroke-width="1.1"/>
