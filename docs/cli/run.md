@@ -2,7 +2,7 @@
 
 Execute a query and print its results.
 
-Query nodes configured to run against an external database connection are rejected because `sqlgarden` doesn't open database connections.
+With `--on`, the SQL goes to a Postgres server instead. See [Run on a Postgres server](#run-on-a-postgres-server).
 
 ## Usage
 
@@ -15,7 +15,7 @@ sqlgarden run [options] -e <sql>
 
 Looks up a query node by name (case-insensitive) or ID, executes it, and prints the results. Pass `-e` to execute inline SQL instead.
 
-Queries have access to the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, matching [`sqlgarden test`](/cli/test). Queries that target database connections must be run inside the desktop app.
+Without `--on`, queries have access to the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, matching [`sqlgarden test`](/cli/test).
 
 ## Options
 
@@ -24,9 +24,26 @@ Queries have access to the workspace's saved tables (`data/*.parquet`) and query
 | `-e`, `--execute <sql>` | Execute inline SQL instead of a saved query node | |
 | `-f`, `--format <format>` | Output format: `table`, `csv`, or `json` | `table` |
 | `-p`, `--param <name=value>` | Set a [query variable](/guide/variables); repeat for more. Unset ones take their default | |
+| `--on <connection>` | Send the SQL to this [saved Postgres connection](/cli/connection), by name or alias | |
+| `--app-dir <folder>` | Where the app keeps its data | the app's folder |
 | `--limit <n>` | Maximum rows to print (`0` for unlimited) | `100` for `table`, unlimited for `csv` and `json` |
 
-When `table` output is truncated, `run` prints the total row count to `stderr`.
+When `table` output is truncated, `run` prints a note to `stderr`.
+
+## Run on a Postgres server
+
+`--on` sends one statement, as written, to one of your [saved connections](/cli/connection):
+
+```sh
+sqlgarden run "Slow queries" --on prod
+sqlgarden run -e "SELECT count(*) FROM pg_stat_activity" --on prod
+```
+
+- It runs **read-only**, even if the connection allows writes in the app.
+- You always name the connection. A workspace's files can't choose which database receives their SQL.
+- It works for queries that run on the server in the app. Queries on a connection's schema, which run through DuckDB, still need the app.
+- [Query variables](/guide/variables) work with `--param`. With `-e`, no workspace is needed.
+- Ctrl+C cancels the query on the server.
 
 ## Examples
 
@@ -61,7 +78,7 @@ sqlgarden run "Big orders" --limit 0
 
 ## Exit status
 
-`0` on success; `1` if the query fails; `2` if no query matches the name or the name is ambiguous (pass the node ID instead).
+`0` on success; `1` if the query or the connection fails; `2` for wrong usage, such as a name that matches no query or several (pass the node ID instead), or an unknown connection.
 
 ## See also
 
