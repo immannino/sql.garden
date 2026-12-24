@@ -108,6 +108,7 @@ type folderStore struct {
 
 	knownData  fingerprint     // data/*.parquet as the app last left it
 	dataWrites atomic.Int32    // table writes in progress
+	held       atomic.Bool     // new SQL awaits review: don't write the old canvas over it
 	listed     map[string]bool // tables in data/ at the last ListTableData
 	gone       []string        // tables whose file disappeared since then
 }
@@ -170,6 +171,10 @@ func (s *folderStore) SaveCanvasState(js string) error {
 		// The file wins; keep the app's version as an undo point.
 		s.keepUnsaved(js)
 		return fmt.Errorf("%w: %s", ErrChangedOnDisk, strings.Join(changed, ", "))
+	}
+	if s.held.Load() {
+		s.keepUnsaved(js)
+		return errSQLUnderReview
 	}
 	var st workspace.State
 	if err := json.Unmarshal([]byte(js), &st); err != nil {

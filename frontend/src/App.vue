@@ -56,7 +56,24 @@ import type * as main from '../bindings/sql.garden/models'
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
 const schemaStore = useSchemaStore()
 setServerTableSource(() => schemaStore.canvases.flatMap((c) => c.nodes.filter((n) => n.kind === 'query')))
-const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence()
+const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence({ reviewSQL })
+
+// SQL that arrived in the folder's files (a git pull, another editor) is shown
+// before it runs.
+const sqlReview = ref<{ nodes: BundleNode[]; done: (choice: 'once' | 'always' | 'close') => void } | null>(null)
+
+async function reviewSQL(state: string, changed: string) {
+  const { ApproveSQL, CloseWorkspaceFolder } = await import('../bindings/sql.garden/app')
+  const nodes = cleanNodes(JSON.parse(changed))
+  const choice = codeItems(nodes).length
+    ? await new Promise<'once' | 'always' | 'close'>((done) => { sqlReview.value = { nodes, done } })
+    : 'once'
+  sqlReview.value = null
+  if (choice !== 'close') return ApproveSQL(state, choice === 'always')
+  await CloseWorkspaceFolder()
+  window.location.reload()
+  await new Promise(() => {}) // the page is going away: load nothing more
+}
 const { markAppReady } = useAppReady()
 const { loadTheme, reloadTheme } = useTheme()
 const { selectedIds } = useSelection()
@@ -2338,6 +2355,15 @@ onUnmounted(async () => {
         purpose="open"
         @cancel="dismissWorkspaceReview"
         @confirm="approveWorkspaceReview"
+      />
+      <ImportReviewModal
+        v-if="sqlReview"
+        :source="workspace?.path ?? ''"
+        :nodes="sqlReview.nodes"
+        purpose="changed"
+        @cancel="sqlReview.done('close')"
+        @confirm="sqlReview.done('once')"
+        @always="sqlReview.done('always')"
       />
       <ImportReviewModal
         v-if="templateReview"

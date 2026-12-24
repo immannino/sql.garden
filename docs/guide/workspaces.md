@@ -25,7 +25,11 @@ Switching workspaces saves the current canvas first, closes its DuckDB tables, a
 
 A workspace's queries and charts run automatically on open, with access to your filesystem and network. Because of this, the first time you open an unrecognized folder that contains nodes, sql.garden displays its SQL and waits for you to click **Trust and Open** before loading anything. This applies to folders opened via [`sqlgarden open`](/cli/open), initialized with [`sqlgarden init`](/cli/init), or created by another tool.
 
-Trust is granted once per folder path. Later edits (such as a `git pull`) won't prompt again, so only trust folders whose updates you trust.
+### SQL that changes later
+
+When files in a trusted folder change outside sql.garden (a `git pull`, your editor, an agent) and bring SQL you haven't seen, the new and changed cards are shown before any of them run. The same applies if a card is pointed at another connection or put on a timer. Choose **Run** to accept them, or **Close Folder** to leave them unrun.
+
+SQL you write in the app never prompts, and neither do moving or renaming cards. If you don't want to review a folder's changes, for example one you edit in your own editor, choose **Always Trust This Folder**.
 
 ### Multiple windows
 
@@ -50,7 +54,7 @@ When a reload happens, a notification summarizes what changed without losing you
 - Press **⌘Z** on the active tab to undo back to the pre-reload canvas state.
 - The full pre-reload state across all tabs is backed up in `.garden/unsaved-canvas.json`.
 
-Your active tab and viewport position stay put, and queries rerun against the updated canvas.
+Your active tab and viewport position stay put, and queries rerun against the updated canvas. If the change brings [SQL you haven't seen](#sql-that-changes-later), you're shown it first.
 
 Tables live as files in `data/`:
 - Drop a Parquet file into `data/` to load it as a table named after the file.

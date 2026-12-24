@@ -15,6 +15,7 @@ import {
   ImportFromPath,
   RestoreSavedTables,
   KeepUnsavedCanvas,
+  UnapprovedSQL,
   // Legacy migration only — remove once all users are on SQLite persistence
   ImportFileFromBase64,
 } from '../../bindings/sql.garden/app'
@@ -49,7 +50,7 @@ function idbGet(key: string): Promise<Uint8Array | undefined> {
 
 // ── Persistence ───────────────────────────────────────────────────────────────
 
-function useDesktopPersistence() {
+function useDesktopPersistence(options?: PersistenceOptions) {
   const { query, exec, getTableInfo } = useDuckDB()
   const schemaStore = useSchemaStore()
 
@@ -373,11 +374,23 @@ function useDesktopPersistence() {
     return false
   }
 
+  /** The saved canvas state, once any SQL in it that's new to the user has
+   *  been reviewed. Nothing may be restored (and so run) before that. */
+  async function loadReviewedState(): Promise<string> {
+    const raw = await LoadCanvasState()
+    const changed = raw ? await UnapprovedSQL(raw) : ''
+    if (changed) {
+      if (!options) throw new Error('this workspace has SQL waiting for review')
+      await options.reviewSQL(raw, changed)
+    }
+    return raw
+  }
+
   // ── Public entry point ──────────────────────────────────────────────────────
 
   async function loadAll(): Promise<boolean> {
     // Primary: SQLite
-    const sqliteRaw = await LoadCanvasState()
+    const sqliteRaw = await loadReviewedState()
     if (sqliteRaw) {
       return restoreFromSQLite(sqliteRaw)
     }
@@ -417,7 +430,7 @@ function useDesktopPersistence() {
 
     let undoable = false
     try {
-      const raw = await LoadCanvasState()
+      const raw = await loadReviewedState()
       if (raw) await restoreFromSQLite(raw)
       for (const [id, vp] of views) if (vp) schemaStore.saveViewport(id, vp)
       if (schemaStore.canvases.some(c => c.id === activeId)) {
@@ -444,7 +457,12 @@ function useDesktopPersistence() {
   return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }
 
-export function usePersistence() {
+export interface PersistenceOptions {
+  /** Shows the folder's new cards (JSON); resolves once the user accepts them. */
+  reviewSQL: (state: string, changed: string) => Promise<void>
+}
+
+export function usePersistence(options?: PersistenceOptions) {
   if (!IS_DESKTOP) return usePersistenceWeb()
-  return useDesktopPersistence()
+  return useDesktopPersistence(options)
 }

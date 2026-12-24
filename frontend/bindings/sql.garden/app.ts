@@ -20,6 +20,14 @@ import * as appstate$0 from "./internal/appstate/models.js";
 import * as $models from "./models.js";
 
 /**
+ * ApproveSQL records that the user looked at the state's SQL and wants it run.
+ * With always, this folder isn't reviewed again.
+ */
+export function ApproveSQL(state: string, always: boolean): $CancellablePromise<void> {
+    return $Call.ByID(4034278574, state, always);
+}
+
+/**
  * ApproveWorkspaceReview trusts a reviewed folder and opens it. The result
  * has Kind "" when the calling window stays as it is: the folder opened in
  * another window, or changed since the review and is up for review again.
@@ -639,6 +647,15 @@ export function TakePendingDeepLink(): $CancellablePromise<string> {
  */
 export function TakeWorkspaceReview(): $CancellablePromise<$models.WorkspaceReview | null> {
     return $Call.ByID(2171399527);
+}
+
+/**
+ * UnapprovedSQL returns, as a JSON array, the cards of a just-loaded canvas
+ * state that bring SQL the user hasn't seen, or "" when there's none. While
+ * there is some, the folder isn't saved to.
+ */
+export function UnapprovedSQL(state: string): $CancellablePromise<string> {
+    return $Call.ByID(3874426887, state);
 }
 
 export function UnsetEnvironmentVariable(env: string, name: string): $CancellablePromise<void> {

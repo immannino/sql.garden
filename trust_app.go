@@ -12,8 +12,8 @@ import (
 
 // A workspace's queries and charts run when it opens, with access to files
 // and the network. So a folder sql.garden hasn't opened before isn't loaded
-// until the user has seen its SQL. Trust is per folder, asked once: later
-// changes to the files don't ask again.
+// until the user has seen its SQL. Trust is per folder; SQL that arrives later
+// is reviewed by itself (sqlreview_app.go).
 
 const settingTrustedWorkspaces = "workspace_trusted"
 
@@ -77,6 +77,7 @@ func (a *App) admit(ctx context.Context, fs *folderStore, newWindow bool) (bool,
 	}
 	if !hasCards(state) {
 		a.trustWorkspace(fs.dir) // nothing that could run
+		a.approveSQL(fs.dir, state, false)
 		return true, nil
 	}
 	a.reviewMu.Lock()
@@ -155,6 +156,7 @@ func (a *App) ApproveWorkspaceReview(ctx context.Context, id string) (WorkspaceI
 		return WorkspaceInfo{}, err
 	}
 	a.trustWorkspace(fs.dir)
+	a.approveSQL(fs.dir, state, false)
 	if focusWindowShowing(a, storeKey(fs)) {
 		return WorkspaceInfo{}, nil
 	}

@@ -8,10 +8,11 @@ const props = defineProps<{
   source: string
   nodes: BundleNode[]
   /** What accepting does, when it isn't an import: save a template as a
-      workspace, or open a workspace folder for the first time. */
-  purpose?: 'save' | 'open'
+      workspace, open a workspace folder for the first time, or run SQL that
+      has arrived in an open one. */
+  purpose?: 'save' | 'open' | 'changed'
 }>()
-const emit = defineEmits<{ cancel: []; confirm: [] }>()
+const emit = defineEmits<{ cancel: []; confirm: []; always: [] }>()
 
 const items = computed(() => codeItems(props.nodes))
 const atOnce = computed(() => items.value.filter((i) => i.runsAtOnce).length)
@@ -24,13 +25,17 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 </script>
 
 <template>
-  <div class="review-backdrop" @mousedown.self="emit('cancel')" @keydown.stop @keydown.esc.stop="emit('cancel')">
+  <div class="review-backdrop" @mousedown.self="purpose !== 'changed' && emit('cancel')" @keydown.stop @keydown.esc.stop="emit('cancel')">
     <div class="review-dialog" role="dialog" aria-modal="true" :aria-label="purpose ? 'Review workspace' : 'Review import'">
-      <h3>{{ purpose === 'save' ? 'Review before saving as a workspace' : purpose === 'open' ? 'Review before opening this workspace' : 'Review before importing' }}</h3>
+      <h3>{{ purpose === 'save' ? 'Review before saving as a workspace' : purpose === 'open' ? 'Review before opening this workspace' : purpose === 'changed' ? 'New SQL in this workspace' : 'Review before importing' }}</h3>
       <code class="review-source">{{ source }}</code>
       <p v-if="purpose === 'open'">
         You haven't opened this folder before. Its queries and charts run when it opens, with access to your
         files and the network. Open it only if you trust where it came from. You won't be asked again for this folder.
+      </p>
+      <p v-else-if="purpose === 'changed'">
+        Files in this folder changed outside sql.garden, and these cards have SQL you haven't seen. It can read
+        and write files on your computer and use the network, so run it only if you trust the change.
       </p>
       <p v-else-if="purpose === 'save'">
         A workspace runs its queries and charts when it opens, with access to your files and the network.
@@ -62,8 +67,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
       </ul>
 
       <div class="review-actions">
-        <button ref="cancelBtn" class="review-cancel" @click="emit('cancel')">Cancel</button>
-        <button class="review-confirm" @click="emit('confirm')">{{ purpose === 'save' ? 'Save as Workspace…' : purpose === 'open' ? 'Trust and Open' : atOnce ? 'Import and Run' : 'Import' }}</button>
+        <button ref="cancelBtn" class="review-cancel" @click="emit('cancel')">{{ purpose === 'changed' ? 'Close Folder' : 'Cancel' }}</button>
+        <button v-if="purpose === 'changed'" class="review-cancel" title="Don't review changes to this folder again" @click="emit('always')">Always Trust This Folder</button>
+        <button class="review-confirm" @click="emit('confirm')">{{ purpose === 'save' ? 'Save as Workspace…' : purpose === 'open' ? 'Trust and Open' : purpose === 'changed' ? 'Run' : atOnce ? 'Import and Run' : 'Import' }}</button>
       </div>
     </div>
   </div>
