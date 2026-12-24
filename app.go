@@ -225,6 +225,10 @@ func (a *App) SaveCanvasState(ctx context.Context, nodesJSON string) error {
 	err := s.store.SaveCanvasState(nodesJSON)
 	if err == nil {
 		a.syncConnections(s, nodesJSON)
+		// What the user saves from the app, they've seen.
+		if fs, ok := s.store.(*folderStore); ok {
+			a.approveSQL(fs.dir, nodesJSON, false)
+		}
 	}
 	if errors.Is(err, ErrChangedOnDisk) {
 		// Tell the window, so it can offer to reload.
