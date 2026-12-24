@@ -83,6 +83,7 @@ export interface CanvasAction {
     "name": string;
     "sql"?: string;
     "connection"?: workspace$0.Connection | null;
+    "asTable"?: boolean;
 
     /**
      * markdown body

@@ -20,9 +20,10 @@ import (
 // DuckDB connections aren't goroutine-safe: each session's engine is a
 // single connection (SetMaxOpenConns(1)), so its calls are serialized.
 type session struct {
-	duck  *sql.DB
-	store store
-	pg    pgServers // Postgres connections queries can be sent to
+	duck   *sql.DB
+	store  store
+	pg     pgServers    // Postgres connections queries can be sent to
+	tables serverTables // tables filled from those servers
 
 	// The window showing this session (0 and "" until it's shown). Guarded
 	// by sessions.mu.

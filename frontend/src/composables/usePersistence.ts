@@ -72,8 +72,8 @@ function useDesktopPersistence() {
       return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, columnCasts, w, h, viewMode, autoSize }
     }
     if (node.kind === 'query') {
-      const { kind, id, name, x, y, color, connection, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
-      return { kind, id, name, x, y, color, connection, sql, isView, refreshInterval, w, h, viewMode, autoSize }
+      const { kind, id, name, x, y, color, connection, asTable, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, connection, asTable, sql, isView, refreshInterval, w, h, viewMode, autoSize }
     }
     if (node.kind === 'markdown') {
       const { kind, id, name, x, y, color, content, w, h, viewMode, autoSize } = node
@@ -163,7 +163,7 @@ function useDesktopPersistence() {
           schemaStore.setRowCount(entry.id, Number(countResult.rows[0]?.n ?? 0))
           tablesRestored++
         } else if (kind === 'query') {
-          schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
+          schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, asTable: entry.asTable === true || undefined, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
           if (entry.isView && entry.sql?.trim()) {
             import('../../bindings/sql.garden/app').then(({ CreateView }) =>
               CreateView(entry.name, entry.sql).catch(console.warn)

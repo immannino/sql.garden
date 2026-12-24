@@ -1,4 +1,5 @@
 import { connectionLabel, type Connection } from '../lib/connection'
+import { ensureServerTables } from './useServerTables'
 import { ref } from 'vue'
 import type { Column } from '../stores/schema'
 import * as GoApp from '../../bindings/sql.garden/app'
@@ -59,7 +60,10 @@ async function init(): Promise<void> {
 }
 
 async function query(sql: string): Promise<QueryResult> {
-  if (IS_DESKTOP) return GoApp.Query(sql) as Promise<QueryResult>
+  if (IS_DESKTOP) {
+    await ensureServerTables(sql)
+    return GoApp.Query(sql) as Promise<QueryResult>
+  }
   return (await getWebImpl()).wasmQuery(sql)
 }
 
@@ -73,9 +77,13 @@ async function queryPreview(sql: string, maxRows = RESULT_ROW_LIMIT, connection?
   // where a table of the same name could answer instead.
   if (connection) {
     if (!IS_DESKTOP) throw new Error(`This card runs against ${connectionLabel(connection)}, which needs the desktop app.`)
+    if (connection.schema) await ensureServerTables(sql)
     return GoApp.QueryPreviewIn(connection.catalog, connection.schema, sql, maxRows) as Promise<QueryResult>
   }
-  if (IS_DESKTOP) return GoApp.QueryPreview(sql, maxRows) as Promise<QueryResult>
+  if (IS_DESKTOP) {
+    await ensureServerTables(sql)
+    return GoApp.QueryPreview(sql, maxRows) as Promise<QueryResult>
+  }
   return (await getWebImpl()).wasmQuery(sql, maxRows)
 }
 

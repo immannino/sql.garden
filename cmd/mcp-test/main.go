@@ -56,6 +56,7 @@ const (
 
 type canvasAction struct {
 	Connection    *struct{ Catalog, Schema string } `json:"connection"`
+	AsTable       bool                              `json:"asTable"`
 	Type          string                            `json:"type"`
 	NodeID        string                            `json:"nodeId"`
 	CanvasID      string                            `json:"canvasId"`
@@ -404,6 +405,19 @@ func (r *runner) runAll() {
 		}
 		if act.Name != "Test Revenue" {
 			return fmt.Errorf("want name=%q, got %q", "Test Revenue", act.Name)
+		}
+		return nil
+	})
+
+	r.run("add_query_node as_table is only for server queries", func() error {
+		for schema, want := range map[string]bool{"": true, "public": false} {
+			_, actions, err := r.call("add_query_node", map[string]any{"name": "tbl " + schema, "sql": "SELECT 1", "connection": "warehouse", "connection_schema": schema, "as_table": true})
+			if err != nil {
+				return err
+			}
+			if act := findAction(actions, "query"); act == nil || act.AsTable != want {
+				return fmt.Errorf("schema %q: want asTable %v, got %+v", schema, want, act)
+			}
 		}
 		return nil
 	})

@@ -93,6 +93,25 @@ A Postgres connection also has its own entry, such as **prod (Postgres)**. With 
 - One statement at a time.
 - On a read-only connection, reading stops at the rows shown, and the count reads **1,000+**. A connection that can write runs the statement to the end.
 
+#### Using the result as a table
+
+Press **Table** on a card that runs on the server, and its whole result becomes a DuckDB table named after the card. Other cards then query it in DuckDB SQL and join it with anything else:
+
+```sql
+-- card "recent_orders", on prod (Postgres)
+SELECT customer_id, amount FROM orders WHERE created_at > now() - interval '7 days';
+
+-- another card, on Canvas
+SELECT segment, sum(amount) FROM recent_orders JOIN customer_segments USING (customer_id) GROUP BY 1;
+```
+
+- It's a copy. Run the server card again to refresh it, and the cards that read it run again.
+- A query that reads it pulls it first if need be, such as after a restart. That query is always read-only.
+- It's held in memory and not saved to disk.
+- Results over 1,000,000 rows are refused rather than cut short.
+- Arrays, JSON, intervals and enums arrive as text. A `numeric` without a set precision becomes `DOUBLE`.
+- It's desktop only, and `sqlgarden` doesn't have these tables.
+
 - The choice is saved with the card, in canvas files and in workspace folders. If the connection isn't there, the card fails with an error; it never falls back to a local table of the same name.
 - **View** and **→ Data** work on local tables only, so they're off while a card runs against a connection.
 - `sqlgarden run` and `sqlgarden test` don't connect to databases, and report an error for these cards. The browser version does too.

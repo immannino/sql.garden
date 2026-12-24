@@ -1,5 +1,6 @@
 // State shared by the Explore tab's panes: what each pane holds (saved) and the
 // latest query results (not saved, and nothing runs until the user asks).
+import { ensureServerTables } from './useServerTables'
 import { computed, reactive, ref, watch } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
@@ -52,6 +53,7 @@ function runOf(id: string): Run {
 async function start(sql: string, target: Target | undefined, onCancel: (cancel: () => void) => void): Promise<QueryResult> {
   if (!IS_DESKTOP) return useDuckDB().queryPreview(sql, ROWS_KEPT)
   const app = await import('../../bindings/sql.garden/app')
+  if (!target || target.schema) await ensureServerTables(sql)
   const call = target
     ? app.QueryPreviewIn(target.catalog, target.schema, sql, ROWS_KEPT)
     : app.QueryPreview(sql, ROWS_KEPT)

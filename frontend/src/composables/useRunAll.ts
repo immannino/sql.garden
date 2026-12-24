@@ -32,6 +32,11 @@ export function runAll(nodes: readonly CanvasNode[]): number {
   return ids.length
 }
 
+/** Marks nodes to be run again, such as those reading a table that changed. */
+export function markStale(ids: readonly string[]): void {
+  for (const id of ids) stale.add(id)
+}
+
 export function isStale(id: string): boolean {
   return stale.has(id)
 }

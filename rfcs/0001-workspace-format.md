@@ -189,7 +189,7 @@ connections:
 
 - Secret fields only accept a reference: `keychain:` or `env:`. A plain-text secret in this file is rejected when the file is read.
 - **As implemented:**
-  - **When entries are added:** the app adds an entry when a saved query first uses a connection: its `alias` followed by a dot, or for S3 its `s3://bucket/`, or when a card's `connection` field (`{catalog, schema}`, on query, chart and test nodes; an empty `schema` means the SQL runs on the Postgres server) names it. `sqlgarden import` does the same from `state.db`.
+  - **When entries are added:** the app adds an entry when a saved query first uses a connection: its `alias` followed by a dot, or for S3 its `s3://bucket/`, or when a card's `connection` field (`{catalog, schema}`, on query, chart and test nodes; an empty `schema` means the SQL runs on the Postgres server; a query card there with `asTable: true` also offers its result as a DuckDB table named after it) names it. `sqlgarden import` does the same from `state.db`.
   - **Existing entries:** never changed or removed, so hand edits survive.
   - **Entry fields:** `id`, `name`, `alias`, `type`, the connection string's non-secret parts (`host`, `port`, `database`, `user`, `path`, `bucket`, `prefix`, `region`, `endpoint`, plus other query parameters under `options`) and `read_only`.
   - **Secrets:** become `{ env: <ALIAS>_PASSWORD }` (`_TOKEN`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY`).
