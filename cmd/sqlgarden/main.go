@@ -118,10 +118,18 @@ func testAction(_ context.Context, cmd *cli.Command) error {
 			failed++
 		}
 	}
+	// A file that didn't load may hold a test, or a view that one reads, so
+	// the run can't pass without it.
+	broken := []workspace.Problem{}
+	for _, p := range probs {
+		if p.Severity == workspace.Error && inScope(p.Path, only) {
+			broken = append(broken, p)
+		}
+	}
 	if asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(map[string]any{"passed": passed, "failed": failed, "results": results})
+		_ = enc.Encode(map[string]any{"passed": passed, "failed": failed, "results": results, "errors": broken})
 	} else {
 		for _, r := range results {
 			line := fmt.Sprintf("%-5s %s / %s", strings.ToUpper(r.Status), r.Canvas, r.Name)
@@ -131,11 +139,21 @@ func testAction(_ context.Context, cmd *cli.Command) error {
 			fmt.Fprintln(stdout, line)
 		}
 		fmt.Fprintf(stdout, "%d test(s): %d passed, %d failed\n", len(results), passed, failed)
+		if len(broken) > 0 {
+			fmt.Fprintf(stdout, "%d workspace error(s), listed above: run `sqlgarden lint`\n", len(broken))
+		}
 	}
-	if failed > 0 {
+	if failed > 0 || len(broken) > 0 {
 		return exit(exitFailed, "")
 	}
 	return nil
+}
+
+// inScope reports whether a problem's file matters to a run of one canvas
+// folder ("" runs them all).
+func inScope(path, canvas string) bool {
+	path = filepath.ToSlash(path)
+	return canvas == "" || !strings.HasPrefix(path, "canvases/") || strings.HasPrefix(path, "canvases/"+canvas+"/")
 }
 
 // loadWorkspace makes the workspace's tables and views queryable, like the

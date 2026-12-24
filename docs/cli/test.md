@@ -12,7 +12,7 @@ sqlgarden test [options] [folder]
 
 ## Description
 
-Executes every test node against the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, printing one status line per test. Exits with `1` if any test fails or errors, making it ready for CI and cron jobs.
+Executes every test node against the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, printing one status line per test. Exits with `1` if any test fails or errors, or if a workspace file can't be loaded (a test could be missing from the run), making it ready for CI and cron jobs.
 
 ### How a test passes
 
@@ -31,7 +31,7 @@ Any `schedule:` field on a test node is ignored; scheduling is handled by CI or 
 | Option | Description |
 |---|---|
 | `--canvas <folder>` | Only run tests on the specified canvas |
-| `--json` | Output results as JSON |
+| `--json` | Output results as JSON; files that didn't load are listed under `errors` |
 
 ## Examples
 
@@ -63,7 +63,7 @@ assert: no_rows
 
 ## Exit status
 
-`0` if all tests pass; `1` if any test fails or errors; `2` if `--canvas` doesn't match a canvas; `3` if the workspace can't be read.
+`0` if all tests pass; `1` if any test fails or errors, or a workspace file has an error (with `--canvas`, errors in other canvases don't count); `2` if `--canvas` doesn't match a canvas; `3` if the workspace can't be read.
 
 ## See also
 
