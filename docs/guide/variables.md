@@ -51,7 +51,7 @@ Defaults are part of the SQL, so they're saved with the query and shared with yo
 Each value replaces its variable as a single quoted value (a number or `TRUE`/`FALSE` for those types) before the query runs, so a value can't change what the query does. This works the same for local tables, connections and the Postgres server.
 
 - A chart linked to a query card, **→ Data**, **View** and **Table** use that card's values.
-- Charts and tests with their own SQL use the defaults.
+- Tests have the same boxes. A chart with its own SQL has them in its settings, under the editor.
 - [`sqlgarden run`](/cli/run) takes `--param name=value`. [`sqlgarden test`](/cli/test) uses the defaults.
 - The Query panel and [Explore](/guide/explore) query panes have the same boxes. A timed re-run repeats the values it last ran with.
 - **Add to canvas** and **Query card** keep your values. A chart made from the panel or a pane has them written into its SQL.
