@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { sqlName, useTables } from '../../composables/useTables'
 
 defineProps<{ readonly?: boolean }>()
-const emit = defineEmits<{ pick: [table: string] }>()
+const emit = defineEmits<{ pick: [table: string, sql?: string] }>()
 const { tables: all, error, refresh } = useTables()
 const tables = computed(() => all.value.map((t) => ({ name: sqlName(t), columns: t.columns })))
 const open = ref(new Set<string>())
@@ -12,7 +12,46 @@ function toggle(name: string) {
   if (!open.value.delete(name)) open.value.add(name)
 }
 
-onMounted(refresh)
+// ── Row menu: ⋯ or a right-click. Nothing in it runs a query by itself. ──
+type Table = (typeof tables.value)[number]
+const menu = ref<{ table: Table; x: number; y: number } | null>(null)
+const MENU_W = 170
+const MENU_H = 130
+
+function openMenu(table: Table, x: number, y: number) {
+  menu.value = { table, x: Math.min(x, window.innerWidth - MENU_W), y: Math.min(y, window.innerHeight - MENU_H) }
+}
+function openFromButton(table: Table, e: MouseEvent) {
+  const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  openMenu(table, r.right - MENU_W, r.bottom + 2)
+}
+const close = () => { menu.value = null }
+const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+
+function choose(action: (t: Table) => void) {
+  const table = menu.value?.table
+  close()
+  if (table) action(table)
+}
+const copy = (text: string) => void navigator.clipboard.writeText(text).catch(() => {})
+const actions: { label: string; run: (t: Table) => void }[] = [
+  { label: 'Query first 100 rows', run: (t) => emit('pick', t.name) },
+  { label: 'Count rows', run: (t) => emit('pick', t.name, `SELECT count(*) FROM ${t.name};`) },
+  { label: 'Copy name', run: (t) => copy(t.name) },
+  { label: 'Copy column names', run: (t) => copy(t.columns.map((c) => c.name).join(', ')) },
+]
+
+onMounted(() => {
+  refresh()
+  window.addEventListener('mousedown', close)
+  window.addEventListener('keydown', onKey)
+  window.addEventListener('scroll', close, true)
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('mousedown', close)
+  window.removeEventListener('keydown', onKey)
+  window.removeEventListener('scroll', close, true)
+})
 </script>
 
 <template>
@@ -24,15 +63,21 @@ onMounted(refresh)
     <p v-if="error" class="error">{{ error }}</p>
     <ul>
       <li v-for="t in tables" :key="t.name">
-        <div class="row">
+        <div class="row" @contextmenu="(e) => { if (!readonly) { e.preventDefault(); openMenu(t, e.clientX, e.clientY) } }">
           <button class="name" :aria-expanded="open.has(t.name)" @click="toggle(t.name)">{{ open.has(t.name) ? '▾' : '▸' }} {{ t.name.replace(/"/g, '') }}</button>
           <button v-if="!readonly" class="pane-btn" title="Query this table" @click="emit('pick', t.name)">Query</button>
+          <button v-if="!readonly" class="pane-btn more" title="Table actions" :aria-label="`Actions for ${t.name}`" aria-haspopup="menu" @mousedown.stop @click="openFromButton(t, $event)">⋯</button>
         </div>
         <ul v-if="open.has(t.name)">
           <li v-for="c in t.columns" :key="c.name" class="column"><span>{{ c.name }}</span><em>{{ c.type }}</em></li>
         </ul>
       </li>
     </ul>
+    <Teleport to="body">
+      <div v-if="menu" class="schema-menu" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop>
+        <button v-for="a in actions" :key="a.label" role="menuitem" @click="choose(a.run)">{{ a.label }}</button>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -45,4 +90,7 @@ ul { list-style: none; margin: 0; padding: 0; }
 .column { display: flex; justify-content: space-between; gap: 8px; padding: 1px 8px 1px 28px; color: var(--text-secondary); }
 .column em { color: var(--text-muted); font-style: normal; font-size: 11px; }
 .error { padding: 8px; color: var(--error, #f85149); }
+.schema-menu { position: fixed; z-index: 1000; width: 170px; padding: 4px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.25); }
+.schema-menu button { display: block; width: 100%; padding: 4px 8px; text-align: left; font-size: 12px; color: var(--text-primary); background: none; border: none; border-radius: 4px; cursor: pointer; }
+.schema-menu button:hover, .schema-menu button:focus-visible { background: var(--surface-2); }
 </style>
