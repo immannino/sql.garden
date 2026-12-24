@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { boundSql } from '../composables/useParams'
+import ParamInputs from './ParamInputs.vue'
+import { boundSql, setParamValue } from '../composables/useParams'
 import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
@@ -335,6 +336,8 @@ onUnmounted(() => { if (_timer) clearInterval(_timer) })
         <button @click.stop="runError = null">✕</button>
       </div>
     </div>
+
+    <ParamInputs :sql="localSql" :card-id="node.id" @change="(n, v) => setParamValue(node.id, n, v)" @run="runTest" />
 
     <!-- Footer -->
     <div class="test-card__footer" @mousedown.stop>

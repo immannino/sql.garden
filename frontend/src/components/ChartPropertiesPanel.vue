@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { boundSql } from '../composables/useParams'
+import ParamInputs from './ParamInputs.vue'
+import { boundSql, setParamValue } from '../composables/useParams'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
 import { connectionKey, type Connection } from '../lib/connection'
@@ -412,6 +413,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @update:model-value="onSqlChange"
               @run="runInline"
             />
+            <ParamInputs :sql="localSql" :card-id="node.id" @change="(n, v) => setParamValue(node!.id, n, v)" @run="runInline" />
             <button
               class="run-btn"
               :disabled="!localSql.trim() || isRunning"
