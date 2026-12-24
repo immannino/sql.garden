@@ -23,6 +23,7 @@ Queries have access to the workspace's saved tables (`data/*.parquet`) and query
 |---|---|---|
 | `-e`, `--execute <sql>` | Execute inline SQL instead of a saved query node | |
 | `-f`, `--format <format>` | Output format: `table`, `csv`, or `json` | `table` |
+| `-p`, `--param <name=value>` | Set a [query variable](/guide/variables); repeat for more. Unset ones take their default | |
 | `--limit <n>` | Maximum rows to print (`0` for unlimited) | `100` for `table`, unlimited for `csv` and `json` |
 
 When `table` output is truncated, `run` prints the total row count to `stderr`.

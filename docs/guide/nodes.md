@@ -8,6 +8,7 @@ A query node pairs a SQL editor with an inline results table.
 
 - **Run:** Press `⌘ Enter` (macOS) or `Ctrl Enter` (Windows/Linux).
 - **View:** Click **View** in the node's footer to expose the query as a DuckDB view named after the node, so downstream queries can select from it (`SELECT * FROM "my_node_name"`).
+- **Variables:** `@name` or `$1` in the SQL adds a box for its value. See [Query variables](/guide/variables).
 - **Run on open:** Queries execute automatically when you open a canvas so results stay up to date.
 - **Auto-refresh:** Pick an interval (5 s to 30 min) in the node's footer to rerun the query on a timer. Timers keep running even when the node is scrolled off-screen.
 

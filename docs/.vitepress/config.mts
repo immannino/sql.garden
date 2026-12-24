@@ -36,6 +36,7 @@ export default defineConfig({
         text: 'Canvas',
         items: [
           { text: 'Nodes', link: '/guide/nodes' },
+          { text: 'Query variables', link: '/guide/variables' },
           { text: 'Menus and Shortcuts', link: '/guide/menus-shortcuts' },
           { text: 'Explore tab (beta)', link: '/guide/explore' },
           { text: 'Connections', link: '/guide/connections' },

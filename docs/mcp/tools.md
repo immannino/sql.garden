@@ -137,7 +137,7 @@ Delete a canvas tab and all of its nodes.
 Node-creation tools return the new node's ID: `mcp_` followed by the lowercased name with non-alphanumeric characters replaced by `_` (for example, `Daily Temps` → `mcp_daily_temps`). Unnamed nodes receive a random ID such as `mcp_node_3f9a1c2e`.
 
 ### `add_query_node`
-Add a SQL query node to the canvas.
+Add a SQL query node to the canvas. The SQL may use [query variables](/guide/variables); declare a default for each with a `-- param:` comment, since the user types other values in the app.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

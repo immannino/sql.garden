@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { ref, computed, nextTick, onMounted, watch } from 'vue'
 import type { DataNode } from '../stores/schema'
@@ -135,7 +136,8 @@ async function refresh(e: MouseEvent) {
   try {
     // Where the source card runs now; without one, where it ran when copied.
     const connection = sourceNode?.kind === 'query' ? sourceNode.connection : props.node.sourceConnection
-    await snapshotTable(props.node.name, sql, connection && { ...connection })
+    const bound = boundSql({ id: sourceNode?.id, sql, connection })
+    await snapshotTable(props.node.name, bound, connection && { ...connection })
     // Re-apply column casts
     if (props.node.columnCasts) {
       for (const [colName, cast] of Object.entries(props.node.columnCasts)) {

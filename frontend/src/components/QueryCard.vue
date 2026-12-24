@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ParamInputs from './ParamInputs.vue'
+import { boundSql, setParamValue } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { rowCountLabel } from '../lib/rows'
 import { markStale } from '../composables/useRunAll'
@@ -185,7 +187,7 @@ async function toggleView(e: MouseEvent) {
   viewError.value = null
   try {
     if (!wasView) {
-      await sqlCreateView(props.node.name, sql)
+      await sqlCreateView(props.node.name, boundSql(props.node, sql))
       schemaStore.setQueryIsView(props.node.id, true)
     } else {
       await sqlDropView(props.node.name)
@@ -224,7 +226,7 @@ async function commitRename() {
   if (props.node.isView) {
     try {
       await sqlDropView(oldName)
-      if (localSql.value.trim()) await sqlCreateView(newName, localSql.value)
+      if (localSql.value.trim()) await sqlCreateView(newName, boundSql(props.node, localSql.value))
     } catch (err) {
       viewError.value = err instanceof Error ? err.message : String(err)
     }
@@ -355,15 +357,28 @@ watch(() => schemaStore.reloadGeneration, () => {
   if (localSql.value.trim()) run()
 })
 
+/** Remakes the view after its SQL or a variable's value changes. */
+async function updateView() {
+  try {
+    viewError.value = null
+    await sqlCreateView(props.node.name, boundSql(props.node, localSql.value))
+  } catch (err) {
+    viewError.value = err instanceof Error ? err.message : String(err)
+  }
+}
+
+function setVariable(name: string, value: string) {
+  setParamValue(props.node.id, name, value)
+  if (props.node.isView && localSql.value.trim()) void updateView()
+}
+
 function onSqlChange(value: string) {
   localSql.value = value
   if (sqlTimer) clearTimeout(sqlTimer)
   sqlTimer = setTimeout(() => {
     schemaStore.updateQuerySql(props.node.id, localSql.value)
     if (props.node.isView && localSql.value.trim()) {
-      sqlCreateView(props.node.name, localSql.value).catch((err) => {
-        viewError.value = err instanceof Error ? err.message : String(err)
-      })
+      updateView()
     }
   }, 400)
 }
@@ -395,7 +410,7 @@ async function run(e?: MouseEvent) {
       result = { ...result, durationMs: performance.now() - started }
       markStale(readers())
     } else {
-      result = await queryPreview(sql, undefined, props.node.connection)
+      result = await queryPreview(boundSql(props.node, sql), undefined, props.node.connection)
     }
     runSummary.value = `${rowCountLabel(result.rowCount, result.more)} ${result.rowCount === 1 ? 'row' : 'rows'}, ${result.columns.length} cols · ${formatDuration(result.durationMs)}`
     setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
@@ -470,7 +485,7 @@ async function commitMaterialize() {
   const safe = name.replace(/"/g, '""')
   const connection = props.node.connection && { ...props.node.connection }
   try {
-    await snapshotTable(name, sql, connection)
+    await snapshotTable(name, boundSql(props.node, sql), connection)
     const [columns, countResult] = await Promise.all([
       getTableInfo(name),
       query(`SELECT COUNT(*) AS n FROM "${safe}"`),
@@ -713,6 +728,8 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <ParamInputs :sql="localSql" :card-id="node.id" @change="setVariable" @run="run()" />
 
     <!-- View error -->
     <div v-if="viewError" class="view-error-msg" @mousedown.stop>
@@ -988,6 +1005,8 @@ onUnmounted(() => {
           </div>
 
         </div><!-- end qf-split-body -->
+
+        <ParamInputs :sql="localSql" :card-id="node.id" @change="setVariable" @run="run()" />
 
         <!-- Footer -->
         <div class="card-footer qf-footer">

@@ -2,9 +2,10 @@
 // the card. It's pulled when a DuckDB query first needs it, so it's there after
 // a restart and for cards that haven't been on screen.
 import type { Connection } from '../lib/connection'
+import { boundSql } from './useParams'
 import { IS_DESKTOP } from '../lib/env'
 
-export interface ServerTableCard { name: string; sql: string; connection?: Connection; asTable?: boolean }
+export interface ServerTableCard { id?: string; name: string; sql: string; connection?: Connection; asTable?: boolean }
 
 let source: () => readonly ServerTableCard[] = () => []
 /** Where the cards are looked up; set by the app. */
@@ -27,7 +28,7 @@ export function readsTable(sql: string, name: string): boolean {
 /** Fills a card's table from its server; refresh pulls it again. */
 export async function fillServerTable(card: ServerTableCard, refresh: boolean): Promise<void> {
   const { MaterializeServer } = await import('../../bindings/sql.garden/app')
-  await MaterializeServer(card.connection!.catalog, card.name, card.sql.trim(), refresh)
+  await MaterializeServer(card.connection!.catalog, card.name, boundSql(card).trim(), refresh)
 }
 
 export async function dropServerTable(name: string): Promise<void> {

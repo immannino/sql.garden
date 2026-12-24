@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { boundSql, loadParams } from './composables/useParams'
 import { runAll } from './composables/useRunAll'
 import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
@@ -1062,7 +1063,7 @@ async function exportNodeData(nodeId: string, fmt: ExportFormat) {
     if (cached && !cached.error && !cached.isRunning && !cached.truncated) {
       columns = cached.columns; rows = cached.rows as Record<string, unknown>[]
     } else if (node.sql.trim()) {
-      const result = await query(node.sql)
+      const result = await query(boundSql(node))
       columns = result.columns; rows = result.rows as Record<string, unknown>[]
     }
   } else if (node.kind === 'chart') {
@@ -1071,12 +1072,12 @@ async function exportNodeData(nodeId: string, fmt: ExportFormat) {
     if (cached && !cached.error && !cached.isRunning && !cached.truncated) {
       columns = cached.columns; rows = cached.rows as Record<string, unknown>[]
     } else if (!sourceId && node.sql.trim()) {
-      const result = await query(node.sql)
+      const result = await query(boundSql(node))
       columns = result.columns; rows = result.rows as Record<string, unknown>[]
     } else if (sourceId) {
       // Linked source not cached in full (missing or truncated): run it.
       const src = schemaStore.nodes.find((n) => n.id === sourceId)
-      const sql = src?.kind === 'query' ? src.sql.trim()
+      const sql = src?.kind === 'query' ? boundSql(src).trim()
         : src?.kind === 'data' ? `SELECT * FROM "${src.name.replace(/"/g, '""')}"`
         : ''
       if (sql) {
@@ -1824,6 +1825,9 @@ onMounted(async () => {
   await loadTheme()
   try {
     await init()
+    // Before anything runs: variable values are kept per workspace.
+    await wsReady
+    loadParams(exploreKey.value)
     const restored = await loadAll()
     if (!restored) {
       if (IS_DESKTOP) {
@@ -1849,7 +1853,8 @@ onMounted(async () => {
       .filter((n) => n.isView && n.sql.trim())
     await Promise.allSettled(
       viewNodes.map((n) =>
-        exec(`CREATE OR REPLACE VIEW "${n.name.replace(/"/g, '""')}" AS ${n.sql}`),
+        // Async, so a variable without a value fails only its own view.
+        (async () => exec(`CREATE OR REPLACE VIEW "${n.name.replace(/"/g, '""')}" AS ${boundSql(n)}`))(),
       ),
     )
 
