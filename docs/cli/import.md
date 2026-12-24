@@ -29,7 +29,7 @@ Inside the desktop app, **File → Save as Workspace Folder…** performs the sa
 | Option | Description | Default |
 |---|---|---|
 | `--name <name>` | Workspace name | Folder name |
-| `--force` | Overwrite an existing workspace in the target folder | |
+| `--force` | Write into a folder that's already a workspace | |
 
 ## Examples
 

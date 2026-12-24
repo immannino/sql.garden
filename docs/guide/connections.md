@@ -118,5 +118,5 @@ SELECT segment, sum(amount) FROM recent_orders JOIN customer_segments USING (cus
 - **→ Data** copies the result into a persistent local table on your canvas. Refreshing reruns the query against the connection. Server results over 1,000,000 rows are rejected.
 - **View** only applies to local DuckDB queries and is disabled when a node targets a connection.
 - `sqlgarden run`, `sqlgarden test`, and the web sandbox don't connect to databases and report an error for connection-targeted nodes.
-- Older versions of sql.garden ignore this setting and run the SQL locally.
+- Versions of sql.garden before v0.5.3 ignore the target and run the SQL locally. v0.5.3 reports an error for a node set to run on the Postgres server.
 
