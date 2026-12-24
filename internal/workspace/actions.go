@@ -28,6 +28,7 @@ type CanvasAction struct {
 	CanvasID         string           `json:"canvasId,omitempty"`
 	Name             string           `json:"name"`
 	SQL              string           `json:"sql,omitempty"`
+	AsTable          bool             `json:"asTable,omitempty"`
 	Connection       *Connection      `json:"connection,omitempty"`
 	Content          string           `json:"content,omitempty"`
 	SourceID         string           `json:"sourceId,omitempty"`
@@ -202,6 +203,9 @@ func NodesFromActions(actions []CanvasAction) []Node {
 			}
 			if a.Connection != nil {
 				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}
+			}
+			if a.AsTable {
+				n["asTable"] = true
 			}
 			applyLayout(n, a)
 			byID[id] = n

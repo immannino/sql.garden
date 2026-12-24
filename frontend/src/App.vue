@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { runAll } from './composables/useRunAll'
+import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
 import { buildReport, type ChartCapture, type ReportData } from './lib/report'
@@ -53,6 +54,7 @@ import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
 const schemaStore = useSchemaStore()
+setServerTableSource(() => schemaStore.canvases.flatMap((c) => c.nodes.filter((n) => n.kind === 'query')))
 const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence()
 const { markAppReady } = useAppReady()
 const { loadTheme, reloadTheme } = useTheme()
@@ -1186,7 +1188,7 @@ function handleCanvasAction(action: main.CanvasAction) {
   }
 
   if (action.type === 'query') {
-    withTarget(() => schemaStore.addQueryNode({ id, name: action.name, sql: action.sql ?? '', connection: action.connection ?? undefined, ...pos }))
+    withTarget(() => schemaStore.addQueryNode({ id, name: action.name, sql: action.sql ?? '', connection: action.connection ?? undefined, asTable: action.asTable || undefined, ...pos }))
   } else if (action.type === 'chart') {
     withTarget(() => schemaStore.addChartNode({
       id, name: action.name, ...pos,

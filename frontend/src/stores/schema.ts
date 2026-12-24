@@ -52,6 +52,8 @@ export interface QueryNode {
   sqlHistory?: SqlHistoryEntry[]
   /** Where the SQL runs: a connected database, or (unset) the local tables. */
   connection?: Connection
+  /** A server query whose result is also a DuckDB table named after the card. */
+  asTable?: boolean
 }
 
 export interface ConditionRule {
@@ -575,6 +577,13 @@ export const useSchemaStore = defineStore('schema', () => {
     if (n?.kind === 'markdown') n.content = content
   }
 
+  function setAsTable(id: string, on: boolean) {
+    const n = nodes.value.find((n) => n.id === id)
+    if (n?.kind !== 'query') return
+    snapshot()
+    n.asTable = on || undefined
+  }
+
   function setConnection(id: string, connection: Connection | undefined) {
     const n = nodes.value.find((n) => n.id === id)
     if (n?.kind !== 'query' && n?.kind !== 'chart' && n?.kind !== 'test') return
@@ -700,7 +709,7 @@ export const useSchemaStore = defineStore('schema', () => {
     addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, renameNode,
     moveNodeToIndex, bringToFront, sendToBack,
-    setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, updateChartConfig, updateMarkdownContent,
+    setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
     snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }

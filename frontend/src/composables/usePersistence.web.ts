@@ -26,8 +26,8 @@ export function usePersistenceWeb() {
       return { kind, id, name, x, y, color, connection, sql, assertionMode, expectedValue, operator, interval, w, h, autoSize }
     }
     if (node.kind === 'query') {
-      const { kind, id, name, x, y, color, connection, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
-      return { kind, id, name, x, y, color, connection, sql, isView, refreshInterval, w, h, viewMode, autoSize }
+      const { kind, id, name, x, y, color, connection, asTable, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, connection, asTable, sql, isView, refreshInterval, w, h, viewMode, autoSize }
     }
     if (node.kind === 'markdown') {
       const { kind, id, name, x, y, color, content, w, h, viewMode, autoSize } = node
@@ -78,7 +78,7 @@ export function usePersistenceWeb() {
       if (kind === 'table' || kind === 'data') continue // materialized data is gone after reload
       try {
         if (kind === 'query') {
-          schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
+          schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, asTable: entry.asTable === true || undefined, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
         } else if (kind === 'markdown') {
           const m: Omit<MarkdownNode, 'kind' | 'color'> & { color?: string } = {
             id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color,

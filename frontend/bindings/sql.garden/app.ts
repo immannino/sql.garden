@@ -172,6 +172,14 @@ export function DismissWorkspaceReview(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * DropServerTable removes a table MaterializeServer made. Other tables are left
+ * alone.
+ */
+export function DropServerTable(name: string): $CancellablePromise<void> {
+    return $Call.ByID(403052249, name);
+}
+
+/**
  * DropView removes a named VIEW if it exists.
  */
 export function DropView(name: string): $CancellablePromise<void> {
@@ -424,6 +432,15 @@ export function LoadLearnTrack(id: string): $CancellablePromise<$models.CanvasAc
  */
 export function LoadSampleDataset(id: string): $CancellablePromise<$models.CanvasAction[] | null> {
     return $Call.ByID(1652178721, id);
+}
+
+/**
+ * MaterializeServer fills the table name from a query on the Postgres server
+ * behind alias, and returns how many rows it holds. With refresh false, a table
+ * already filled by the same query is kept as it is.
+ */
+export function MaterializeServer(alias: string, name: string, query: string, refresh: boolean): $CancellablePromise<number> {
+    return $Call.ByID(268880429, alias, name, query, refresh);
 }
 
 /**

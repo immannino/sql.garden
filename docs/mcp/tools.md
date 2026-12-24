@@ -145,6 +145,7 @@ Add a SQL query node to the canvas.
 | `sql` | string | ✓ | SQL to populate the node |
 | `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
 | `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
+| `as_table` | boolean | | For a server query (`connection_schema` `""`): also make the whole result a DuckDB table named after the node |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 Returns a node ID — pass it as `source_id` to `add_chart_node`.

@@ -425,6 +425,7 @@ var mcpToolDefs = []map[string]any{
 				"sql":               map[string]any{"type": "string", "description": "SQL to display in the node"},
 				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
 				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public). Pass an empty string to run Postgres SQL on the server itself"},
+				"as_table":          map[string]any{"type": "boolean", "description": "With a connection and an empty connection_schema: also make the whole result a DuckDB table named after the node, for other nodes to query"},
 				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"name", "sql"},

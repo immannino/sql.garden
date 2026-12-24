@@ -121,6 +121,7 @@ type CanvasAction struct {
 	Name          string                `json:"name"`
 	SQL           string                `json:"sql,omitempty"`
 	Connection    *workspace.Connection `json:"connection,omitempty"`
+	AsTable       bool                  `json:"asTable,omitempty"`
 	Content       string                `json:"content,omitempty"`   // markdown body
 	SourceID      string                `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
 	ChartType     string                `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
@@ -278,7 +279,7 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		cid, _ := input["canvas_id"].(string)
 		id := mcpNodeID(n)
 		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "query", CanvasID: cid, Connection: connectionArg(input)})
-		*actions = append(*actions, CanvasAction{Type: "query", NodeID: id, Name: n, SQL: s, CanvasID: cid, Connection: connectionArg(input)})
+		*actions = append(*actions, CanvasAction{Type: "query", NodeID: id, Name: n, SQL: s, CanvasID: cid, Connection: connectionArg(input), AsTable: asTableArg(input)})
 		return fmt.Sprintf("Added query node name=%q id=%q — use this id as source_id in add_chart_node", n, id)
 	case "add_chart_node":
 		n, _ := input["name"].(string)
@@ -939,6 +940,13 @@ func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) st
 	return sb.String()
 }
 
+// asTableArg reads add_query_node's as_table, which only a server query has.
+func asTableArg(input map[string]any) bool {
+	on, _ := input["as_table"].(bool)
+	c := connectionArg(input)
+	return on && c != nil && c.Schema == ""
+}
+
 // connectionArg reads a tool's connection and connection_schema arguments.
 func connectionArg(input map[string]any) *workspace.Connection {
 	catalog, _ := input["connection"].(string)
@@ -1132,6 +1140,7 @@ var anthropicTools = []map[string]any{
 				"sql":               map[string]any{"type": "string", "description": "SQL query to display in the node"},
 				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
 				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public). Pass an empty string to run Postgres SQL on the server itself"},
+				"as_table":          map[string]any{"type": "boolean", "description": "With a connection and an empty connection_schema: also make the whole result a DuckDB table named after the node, for other nodes to query"},
 				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to (from list_canvases or create_canvas); default is the active canvas"},
 			},
 			"required": []string{"name", "sql"},

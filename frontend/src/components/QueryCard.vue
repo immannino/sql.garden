@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { rowCountLabel } from '../lib/rows'
+import { markStale } from '../composables/useRunAll'
+import { dropServerTable, fillServerTable, isServerTable, readsTable } from '../composables/useServerTables'
 import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
@@ -213,6 +215,10 @@ async function commitRename() {
   isRenaming.value = false
   if (!newName || newName === props.node.name) return
   const oldName = props.node.name
+  if (props.node.asTable) {
+    await dropServerTable(oldName)
+    void nextTick(() => run())
+  }
   schemaStore.renameNode(props.node.id, newName)
   if (props.node.isView) {
     try {
@@ -272,7 +278,27 @@ function onExportClick(fmt: ExportFormat) {
 /** Every row of sql, from wherever this card runs. */
 const allRows = (sql: string) => (props.node.connection ? queryPreview(sql, 1_000_000_000, props.node.connection) : query(sql))
 
+/** Cards that read this card's table, to run again after it's pulled. */
+const readers = () => schemaStore.nodes
+  .filter((n) => {
+    if (n.id === props.node.id) return false
+    if (n.kind !== 'query' && n.kind !== 'test' && !(n.kind === 'chart' && !n.sourceId)) return false
+    return !(n.connection && !n.connection.schema) && readsTable(n.sql, props.node.name)
+  })
+  .map((n) => n.id)
+
+async function toggleTable() {
+  const on = !props.node.asTable
+  schemaStore.setAsTable(props.node.id, on)
+  if (on) await run()
+  else await dropServerTable(props.node.name)
+}
+
 function setConnection(c: Connection | undefined) {
+  if (props.node.asTable && (!c || c.schema)) {
+    schemaStore.setAsTable(props.node.id, false)
+    void dropServerTable(props.node.name)
+  }
   schemaStore.setConnection(props.node.id, c)
   if (localSql.value.trim() && isReadOnly(localSql.value)) run()
 }
@@ -360,7 +386,16 @@ async function run(e?: MouseEvent) {
   setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
 
   try {
-    const result = await queryPreview(sql, undefined, props.node.connection)
+    let result
+    if (isServerTable(props.node)) {
+      const started = performance.now()
+      await fillServerTable({ ...props.node, sql }, true)
+      result = await queryPreview(`SELECT * FROM "${props.node.name.replace(/"/g, '""')}"`)
+      result = { ...result, durationMs: performance.now() - started }
+      markStale(readers())
+    } else {
+      result = await queryPreview(sql, undefined, props.node.connection)
+    }
     runSummary.value = `${rowCountLabel(result.rowCount, result.more)} ${result.rowCount === 1 ? 'row' : 'rows'}, ${result.columns.length} cols · ${formatDuration(result.durationMs)}`
     setResult(props.node.id, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
     schemaStore.pushQueryHistory(props.node.id, sql)
@@ -685,7 +720,7 @@ onUnmounted(() => {
     <div class="card-footer">
           <ConnectionSelect :value="node.connection" :disabled="node.isView" @change="setConnection" />
       <span class="footer-status">
-        <span v-if="runSummary" class="status-ok">{{ runSummary }}</span>
+        <span v-if="runSummary" class="status-ok" :title="runSummary">{{ runSummary }}</span>
         <span v-else class="status-hint">⌘↵ to run</span>
       </span>
       <span v-if="(node.refreshInterval ?? 0) > 0" class="refresh-countdown" title="Next auto-refresh">
@@ -708,6 +743,18 @@ onUnmounted(() => {
         Chart
       </button>
       <button
+        v-if="node.connection && !node.connection.schema"
+        class="ghost-btn"
+        :class="{ 'view-active': node.asTable }"
+        :title="node.asTable ? 'Stop using the result as a table' : `Use the whole result as a DuckDB table named ${node.name}`"
+        :disabled="isRunning"
+        @mousedown.stop
+        @click.stop="toggleTable"
+      >
+        Table
+      </button>
+      <button
+        v-else
         class="ghost-btn"
         :class="{ 'view-active': node.isView }"
         :title="node.isView ? 'Drop DuckDB VIEW' : 'Publish as DuckDB VIEW'"
@@ -944,7 +991,7 @@ onUnmounted(() => {
         <div class="card-footer qf-footer">
           <ConnectionSelect :value="node.connection" :disabled="node.isView" @change="setConnection" />
           <span class="footer-status">
-            <span v-if="runSummary" class="status-ok">{{ runSummary }}</span>
+            <span v-if="runSummary" class="status-ok" :title="runSummary">{{ runSummary }}</span>
             <span v-else class="status-hint">⌘↵ to run</span>
           </span>
           <span v-if="(node.refreshInterval ?? 0) > 0" class="refresh-countdown" title="Next auto-refresh">
@@ -1325,12 +1372,16 @@ onUnmounted(() => {
 }
 
 .footer-status {
-  flex: 1;
+  flex: 1 1 150px; /* wraps to its own line before it is squeezed */
   min-width: 0;
   overflow: hidden;
 }
 
 .status-ok {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 10.5px;
   font-family: var(--font-mono);
   color: var(--success);
