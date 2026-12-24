@@ -1,6 +1,6 @@
 # Common tasks
 
-Short recipes for things people do with [`sqlgarden`](/cli/). Each links to the commands it uses.
+Practical recipes for everyday [`sqlgarden`](/cli/) workflows.
 
 ## Start a workspace and open it
 
@@ -8,7 +8,7 @@ Short recipes for things people do with [`sqlgarden`](/cli/). Each links to the 
 sqlgarden init ~/sql.garden/shop --template sample --open
 ```
 
-This creates a workspace with a small `orders` table, a query, a chart and a passing test, then opens it in the app. Use `--template blank` (the default) for an empty canvas, or pass any built-in sample (`f1`, `markets`, `economy`, `ecommerce`, `weather` or `finance`):
+Creates a workspace with a sample `orders` table, a query, a chart, and a passing test, then opens it in the desktop app. Use `--template blank` (the default) for an empty canvas, or any built-in sample (`f1`, `markets`, `economy`, `ecommerce`, `weather`, or `finance`):
 
 ```sh
 sqlgarden init ~/sql.garden/finance --template finance --open
@@ -16,7 +16,7 @@ sqlgarden init ~/sql.garden/finance --template finance --open
 
 See [`init`](/cli/init) and [`open`](/cli/open).
 
-To open a workspace you already have:
+To open an existing workspace:
 
 ```sh
 cd ~/sql.garden/shop && sqlgarden open
@@ -24,7 +24,7 @@ cd ~/sql.garden/shop && sqlgarden open
 
 ## Add queries and tests from a script
 
-Each [`new`](/cli/new) writes one node file. If the workspace is open, the app shows the node within a second.
+Each [`new`](/cli/new) call writes a single node file. If the workspace is open in the desktop app, the new node appears within a second.
 
 ```sh
 cd ~/sql.garden/shop
@@ -36,11 +36,11 @@ sqlgarden new test "At least 1,000 orders" \
 sqlgarden test
 ```
 
-Coding agents can do the same, or write the files directly; every workspace has an `AGENTS.md` that explains the format.
+Coding agents can call these commands or edit the workspace files directly using the included `AGENTS.md` format reference.
 
 ## Run tests in CI
 
-The quickest way to set this up is to start from the `ci` template, which writes a GitHub Actions workflow:
+The fastest setup is the `ci` template, which includes a GitHub Actions workflow:
 
 ```sh
 sqlgarden init my-workspace --template ci
@@ -56,22 +56,22 @@ Or add a step to an existing workflow:
     ./sqlgarden test -w my-workspace
 ```
 
-[`test`](/cli/test) exits with `1` when a test fails, which fails the job.
+[`test`](/cli/test) exits with `1` when any test fails, failing the job.
 
 ::: warning Tables in CI
-`test` runs against the tables in `data/`, and a new workspace's `.gitignore` leaves `data/` out of git. Commit the Parquet files the tests need (remove `data/` from `.gitignore`; the `ci` template does this), or create them in an earlier step. `lint` and `audit` need no data.
+`test` executes against the Parquet files in `data/`, which a new workspace's `.gitignore` excludes by default. Either commit the required Parquet files (remove `data/` from `.gitignore`; the `ci` template does this for you) or generate them in an earlier step. `lint` and `audit` don't require table data.
 :::
 
 ## Check before you commit
 
-A git pre-commit hook that stops a commit with errors or secrets in it. Save it as `.git/hooks/pre-commit` and make it executable:
+Block commits that contain lint errors or accidental secrets with a git pre-commit hook. Save this as `.git/hooks/pre-commit` and make it executable:
 
 ```sh
 #!/bin/sh
 exec sqlgarden audit
 ```
 
-[`audit`](/cli/audit) runs every [`lint`](/cli/lint) check, and also looks for passwords and keys written into any file.
+[`audit`](/cli/audit) runs all [`lint`](/cli/lint) checks and scans shared files for hardcoded passwords, tokens, and keys.
 
 ## Export a query's results
 
@@ -80,11 +80,11 @@ sqlgarden run "Revenue by region" -f csv > revenue.csv
 sqlgarden run -e "SELECT region, count(*) AS n FROM orders GROUP BY 1" -f json | jq '.[] | select(.n > 200)'
 ```
 
-`-f table` (the default) prints 100 rows; `--limit 0` prints them all. See [`run`](/cli/run).
+`-f table` (default) caps output at 100 rows; pass `--limit 0` for all rows. See [`run`](/cli/run).
 
 ## Run checks on a schedule
 
-[`test`](/cli/test) and [`audit`](/cli/audit) exit non-zero on failure, so they fit cron:
+[`test`](/cli/test) and [`audit`](/cli/audit) exit non-zero on failure, making them straightforward to schedule with cron:
 
 ```sh
 # every morning at 7:00, report failing tests
@@ -93,7 +93,7 @@ sqlgarden run -e "SELECT region, count(*) AS n FROM orders GROUP BY 1" -f json |
 
 ## Set up a new machine
 
-Add the desktop app's connections and settings from a script, with secrets coming from your environment or a password manager, never from the script itself:
+Provision desktop app connections and settings from a bootstrap script, pulling secrets from environment variables or a password manager instead of hardcoding them:
 
 ```sh
 #!/bin/sh
@@ -107,11 +107,11 @@ sqlgarden config set ai.api_key --from-env ANTHROPIC_API_KEY
 sqlgarden connection list
 ```
 
-If the app is open, it connects the new connections within a second. See [`connection`](/cli/connection) and [`config`](/cli/config).
+If the app is running, it picks up and connects the new connections within a second. See [`connection`](/cli/connection) and [`config`](/cli/config).
 
 ## Use one workspace with dev and prod
 
-Write the parts that differ as references in the workspace's `connections.yml`:
+Parameterize environment-specific fields in `connections.yml` with `{ env: ... }` references:
 
 ```yaml
 connections:
@@ -123,7 +123,7 @@ connections:
     password: { env: WAREHOUSE_PASSWORD }
 ```
 
-Give each environment its values, once per machine:
+Configure each environment once per machine:
 
 ```sh
 sqlgarden env set dev WAREHOUSE_HOST localhost
@@ -132,21 +132,21 @@ sqlgarden env set prod WAREHOUSE_HOST db.prod.internal
 op read "op://Data/Warehouse prod/password" | sqlgarden env set prod WAREHOUSE_PASSWORD --stdin
 ```
 
-Then pick one, here or in the app's Connections panel, and click **Connect** next to Warehouse:
+Select an environment from the CLI (or in the app's **Connections** panel), then click **Connect** next to Warehouse:
 
 ```sh
 sqlgarden env use dev
 ```
 
-Switching environments later reconnects it with the other values. See [`env`](/cli/env) and [Environments](/guide/connections#environments).
+Switching environments later automatically reconnects active workspace connections with the new values. See [`env`](/cli/env) and [Environments](/guide/connections#environments).
 
 ## Rotate a password
 
 ```sh
-sqlgarden connection set warehouse --dsn        # asks for the new connection string
+sqlgarden connection set warehouse --dsn        # prompts for the new connection string
 ```
 
-The open app reconnects with it. See [`connection set`](/cli/connection#set).
+If the app is running, it reconnects with the updated credentials. See [`connection set`](/cli/connection#set).
 
 ## Move the app's canvases into a folder
 
@@ -155,7 +155,7 @@ sqlgarden import "$HOME/Library/Application Support/sql.garden/state.db" ~/sql.g
 sqlgarden open ~/sql.garden/Default
 ```
 
-See [`import`](/cli/import). In the app, **File → Save as Workspace Folder** does the same.
+See [`import`](/cli/import). In the desktop app, **File → Save as Workspace Folder…** does the same thing.
 
 ## Keep the CLI up to date
 

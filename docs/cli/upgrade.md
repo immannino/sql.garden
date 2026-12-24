@@ -10,19 +10,19 @@ sqlgarden upgrade [options]
 
 ## Description
 
-Downloads the release for your platform from GitHub, checks it against the release's checksums file, and puts it in place of the program you ran. A file whose checksum doesn't match is never installed.
+Downloads the latest release for your platform from GitHub, verifies its checksum against the release checksums file, and replaces the current binary in place. Downloads that fail checksum verification are rejected.
 
-If `sqlgarden` is in a folder only an administrator can write to, such as `/usr/local/bin`, run `sudo sqlgarden upgrade`.
+If `sqlgarden` lives in a root-owned directory such as `/usr/local/bin`, run `sudo sqlgarden upgrade`.
 
-The CLI that comes with the Mac app (installed with **Install Command Line Tool…**) updates with the app instead (see [Updating](/guide/installation#updating)); `upgrade` tells you when a new release is out. A copy Homebrew installed updates with `brew upgrade`.
+If you installed the CLI via the macOS app (**Install Command Line Tool…**), it updates alongside the app instead (see [Updating](/guide/installation#updating)); `upgrade` will report when a newer release is out. Homebrew installs should update with `brew upgrade`.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--check` | Only say whether a newer version exists; exit `1` if one does |
-| `--version <tag>` | Install this release instead of the latest, such as `v0.3.0` |
-| `--force` | Reinstall even if it's the same version, or replace a build made from source |
+| `--check` | Check whether a newer version exists without installing; exits `1` if an update is available |
+| `--version <tag>` | Install a specific release tag (for example, `v0.3.0`) |
+| `--force` | Reinstall the same version, or overwrite a binary built from source |
 
 ## Examples
 
@@ -32,7 +32,7 @@ sqlgarden upgrade --check
 sqlgarden upgrade --version v0.3.0
 ```
 
-Update only when there's something new, for example in a setup script:
+Upgrade only when a newer release is available (useful in setup scripts):
 
 ```sh
 sqlgarden upgrade --check || sqlgarden upgrade
@@ -40,7 +40,7 @@ sqlgarden upgrade --check || sqlgarden upgrade
 
 ## Exit status
 
-`0` when updated or already up to date. `1` if a newer version exists (with `--check`), or if the download or checksum fails. `2` for a build made from source without `--force`, or a copy that comes with the app or Homebrew when a newer release exists.
+`0` when upgraded or already up to date. `1` if an update is available (with `--check`), or if the download or checksum verification fails. `2` for a source build without `--force`, or for app-bundled / Homebrew installs when a newer release exists.
 
 ## See also
 

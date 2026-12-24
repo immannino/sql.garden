@@ -1,13 +1,13 @@
 # MCP Tool Reference
 
-All tools are available via the MCP server at `http://127.0.0.1:37421/mcp`.
+All tools are served over MCP at `http://127.0.0.1:37421/mcp`.
 
 ::: tip Canvas IDs
 Most node-creation and import tools accept an optional `canvas_id` parameter. Omit it to target the active canvas, or pass an ID from `list_canvases` to write to a specific tab.
 :::
 
 ::: tip Workspaces
-Every tool except `list_workspaces` accepts an optional `workspace` parameter: the name of an open workspace, its folder path, or `app` for the app's own canvases. Omit it to use the active workspace, the window the user worked in last. An unknown workspace returns an error and changes nothing. See [`list_workspaces`](#list-workspaces).
+Every tool except `list_workspaces` accepts an optional `workspace` parameter: the name of an open workspace, its folder path, or `app` for the app's local canvases. Omit it to target the last active window. Passing an unknown workspace returns an error without making changes. See [`list_workspaces`](#list-workspaces).
 :::
 
 ---
@@ -28,18 +28,18 @@ Execute a SQL query and return the results.
 |-----------|------|----------|-------------|
 | `sql` | string | ✓ | SQL to execute |
 
-Changes to a saved table (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on) are saved. `DROP TABLE` also deletes the table's saved data file.
+Mutations on saved tables (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE`, etc.) are persisted. `DROP TABLE` also removes the table's saved data file.
 
 ---
 
 ### `materialize_query`
-Run a SQL query and persist the results as a DuckDB table, then add it to the canvas as a data node.
+Run a SQL query, persist its results as a DuckDB table, and add a corresponding data node to the canvas.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sql` | string | ✓ | SQL to execute |
-| `table_name` | string | ✓ | Name for the new table |
-| `source_id` | string | | Node ID of a query node to link for staleness tracking |
+| `table_name` | string | ✓ | Name for the materialized table |
+| `source_id` | string | | Query node ID to link for staleness tracking |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
@@ -47,7 +47,7 @@ Run a SQL query and persist the results as a DuckDB table, then add it to the ca
 ## Canvas inspection
 
 ### `list_workspaces`
-List the workspaces open in sql.garden, one per window. Each line gives the workspace name and folder path (or `app` for the app's own canvases, or a template's title). The active workspace is listed first and marked `[active]`.
+List all open workspaces (one per window), including name and folder path (or `app` for local storage, or a template title). The active workspace appears first and is marked `[active]`.
 
 ```
 - Sales (folder: /Users/me/Sales) [active]
@@ -60,16 +60,16 @@ _No parameters._
 ---
 
 ### `get_workspace`
-Report where the active workspace's canvases are stored (or those of the `workspace` you pass). The response starts with `Storage: app` (sql.garden's own database), `Storage: folder` or `Storage: template` (a [template](/guide/templates), where file and network access is off and nothing is saved), followed by the workspace `Name:` and absolute `Path:`. In a [workspace folder](/guide/workspaces) the canvases are plain files that an agent can also read and edit directly; see the folder's `AGENTS.md`. The folder's [`connections.yml`](/guide/workspaces#connections-yml) lists the connections its queries use, with no secrets.
+Return storage details for the active workspace (or the specified `workspace`): `Storage: app` (local database), `Storage: folder` ([workspace folder](/guide/workspaces)), or `Storage: template` ([sandboxed template](/guide/templates)), followed by `Name:` and absolute `Path:`. For folder workspaces, agents can also read and edit files directly using the folder's `AGENTS.md` guide, and inspect non-secret connection metadata in [`connections.yml`](/guide/workspaces#connections-yml).
 
 _No parameters._
 
 ---
 
 ### `list_workspace_connections`
-List the connections in the workspace folder's [`connections.yml`](/guide/workspaces#connections-yml), resolved against the active [environment](/guide/connections#environments). The response starts with `Environment: <name>` (or `none`), then one line per connection: its alias (as queries use it, `alias.schema.table`), type, where it points (no passwords), and whether it's `ready`, `needs` some variables, or has an error, followed by the variables it uses and `[attached]` if it's connected. For the app's own storage it says there's no `connections.yml`.
+List connections declared in the workspace's [`connections.yml`](/guide/workspaces#connections-yml), resolved against the active [environment](/guide/connections#environments). Output starts with `Environment: <name>` (or `none`), followed by one line per connection: alias (`alias.schema.table`), type, target (without passwords), status (`ready`, `needs` missing variables, or error), referenced variables, and `[attached]` if connected. Returns a notice when the workspace uses app-local storage.
 
-Read-only. The user connects workspace connections from the Connections panel; there's no tool for it, because a workspace can come from anyone.
+Read-only. Connections must be attached manually by the user in the **Connections** panel.
 
 _No parameters._
 
@@ -83,11 +83,11 @@ _No parameters._
 ---
 
 ### `list_canvas_nodes`
-Return query and data nodes on the canvas with their kind, ID, name, canvas ID and, for a query that runs against a connection, `connection` and `connection_schema`.
+Return query and data nodes with their kind, ID, name, canvas ID, and (when targeting a database connection) `connection` and `connection_schema`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `canvas_id` | string | | Filter to a specific canvas tab; omit to list all canvases |
+| `canvas_id` | string | | Filter to a specific canvas tab; omit to list across all canvases |
 
 ---
 
@@ -100,7 +100,7 @@ Create a new canvas tab and switch to it.
 |-----------|------|----------|-------------|
 | `name` | string | | Display name for the new tab (default: `New Canvas`) |
 
-Returns the new canvas ID in the response text — capture it to target subsequent node-creation calls.
+Returns the new canvas ID in the response text for use in subsequent calls.
 
 ---
 
@@ -124,7 +124,7 @@ Switch the active canvas tab.
 ---
 
 ### `remove_canvas`
-Delete a canvas tab and all its nodes.
+Delete a canvas tab and all of its nodes.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -134,7 +134,7 @@ Delete a canvas tab and all its nodes.
 
 ## Node creation
 
-Node-creation tools return the new node's id. It's `mcp_` followed by the node's name in lower case, with other characters replaced by `_`: a node named `Daily Temps` gets `mcp_daily_temps`. A node without a name gets a unique random id such as `mcp_node_3f9a1c2e`.
+Node-creation tools return the new node's ID: `mcp_` followed by the lowercased name with non-alphanumeric characters replaced by `_` (for example, `Daily Temps` → `mcp_daily_temps`). Unnamed nodes receive a random ID such as `mcp_node_3f9a1c2e`.
 
 ### `add_query_node`
 Add a SQL query node to the canvas.
@@ -142,33 +142,33 @@ Add a SQL query node to the canvas.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | Display label for the node |
-| `sql` | string | ✓ | SQL to populate the node |
-| `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
-| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
-| `as_table` | boolean | | For a server query (`connection_schema` `""`): also make the whole result a DuckDB table named after the node |
+| `sql` | string | ✓ | SQL query body |
+| `connection` | string | | Attached database alias to run against without table prefixes. Omit for local DuckDB tables (desktop only) |
+| `connection_schema` | string | | Target schema (default: `main`; typically `public` for Postgres). Pass `""` to run natively on the Postgres server |
+| `as_table` | boolean | | With a server query (`connection_schema: ""`), also load the full result into an in-memory DuckDB table named after the node |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
-Returns a node ID — pass it as `source_id` to `add_chart_node`.
+Returns a node ID that can be passed as `source_id` to `add_chart_node`.
 
 ---
 
 ### `add_chart_node`
-Add a chart node that visualizes query results (or renders a Mermaid diagram).
+Add a chart node visualizing query results or rendering a Mermaid diagram.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | Display label |
-| `chart_type` | string | ✓ | See chart types below |
-| `x_column` | string | | Column for the X axis (labels for pie/donut). Which types need it is in the table below |
-| `y_column` | string | | Column for the Y axis (values for pie/donut). Which types need it is in the table below |
-| `source_id` | string | | Node ID of a query/data node to source data from (omit for `mermaid`) |
-| `sql` | string | | Inline SQL (alternative to `source_id`; omit for `mermaid`) |
-| `color_column` | string | | Column to use for color grouping (or flow weight for `sankey`) |
-| `label_column` | string | | Column to use for point labels |
+| `chart_type` | string | ✓ | Chart type (see table below) |
+| `x_column` | string | | X-axis column (or label column for `pie`/`donut`) |
+| `y_column` | string | | Y-axis column (or value column for `pie`/`donut`) |
+| `source_id` | string | | Source query or data node ID (omit for `mermaid`) |
+| `sql` | string | | Inline SQL alternative to `source_id` (omit for `mermaid`) |
+| `color_column` | string | | Column for color grouping (or flow weight for `sankey`) |
+| `label_column` | string | | Column for point labels |
 | `mermaid_code` | string | | Mermaid diagram syntax (required when `chart_type` is `mermaid`; omit `sql` and `source_id`) |
-| `matrix_columns` | string[] | | Ordered list of 2+ numeric column names to plot pairwise (required when `chart_type` is `scatter-matrix`) |
-| `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
-| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
+| `matrix_columns` | string[] | | Ordered list of 2+ numeric columns to plot pairwise (required when `chart_type` is `scatter-matrix`) |
+| `connection` | string | | Attached database alias for inline SQL. Omit for local tables (desktop only) |
+| `connection_schema` | string | | Target schema (default: `main`; typically `public` for Postgres). Pass `""` to run natively on the Postgres server |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Chart types:**
@@ -192,13 +192,13 @@ Add a chart node that visualizes query results (or renders a Mermaid diagram).
 | `number` | Big number | Y: value column (first row) |
 | `boolean` | Status badge | Y: value column (first row) |
 | `conditional` | Conditional | Y: value column (first row) · rules evaluated top-to-bottom |
-| `mermaid` | Mermaid diagram | No data — pass diagram syntax in `mermaid_code` |
-| `table` | Table | None — all result columns shown |
+| `mermaid` | Mermaid diagram | None; pass syntax in `mermaid_code` |
+| `table` | Table | None; renders all returned columns |
 
 ---
 
 ### `add_markdown_node`
-Add a freeform markdown text node.
+Add a Markdown note node.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -209,47 +209,46 @@ Add a freeform markdown text node.
 ---
 
 ### `add_section`
-Add a named section container to the canvas. Sections appear behind other nodes and are useful for grouping.
+Add a named section container behind other nodes for visual grouping.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | Section label |
-| `width` | number | | Width in canvas pixels (default: 400) |
-| `height` | number | | Height in canvas pixels (default: 300) |
+| `width` | number | | Width in canvas pixels (default: `400`) |
+| `height` | number | | Height in canvas pixels (default: `300`) |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
 
 ### `add_ingest_node`
-Add a Generator or Ingestion node — a node that produces or fetches data on a schedule.
+Add a Generator or Ingestion node that produces or fetches data on a schedule.
 
-**Generator mode** runs a DML SQL statement (INSERT, UPDATE, etc.) against DuckDB on a timer. Good for synthetic live data, simulations, or any workload that generates rows using DuckDB functions (`now()`, `random()`, `gen_random_uuid()`).
-
-**Ingestion mode** fetches a URL on a schedule and appends or replaces a target table. Requires the desktop app (Go-side fetch bypasses CORS).
+- **Generator mode** runs a DML SQL statement (`INSERT`, `UPDATE`, etc.) against DuckDB on a timer, useful for synthetic streams or simulations using functions like `now()`, `random()`, and `gen_random_uuid()`.
+- **Ingestion mode** fetches a URL on a schedule and appends to or replaces a target table. Desktop only (fetches server-side in Go to avoid browser CORS limits).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `name` | string | ✓ | Display label for the node |
+| `name` | string | ✓ | Display label |
 | `mode` | string | | `generator` or `ingestion` (default: `generator`) |
-| `sql` | string | | Generator mode: DML SQL to run on each tick |
-| `url` | string | | Ingestion mode: URL to fetch (CSV / Parquet / JSON) |
-| `target_table` | string | | Ingestion mode: DuckDB table to write into |
+| `sql` | string | | Generator mode: DML SQL executed on each tick |
+| `url` | string | | Ingestion mode: URL to fetch (CSV, Parquet, or JSON) |
+| `target_table` | string | | Ingestion mode: destination DuckDB table |
 | `conflict_mode` | string | | `append` or `replace` (default: `append`) |
-| `interval` | number | | Run interval in seconds; fractional values for sub-second (e.g. `0.25` = 250 ms). `0` = manual only |
+| `interval` | number | | Interval in seconds; fractional values supported (for example, `0.25` = 250 ms). `0` = manual only |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
 
 ### `add_exercise_node`
-Create a self-contained exercise node with an embedded SQL editor and validator. Students write SQL directly inside the card and press **Run** to check their work against educator-defined checks. Chain multiple exercises together with `next_id` to build a guided lesson flow. Checks (`set_match`, `row_count`, `non_empty`, `no_nulls`, `column_value`, `column_exists`, `sql_pattern`) are configured interactively in the node's Edit mode after creation.
+Add an interactive SQL exercise node with a prompt, starter SQL, and optional chain link (`next_id`). Validation checks (`set_match`, `row_count`, `non_empty`, `no_nulls`, `column_value`, `column_exists`, `sql_pattern`) are configured in the node's Edit mode after creation.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `name` | string | ✓ | Name for the node (e.g. `ex1_select_basics`) — used as a stable ID |
-| `sql` | string | | Starter SQL pre-filled in the student's editor (e.g. `SELECT ??? FROM products`) |
-| `prompt` | string | | Markdown prompt shown to the student describing the exercise |
-| `success_text` | string | | Markdown revealed when all checks pass — use for explanations, encouragement, or hints |
-| `next_id` | string | | Node ID of the next exercise; shows a **Next →** button when this exercise passes |
+| `name` | string | ✓ | Node name (for example, `ex1_select_basics`), used to derive a stable ID |
+| `sql` | string | | Starter SQL shown in the student's editor (for example, `SELECT ??? FROM products`) |
+| `prompt` | string | | Markdown instructions for the exercise |
+| `success_text` | string | | Markdown revealed when all checks pass |
+| `next_id` | string | | Node ID of the next exercise; displays a **Next →** button on pass |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Example:**
@@ -258,7 +257,7 @@ Create a self-contained exercise node with an embedded SQL editor and validator.
   "name": "ex1_select_all",
   "sql": "SELECT ??? FROM products",
   "prompt": "Write a SELECT query that returns **all rows** from the `products` table.",
-  "success_text": "Nice work! `SELECT *` is the simplest way to fetch every column.",
+  "success_text": "`SELECT *` returns every column. You can also list columns explicitly.",
   "next_id": "mcp_ex2_where_clause"
 }
 ```
@@ -266,15 +265,15 @@ Create a self-contained exercise node with an embedded SQL editor and validator.
 ---
 
 ### `add_test_node`
-Create a TestNode that runs a SQL query on a schedule or manually and validates the result against configured checks. Use for data quality monitoring — automated assertions against pipeline outputs, row count guards, freshness checks.
+Add a test node that validates a SQL query manually or on a timer (for data quality assertions, row count guards, or freshness checks).
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `name` | string | ✓ | Name for the node |
-| `sql` | string | | SQL that returns the rows that break the rule. The test passes when it returns no rows; other checks (a value, a row count) are set in the app |
-| `interval` | number | | Auto-run interval in seconds; `0` = manual only (default) |
-| `connection` | string | | Name of an attached database to run the SQL in, so its tables need no prefix. Omit for local tables. Desktop only |
-| `connection_schema` | string | | Schema in that database (default `main`; Postgres usually uses `public`). `""` runs the SQL on the Postgres server itself |
+| `name` | string | ✓ | Display label |
+| `sql` | string | | SQL returning rows that violate the rule. Passes when zero rows are returned; other assertion modes can be configured in the app |
+| `interval` | number | | Auto-run interval in seconds (`0` = manual only, default) |
+| `connection` | string | | Attached database alias to run against without table prefixes. Omit for local tables (desktop only) |
+| `connection_schema` | string | | Target schema (default: `main`; typically `public` for Postgres). Pass `""` to run natively on the Postgres server |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 **Example:**
@@ -291,29 +290,29 @@ Create a TestNode that runs a SQL query on a schedule or manually and validates 
 ## Node manipulation
 
 ### `update_query_node`
-Overwrite an existing query node's SQL and optionally rename it in place.
+Replace an existing query node's SQL and optionally rename it in place.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `node_id` | string | ✓ | ID from `list_canvas_nodes` |
-| `sql` | string | ✓ | New SQL |
+| `sql` | string | ✓ | New SQL query |
 | `name` | string | | New display name (omit to keep current) |
 
 ---
 
 ### `move_node`
-Move a node to a new position on the canvas.
+Move a node to new canvas coordinates.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `node_id` | string | ✓ | ID from `list_canvas_nodes` |
-| `x` | number | ✓ | New X position (canvas units) |
-| `y` | number | ✓ | New Y position (canvas units) |
+| `x` | number | ✓ | New X coordinate (canvas units) |
+| `y` | number | ✓ | New Y coordinate (canvas units) |
 
 ---
 
 ### `resize_node`
-Resize a node. Nodes size themselves to fit their content (SQL, results, notes) until they're resized explicitly; calling `resize_node` fixes the size and turns that off for the node, just like a manual resize in the app.
+Set explicit dimensions for a node. Nodes auto-size to fit their content until resized; calling `resize_node` locks the node to the given dimensions, matching a manual resize in the app.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -324,17 +323,17 @@ Resize a node. Nodes size themselves to fit their content (SQL, results, notes) 
 ---
 
 ### `set_node_color`
-Set the accent color for any node's header.
+Set the accent color of a node's header.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `node_id` | string | ✓ | ID from `list_canvas_nodes` |
-| `color` | string | ✓ | Hex color, e.g. `#18b569` |
+| `color` | string | ✓ | Hex color (for example, `#18b569`) |
 
 ---
 
 ### `focus_node`
-Pan and zoom the canvas viewport to center on a specific node.
+Pan and zoom the viewport to center on a node.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -345,23 +344,23 @@ Pan and zoom the canvas viewport to center on a specific node.
 ## Import tools
 
 ### `import_file`
-Import a local file into DuckDB and add it to the canvas as a table node.
+Import a local file into DuckDB and add a table node to the canvas.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `path` | string | ✓ | Absolute path to a CSV, Parquet, or JSON file |
-| `table_name` | string | ✓ | DuckDB table name to register |
+| `table_name` | string | ✓ | Target DuckDB table name |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
 
 ### `import_url`
-Fetch a remote data file server-side and load it into DuckDB. Bypasses browser CORS restrictions entirely.
+Fetch a remote data file from the Go backend (avoiding browser CORS limits) and load it into DuckDB.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `url` | string | ✓ | Public URL to a CSV, Parquet, or JSON file |
-| `table_name` | string | ✓ | DuckDB table name to register |
+| `table_name` | string | ✓ | Target DuckDB table name |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
@@ -372,18 +371,18 @@ Load a file from S3, Cloudflare R2, or MinIO into DuckDB. Requires S3 credential
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `s3_url` | string | ✓ | `s3://bucket/path/to/file.parquet` |
-| `table_name` | string | ✓ | DuckDB table name to register |
+| `table_name` | string | ✓ | Target DuckDB table name |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
 
 ### `import_csv_data`
-Import raw CSV text directly as a DuckDB table — no file needed.
+Import raw CSV text directly as a DuckDB table without writing a file first.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `csv_text` | string | ✓ | Raw CSV content (header row required) |
-| `table_name` | string | ✓ | DuckDB table name to register |
+| `table_name` | string | ✓ | Target DuckDB table name |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
 
 ---
@@ -391,26 +390,26 @@ Import raw CSV text directly as a DuckDB table — no file needed.
 ## Canvas utilities
 
 ### `fit_view`
-Zoom and pan the canvas viewport.
+Adjust viewport zoom and pan.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `mode` | string | | `fit` = zoom to fit all content (default) · `reset` = set zoom to 100% |
+| `mode` | string | | `fit` = fit all nodes in view (default) · `reset` = reset zoom to 100% |
 
 ---
 
 ### `run_canvas`
-Rerun every query, inline chart and test on a canvas, like **Run All** in the app. Use it after the data changed (an import, a materialize, an environment switch). Ingest nodes aren't run. Results appear in the cards; read data with `run_query`.
+Rerun every query, inline chart, and test node on a canvas (equivalent to **Run All** in the app). Useful after imports, materializations, or environment switches. Ingest nodes are skipped. Results render in the canvas nodes; call `run_query` to inspect data directly.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `canvas_id` | string | | Canvas to run (default: active canvas). Another canvas is switched to first. |
+| `canvas_id` | string | | Target canvas tab (default: active canvas; switches to the tab if not active) |
 
 ---
 
 ### `clear_canvas`
-Remove all nodes from a canvas. Does not drop DuckDB tables.
+Remove all nodes from a canvas without dropping DuckDB tables.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `canvas_id` | string | | Canvas to clear (default: active canvas) |
+| `canvas_id` | string | | Target canvas tab (default: active canvas) |

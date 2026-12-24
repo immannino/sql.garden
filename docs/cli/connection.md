@@ -1,6 +1,6 @@
 # sqlgarden connection
 
-List, add, change or remove the desktop app's saved connections.
+List, add, update, or remove the desktop app's saved connections.
 
 ## Usage
 
@@ -11,71 +11,71 @@ sqlgarden connection set  <name|alias|id> [options]
 sqlgarden connection rm   <name|alias|id>
 ```
 
-`connections` and `conn` work too.
+Aliases: `connections`, `conn`.
 
 ## Description
 
-These are the same saved connections as in the app's Connections panel. If the app is open, it picks up a change within a second: it connects a new connection, reconnects a changed one and disconnects a removed one.
+Manages the same saved connections shown in the desktop app's **Connections** panel. If the app is running, it applies changes within a second: connecting newly added connections, reconnecting modified ones, and disconnecting removed ones.
 
-Queries refer to a connection by its **alias**: its name in lower case, with anything other than letters, digits and `_` turned into `_` (`Prod DB` → `prod_db`). Two connections can't share an alias.
+Queries reference a connection by its **alias**: the lowercased name with non-alphanumeric characters replaced by `_` (for example, `Prod DB` → `prod_db`). Aliases must be unique.
 
-### Connection strings are secrets
+### Passing connection strings safely
 
-Connection strings go to your [credential store](/guide/connections#where-secrets-are-stored), as when you add them in the app. They're never given as an argument, where they'd end up in shell history and the process list. Give one in one of these ways:
+Connection strings are saved in your OS [credential store](/guide/connections#where-secrets-are-stored). To keep secrets out of shell history and process listings, connection strings aren't accepted as positional arguments. Provide them via one of:
 
-| How | Example |
+| Method | Example |
 |---|---|
-| From an environment variable | `--from-env WAREHOUSE_URL` |
-| From standard input | `op read "op://Data/Warehouse/url" \| sqlgarden connection add … --stdin` |
-| At the prompt, which doesn't echo | leave both out in a terminal |
+| Environment variable | `--from-env WAREHOUSE_URL` |
+| Standard input | `op read "op://Data/Warehouse/url" \| sqlgarden connection add … --stdin` |
+| Interactive prompt (hidden input) | Omit both flags in an interactive terminal |
 
-SQLite and DuckDB connections take a file path instead (`--path`), which isn't secret. `list` shows where each connection points with passwords removed.
+SQLite and DuckDB connections take a non-secret file path (`--path`) instead. `list` displays targets with passwords stripped.
 
 ## Subcommands
 
 ### list
 
-Lists saved connections: name, alias, type, access (read-only or read-write) and where it points.
+List saved connections with name, alias, type, access mode (`read-only` or `read-write`), and target.
 
 | Option | Description |
 |---|---|
-| `--json` | Print as JSON |
+| `--json` | Output as JSON |
 
 ### add
 
-Saves a new connection. Connections are read-only unless you pass `--read-write`.
+Add a new saved connection. Connections default to read-only unless `--read-write` is passed.
 
 | Option | Description |
 |---|---|
-| `-t`, `--type <type>` | `postgres`, `mysql`, `sqlite`, `duckdb` or `s3` (required) |
-| `--read-write` | Allow writes |
-| `--from-env <variable>` | Read the connection string from this environment variable |
-| `--stdin` | Read the connection string from standard input |
-| `--path <file>` | The database file, for `sqlite` and `duckdb` |
-| `--bucket`, `--prefix`, `--region`, `--endpoint` | S3 location; `--bucket` is required. `--region` defaults to `us-east-1`; leave `--endpoint` out for AWS |
-| `--key-id-env <variable>`, `--secret-env <variable>` | S3 access key and secret from environment variables. Pass both or neither; with neither, the AWS credential chain is used |
+| `-t`, `--type <type>` | `postgres`, `mysql`, `sqlite`, `duckdb`, or `s3` (required) |
+| `--read-write` | Allow write queries |
+| `--from-env <variable>` | Read the connection string from an environment variable |
+| `--stdin` | Read the connection string from `stdin` |
+| `--path <file>` | Database file path (`sqlite` and `duckdb`) |
+| `--bucket`, `--prefix`, `--region`, `--endpoint` | S3 configuration (`--bucket` required; `--region` defaults to `us-east-1`; omit `--endpoint` for AWS S3) |
+| `--key-id-env <variable>`, `--secret-env <variable>` | Read S3 access key and secret from environment variables. Pass both or neither (falls back to the AWS credential chain) |
 
 ### set
 
-Changes a saved connection. Options that aren't given are left as they are.
+Update an existing connection. Omitted flags keep their current values.
 
 | Option | Description |
 |---|---|
-| `--rename <name>` | New name (and so a new alias) |
-| `--read-only`, `--read-write` | Change its access |
-| `--dsn` | Replace the connection string: prompted, or with `--from-env` / `--stdin` |
-| `--path <file>` | New database file, for `sqlite` and `duckdb` |
-| S3 options | As for `add`; any you leave out keep their value |
+| `--rename <name>` | New display name (also updates the alias) |
+| `--read-only`, `--read-write` | Change access mode |
+| `--dsn` | Replace the connection string (via prompt, `--from-env`, or `--stdin`) |
+| `--path <file>` | New database file path (`sqlite` and `duckdb`) |
+| S3 options | Same flags as `add`; omitted fields stay unchanged |
 
 ### rm
 
-Removes a saved connection and its stored connection string. `remove` works too.
+Remove a saved connection and delete its stored credentials. Alias: `remove`.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--app-dir <folder>` | The app's data folder. Also `SQLGARDEN_APP_DIR` (default: sql.garden's folder in your user config directory) |
+| `--app-dir <folder>` | Override the app's data directory (also `SQLGARDEN_APP_DIR`) |
 
 ## Examples
 
@@ -93,22 +93,19 @@ Local      local      duckdb    read-write  /Users/me/data/local.duckdb
 Lake       lake       s3        read-only   s3://my-lake/raw/
 ```
 
-Then, in a query: `SELECT * FROM warehouse.public.orders LIMIT 10`.
+Query a connected database using its alias: `SELECT * FROM warehouse.public.orders LIMIT 10`.
 
-Change things later:
+Update or remove connections later:
 
 ```sh
 sqlgarden connection set warehouse --rename "Warehouse Prod"
-sqlgarden connection set warehouse_prod --dsn     # asks for the new connection string
+sqlgarden connection set warehouse_prod --dsn     # prompts for the new connection string
 sqlgarden connection rm lake
 ```
 
 ## Exit status
 
-`0` on success. `2` for:
-- a missing type, file or connection string;
-- an alias that's already used;
-- a name that matches no connection, or more than one (use its id from `list --json`).
+`0` on success; `2` for a missing type, path, or connection string, a duplicate alias, or a target that matches zero or multiple connections (pass the ID from `list --json` to disambiguate).
 
 ## See also
 

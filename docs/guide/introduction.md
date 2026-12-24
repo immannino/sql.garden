@@ -5,17 +5,18 @@
 
 # Introduction
 
-sql.garden is a local-first desktop app for querying and exploring data on an infinite canvas. It runs [DuckDB](https://duckdb.org) in-process — no servers, no cloud, no latency.
+sql.garden is a local desktop app for querying and exploring data on an infinite canvas. It runs [DuckDB](https://duckdb.org) in-process on your machine, so you can work with local files and live databases without spinning up a server.
 
-## What it is
+## How it works
 
-- **An infinite canvas** where you place SQL query nodes, charts, data tables, and markdown notes
-- **A local DuckDB environment** that can query Parquet, CSV, JSON, databases, and S3-compatible stores
-- **An MCP server** that exposes the canvas to AI assistants like Claude and Cursor
+You lay out SQL queries, charts, tables, tests, and Markdown notes on a freeform canvas.
 
-## What it isn't
+- **Local DuckDB engine:** Query Parquet, CSV, JSON, SQLite, DuckDB files, S3-compatible buckets, and live Postgres or MySQL databases.
+- **Visual workspace:** Arrange queries and charts side by side, group related work into sections, and export canvases as standalone HTML reports.
+- **Plain-file workspaces:** Save canvases as SQL, Markdown, and YAML files so you can review them in git or edit them from any editor.
+- **Local MCP server:** Connect Claude, Cursor, Windsurf, or any MCP client to query tables and manipulate the canvas directly.
 
-sql.garden is not a replacement for a production database GUI. It's a scratchpad and exploration tool — built for analysts, engineers, and anyone who thinks visually about data.
+sql.garden is built for ad-hoc exploration, analysis, and lightweight dashboards rather than production database administration.
 
 ## Architecture
 
@@ -39,10 +40,10 @@ sql.garden is not a replacement for a production database GUI. It's a scratchpad
           └────────────────────────────┘
 ```
 
-- The **frontend** is a Vue 3 app embedded via Wails. In the browser sandbox it runs as a standalone SPA.
-- The **backend** (Go) owns DuckDB and exposes it via Wails bindings and the MCP server.
-- The **MCP server** runs on `http://127.0.0.1:37421/mcp` and is reachable by any local MCP client.
+- **Frontend:** A Vue 3 app embedded with Wails. In the web sandbox, it runs as a standalone browser SPA using DuckDB-Wasm.
+- **Backend:** A Go process that manages the in-process DuckDB instance and exposes it to the frontend over Wails bindings and to AI tools over MCP.
+- **MCP server:** Listens on `http://127.0.0.1:37421/mcp` for local MCP clients.
 
 ## Open source
 
-sql.garden is released under the [GPL v3 license](https://github.com/immannino/sql.garden/blob/main/LICENSE). The source is on [GitHub](https://github.com/immannino/sql.garden).
+sql.garden is licensed under [GPL v3](https://github.com/immannino/sql.garden/blob/main/LICENSE). Source code is available on [GitHub](https://github.com/immannino/sql.garden).

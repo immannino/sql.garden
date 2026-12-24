@@ -1,118 +1,111 @@
 # Educational / Exercise Packs
 
-sql.garden's **Exercise node** lets you build interactive SQL exercises directly on the canvas. Students write SQL inside the card, press **Run**, and see immediate pass/fail feedback per check. You can chain exercises into a guided lesson, add success text that reveals on completion, and export everything as a single `.sql.garden.json` file to share with others.
+Exercise nodes let you build interactive SQL lessons right on the canvas. Students write SQL inside a node, click **Run**, and get immediate pass/fail feedback for each check. You can chain exercises into a sequence, reveal explanation text on completion, and export the whole tab as a `.sql.garden.json` file to share.
 
 ## Exercise node basics
 
-An Exercise node is a self-contained exercise card. It contains:
+Each exercise node contains:
 
-- **Prompt** — Markdown instructions shown to the student (e.g. *"Write a query that returns all rows from `products`"*)
-- **SQL editor** — pre-filled starter SQL that the student edits (e.g. `SELECT ??? FROM products`)
-- **Checks** — one or more validators that run against the query's output
-- **Success text** — optional Markdown revealed only when all checks pass
+- **Prompt:** Markdown instructions shown to the student (for example, *"Write a query that returns all rows from `products`"*).
+- **SQL editor:** Starter SQL pre-filled for the student (for example, `SELECT ??? FROM products`).
+- **Checks:** One or more validators evaluated against the query's output.
+- **Success text:** Optional Markdown revealed once all checks pass.
 
-Create one with **Insert → Exercise** (**E** on the canvas), the **+** button in the bottom toolbar, right-click → **Add Exercise**, or the MCP tool `add_exercise_node`.
+Add one with **Insert → Exercise** (press **E** on the canvas), the **+** menu in the bottom toolbar, right-click → **Add Exercise**, or the `add_exercise_node` MCP tool.
 
 ## Edit mode vs. student mode
 
-Toggle Edit mode with the pencil icon in the node header.
+Click the pencil icon in the node header to toggle between modes:
 
 | Mode | What you see |
 |------|-------------|
-| **Edit** | Prompt editor, success text editor, Next lesson selector, check configuration |
-| **Student** | Prompt (read-only), SQL editor, Run button, check results, success text on pass |
+| **Edit** | Prompt editor, success text editor, Next lesson selector, and check configuration |
+| **Student** | Read-only prompt, SQL editor, Run button, check results, and success text on pass |
 
 ## Configuring checks
 
-In Edit mode, open the **Checks** section. Each check has a kind and optional parameters:
+Open the **Checks** section in Edit mode. Each check has a kind and optional parameters:
 
 | Kind | Validates |
 |------|-----------|
-| `row_count` | Number of rows returned matches a comparison (`==`, `>=`, `<=`, `>`, `<`) |
-| `non_empty` | At least one row returned |
-| `no_nulls` | No NULL values in specified column |
-| `column_exists` | A column with the given name is present |
+| `row_count` | Returned row count matches a comparison (`==`, `>=`, `<=`, `>`, `<`) |
+| `non_empty` | Query returns at least one row |
+| `no_nulls` | Specified column contains no `NULL` values |
+| `column_exists` | Output includes a column with the given name |
 | `column_value` | A SQL expression evaluated against the result matches an expected value (with optional numeric tolerance) |
-| `set_match` | Result set matches an expected set (order-independent) |
-| `sql_pattern` | Student's SQL contains a required keyword or pattern |
+| `set_match` | Output rows match an expected result set (order-independent) |
+| `sql_pattern` | Student's SQL matches a required keyword or pattern |
 
-You can add multiple checks per node — all must pass for the exercise to be marked complete.
+You can attach multiple checks to a node. All of them must pass to complete the exercise.
 
 ## Chaining exercises
 
-Connect exercises into a sequential lesson using **Next lesson**. When a student passes an exercise, a **Next →** button appears in the footer. Clicking it scrolls the canvas to the next exercise.
+Link exercises into a sequence using **Next lesson**. Once a student passes an exercise, a **Next →** button appears in the footer and scrolls the canvas to the next node.
 
-To link exercises:
-1. Open Edit mode on the exercise you want to chain _from_
-2. In the **Next lesson** dropdown, select the exercise that comes next
-3. Repeat for each exercise in the sequence
+To chain exercises:
+1. Switch the current exercise to Edit mode.
+2. Choose the next node in the **Next lesson** dropdown.
+3. Repeat for each step in the sequence.
 
-The Exercises Panel (left rail) shows the full chain in order and tracks progress across the whole sequence.
+The **Exercises Panel** in the left rail lists the chain in order and tracks overall progress.
 
 ## Success text
 
-Success text is Markdown displayed in the right panel of an exercise card only when all checks pass. Use it for:
+Success text renders in the right panel of an exercise node after all checks pass. Use it to explain the concept, highlight alternatives, or link to further reading.
 
-- Explaining the correct answer or concept
-- Offering hints about what the student just learned
-- Pointing to further reading
-
-In Edit mode, paste your Markdown into the **Success text** textarea. It supports bold, code fences, lists, and links.
+In Edit mode, enter standard Markdown (bold, code fences, lists, links) in the **Success text** field.
 
 ## Exercises Panel
 
-Open the Exercises Panel with **⇧⌘E** (macOS), **View → Exercises Panel**, or the checklist button in the left rail. It shows:
+Open the panel with **⇧⌘E** (macOS), **View → Exercises Panel**, or the checklist icon in the left rail. It displays:
 
-- All exercise nodes in the current canvas, in chain order
-- Pass / Fail / Pending status for each exercise
+- All exercise nodes on the active canvas, in chain order
+- Pass, fail, or pending status for each exercise
 - Attempt count and pass rate per exercise
-- A progress bar across the full set
-- A 🎉 celebration when every exercise passes
+- Overall progress bar
 
-Click any exercise row to focus that node on the canvas.
+Click any row to focus that node on the canvas.
 
 ## Exporting an exercise pack
 
-Right-click any canvas tab → **Export tab as .sql.garden.json**. This downloads a `.sql.garden.json` file containing every node on that tab — query nodes, markdown nodes, exercise nodes, and their configuration — ready to share.
-
-The export includes all fields: prompt, starter SQL, checks, success text, and next-lesson links.
+Right-click a canvas tab and select **Export tab as .sql.garden.json**. This downloads a single JSON bundle containing every node on the tab (query, markdown, and exercise nodes) along with prompts, starter SQL, checks, success text, and next-lesson links.
 
 ## Importing a pack
 
-Right-click the canvas → **Import nodes from .sql.garden.json…** to pick a `.sql.garden.json` file. On the desktop app, you can also drag-and-drop the file onto the canvas. The pack is added as a new set of nodes on the active tab.
+Right-click the canvas and select **Import nodes from .sql.garden.json…** (on desktop, you can also drag and drop the file onto the canvas). The pack's nodes are added to the active tab.
 
-Before anything is added, sql.garden shows all the SQL in the file, when each piece runs, and which pieces use files or the network or change data. Queries and charts run as soon as you import them, so import only what you trust. The SQL behind an exercise's checks is folded, since it can give away the answer. You see the same review for `sqlgarden://import` links and for nodes pasted from another window.
+Before importing, sql.garden displays all SQL inside the bundle, notes when each piece runs, and flags queries that access files, touch the network, or write data. Because queries and charts run immediately on import, only import packs from sources you trust. SQL inside exercise checks is collapsed by default so it doesn't spoil answers. The same review prompt appears for `sqlgarden://import` links and nodes pasted from another window.
 
-If the pack has a table with the same name as one you already have, it's added under a new name (`orders_2`) and yours is left alone.
+If the bundle defines a table whose name already exists on your canvas, the imported table is renamed (for example, `orders_2`) so your existing table isn't overwritten.
 
-Importing via the canvas menu works on both the **desktop app** and the **web sandbox** at [sql.garden/sandbox](https://sql.garden/sandbox). To share an exercise pack publicly, host the `.sql.garden.json` file anywhere (GitHub Gist, S3, personal site) and tell your students to import it.
+Importing works in both the desktop app and the [web sandbox](https://sql.garden/sandbox). To distribute a pack publicly, host the `.sql.garden.json` file anywhere (GitHub Gist, S3, or a static site) and have students import it.
 
 ## Creating a pack with MCP
 
-The `add_exercise_node` tool supports all fields needed to author a full lesson programmatically:
+You can author lessons through the `add_exercise_node` MCP tool:
 
 ```json
 {
   "name": "ex1_select_all",
   "sql": "SELECT ??? FROM products",
   "prompt": "Write a SELECT query that returns **all rows** from the `products` table.",
-  "success_text": "Great work! `SELECT *` fetches every column. You can also name them explicitly.",
+  "success_text": "`SELECT *` returns every column. You can also list specific column names.",
   "next_id": "mcp_ex2_where_clause",
   "canvas_id": "canvas_lesson_1"
 }
 ```
 
 A typical workflow:
-1. Use `create_canvas` to make a dedicated canvas tab for the lesson
-2. Add a `add_markdown_node` intro card with context and attribution
-3. Call `add_exercise_node` for each exercise, setting `next_id` to chain them
-4. Call `fit_view` so everything is visible
-5. Right-click the tab → **Export tab as .sql.garden.json** to download the finished pack
+1. Call `create_canvas` to create a dedicated tab for the lesson.
+2. Call `add_markdown_node` to add an intro card with context and attribution.
+3. Call `add_exercise_node` for each exercise, passing `next_id` to chain them.
+4. Call `fit_view` to frame the canvas.
+5. Right-click the tab → **Export tab as .sql.garden.json** to export the finished pack.
 
 ## Attribution and licensing
 
-If your exercise pack uses content or datasets from third parties, add a MarkdownNode to the canvas that credits the original source. For example, sql.garden's built-in SQLBolt sample includes:
+If your exercise pack adapts third-party content or datasets, add a markdown node crediting the source. For example, sql.garden's built-in SQLBolt sample includes:
 
 > Exercises adapted from [SQLBolt](https://sqlbolt.com) by Nick Ciubotariu, used for educational purposes. For more interactive SQL lessons, visit sqlbolt.com.
 
-Always check the original license before redistributing adapted content.
+Check the original license before redistributing adapted material.

@@ -2,9 +2,9 @@
 
 ## macOS
 
-Download `sql.garden-macos-universal.zip` from the [releases page](https://github.com/immannino/sql.garden/releases/latest), unzip it, and drag sql.garden to your Applications folder.
+Download `sql.garden-macos-universal.zip` from the [releases page](https://github.com/immannino/sql.garden/releases/latest), unzip it, and move `sql.garden` to your Applications folder.
 
-Or install it with [Homebrew](https://brew.sh):
+Or install with [Homebrew](https://brew.sh):
 
 ```sh
 brew install --cask immannino/tap/sql-garden
@@ -16,23 +16,25 @@ The app is notarized by Apple. If macOS warns you on first launch, open **System
 
 ## Windows
 
-Download `sql.garden.exe` from the [releases page](https://github.com/immannino/sql.garden/releases/latest) and run it. It's a single program, not an installer: keep it wherever you like.
+Download `sql.garden.exe` from the [releases page](https://github.com/immannino/sql.garden/releases/latest) and run it. It's a standalone executable with no installer, so you can keep it anywhere.
 
-**Requirements:** Windows 10 or later, 64-bit.
+**Requirements:** Windows 10 or later (64-bit).
 
 ## Updating
 
-sql.garden checks for a new release when it starts. When there is one, a banner offers **Install and Restart**: the app downloads the new version, checks it against the release's checksums (on a Mac, also that Apple has notarized it and that it's signed by the same developer), saves your canvases, replaces itself and reopens. This is also how a copy installed with Homebrew updates. **Settings → Updates** shows the installed and latest versions and does the same.
+sql.garden checks for new releases on startup. When an update is available, a banner offers **Install and Restart**. Clicking it downloads the new release, verifies its checksum (and on macOS, checks Apple notarization and the developer signature), saves your canvases, replaces the app, and relaunches. This works for Homebrew cask installs as well. You can also check manually under **Settings → Updates**.
 
-If the app can't replace itself, for example when it runs from a folder you can't write to, or on a Mac from the Downloads folder before you've moved it to Applications, the banner offers the download instead.
+If the app can't overwrite itself (for example, if it's in a read-only directory or still in macOS Downloads), the banner links to the download instead.
 
 ## The `sqlgarden` CLI
 
-On a Mac, the app comes with the command-line tool: choose **sql.garden → Install Command Line Tool…** to put it on your `PATH`. For Windows and Linux it's a separate download. It creates and checks [workspace folders](/guide/workspaces), runs their tests in CI, opens them in the app, and manages the app's connections and settings from a terminal. It updates itself with `sqlgarden upgrade`. See [installing the CLI](/cli/#install).
+On macOS, the CLI is bundled with the app. Select **sql.garden → Install Command Line Tool…** to symlink it onto your `PATH`. On Windows and Linux, download it separately from the releases page.
+
+Use `sqlgarden` to create and validate [workspace folders](/guide/workspaces), run workspace tests in CI, open folders in the app, and manage connections or settings from the terminal. Update standalone installs with `sqlgarden upgrade`. See [installing the CLI](/cli/#install).
 
 ## Browser sandbox
 
-No installation needed — try the app at [sql.garden/sandbox](https://sql.garden/sandbox). The sandbox runs DuckDB Wasm in your browser. Some features (MCP server, database connections, S3 credentials, SQLite/DuckDB file import, workspace folders) are desktop-only.
+You can try sql.garden in your browser at [sql.garden/sandbox](https://sql.garden/sandbox) with no install required. It runs DuckDB-Wasm locally in the browser tab. Desktop-only features (the MCP server, database connections, S3 credentials, SQLite/DuckDB file imports, and workspace folders) aren't available in the sandbox.
 
 ## Building from source
 

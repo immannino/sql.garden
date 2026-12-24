@@ -1,6 +1,6 @@
 # sqlgarden config
 
-Read and change the desktop app's settings.
+Read and update desktop app settings.
 
 ## Usage
 
@@ -14,41 +14,41 @@ sqlgarden config unset <setting>
 
 ## Description
 
-`theme` and `s3.*` are the settings from the app's Settings window; `ai.*` configures the app's backend AI settings in `state.db`. If the app is open, it applies a change within a second.
+`theme` and `s3.*` match the desktop app's **Settings** window; `ai.*` configures backend AI settings in `state.db`. If the desktop app is open, changes apply within a second.
 
 ### Settings
 
 | Setting | Value |
 |---|---|
-| `theme` | `system`, `light` or `dark` |
+| `theme` | `system`, `light`, or `dark` |
 | `ai.enabled` | `true` or `false` |
 | `ai.provider` | `anthropic` or `openai` |
-| `ai.model` | The model name |
-| `ai.api_key` | Secret: the provider's API key |
-| `ai.prompt` | Extra instructions for the assistant |
-| `s3.key_id` | Secret: the default S3 access key id |
-| `s3.secret` | Secret: the default S3 secret access key |
+| `ai.model` | Model name |
+| `ai.api_key` | Secret: provider API key |
+| `ai.prompt` | Additional system instructions for the assistant |
+| `s3.key_id` | Secret: default S3 access key ID |
+| `s3.secret` | Secret: default S3 secret access key |
 | `s3.region` | Default S3 region |
-| `s3.endpoint` | Default S3-compatible endpoint (blank for AWS) |
+| `s3.endpoint` | Default S3-compatible endpoint (leave blank for AWS S3) |
 
 ### Secrets
 
-Secret settings go to your [credential store](/guide/connections#where-secrets-are-stored). You give them with `--from-env`, `--stdin` or at the prompt, never as an argument. They're never printed: `get` and `list` show `(set)` or `(not set)`.
+Secret settings are stored in your OS [credential store](/guide/connections#where-secrets-are-stored). Pass them using `--from-env`, `--stdin`, or an interactive prompt rather than a command-line argument. Secret values are never printed: `get` and `list` display `(set)` or `(not set)`.
 
 ## Subcommands
 
 | Subcommand | Description |
 |---|---|
-| `list` | Show every setting (`--json` for JSON) |
-| `get <setting>` | Print one setting |
-| `set <setting> [value]` | Change a setting. For a secret, use `--from-env <variable>` or `--stdin`, or type it at the prompt |
-| `unset <setting>` | Put a setting back to its default; for a secret, remove it from the credential store |
+| `list` | List all settings (`--json` for JSON output) |
+| `get <setting>` | Print a single setting |
+| `set <setting> [value]` | Update a setting (for secrets, pass `--from-env <variable>`, `--stdin`, or enter at the prompt) |
+| `unset <setting>` | Reset a setting to its default (for secrets, deletes it from the credential store) |
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--app-dir <folder>` | The app's data folder. Also `SQLGARDEN_APP_DIR` |
+| `--app-dir <folder>` | Override the app's data directory (also `SQLGARDEN_APP_DIR`) |
 
 ## Examples
 
@@ -76,7 +76,7 @@ sqlgarden config unset ai.api_key
 
 ## Exit status
 
-`0` on success; `2` for an unknown setting, a value that isn't allowed, or a secret given as an argument.
+`0` on success; `2` for an unknown setting, invalid value, or a secret passed directly as an argument.
 
 ## See also
 

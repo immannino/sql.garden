@@ -2,7 +2,7 @@
 
 Run a workspace's test nodes.
 
-A test card set to run against a connection is reported as an error: `sqlgarden` doesn't connect to databases.
+Test nodes configured to run against an external database connection report an error because `sqlgarden` doesn't open database connections.
 
 ## Usage
 
@@ -12,26 +12,26 @@ sqlgarden test [options] [folder]
 
 ## Description
 
-Runs every **test node** against the workspace's saved tables (`data/*.parquet`) and its queries marked as views, and prints one line per test. It exits with `1` if any test fails or errors, so it fits CI and cron.
+Executes every test node against the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, printing one status line per test. Exits with `1` if any test fails or errors, making it ready for CI and cron jobs.
 
 ### How a test passes
 
-A test passes or fails just as it does in the app:
+Assertions match the desktop app:
 
 | `assert` | Passes when |
 |---|---|
-| `no_rows` | the query returns no rows |
-| `row_count` | the number of rows satisfies `operator` and `expected` |
-| `scalar_equals` | the first cell of the first row satisfies `operator` and `expected` |
+| `no_rows` | The query returns zero rows |
+| `row_count` | The returned row count satisfies `operator` and `expected` |
+| `scalar_equals` | The first cell of the first row satisfies `operator` and `expected` |
 
-A test's `schedule:` is ignored here: cron or CI decides when `test` runs.
+Any `schedule:` field on a test node is ignored; scheduling is handled by CI or cron.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--canvas <folder>` | Only run the tests on this canvas |
-| `--json` | Print results as JSON |
+| `--canvas <folder>` | Only run tests on the specified canvas |
+| `--json` | Output results as JSON |
 
 ## Examples
 
@@ -42,13 +42,13 @@ FAIL  main / At least a million customers  (first cell 100, expected >= 1000000)
 2 test(s): 1 passed, 1 failed
 ```
 
-Only one canvas, as JSON:
+Run tests on a single canvas with JSON output:
 
 ```sh
 sqlgarden test --canvas recon --json
 ```
 
-A test file, as you or an agent might write it in `canvases/<canvas>/nodes/`:
+Example test file under `canvases/<canvas>/nodes/`:
 
 ```yaml
 # every-trade-has-a-fill.test.yml
@@ -63,7 +63,7 @@ assert: no_rows
 
 ## Exit status
 
-`0` if every test passes; `1` if any fails or errors; `2` if `--canvas` names no canvas; `3` if the workspace can't be read.
+`0` if all tests pass; `1` if any test fails or errors; `2` if `--canvas` doesn't match a canvas; `3` if the workspace can't be read.
 
 ## See also
 

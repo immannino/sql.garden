@@ -1,8 +1,8 @@
 # sqlgarden run
 
-Run a query and print its result.
+Execute a query and print its results.
 
-A query card set to run against a connection is refused: `sqlgarden` doesn't connect to databases.
+Query nodes configured to run against an external database connection are rejected because `sqlgarden` doesn't open database connections.
 
 ## Usage
 
@@ -13,19 +13,19 @@ sqlgarden run [options] -e <sql>
 
 ## Description
 
-Runs a query node, found by name (ignoring case) or id, and prints the result. With `-e` it runs SQL you give it instead.
+Looks up a query node by name (case-insensitive) or ID, executes it, and prints the results. Pass `-e` to execute inline SQL instead.
 
-Queries see the workspace's own tables (`data/*.parquet`) and its queries marked as views, just as tests do. Queries against database connections run in the app, not here.
+Queries have access to the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, matching [`sqlgarden test`](/cli/test). Queries that target database connections must be run inside the desktop app.
 
 ## Options
 
 | Option | Description | Default |
 |---|---|---|
-| `-e`, `--execute <sql>` | Run this SQL instead of a query node | |
-| `-f`, `--format <format>` | `table`, `csv` or `json` | `table` |
-| `--limit <n>` | Print at most n rows; `0` prints all | 100 for `table`, all for `csv` and `json` |
+| `-e`, `--execute <sql>` | Execute inline SQL instead of a saved query node | |
+| `-f`, `--format <format>` | Output format: `table`, `csv`, or `json` | `table` |
+| `--limit <n>` | Maximum rows to print (`0` for unlimited) | `100` for `table`, unlimited for `csv` and `json` |
 
-When `table` output is cut off, `run` says how many rows there were, on standard error.
+When `table` output is truncated, `run` prints the total row count to `stderr`.
 
 ## Examples
 
@@ -39,20 +39,20 @@ South   250     64778
 North   250     64646.75
 ```
 
-Save a result as CSV:
+Export results as CSV:
 
 ```sh
 sqlgarden run "Revenue by region" -f csv > revenue.csv
 ```
 
-Ask a quick question, and pipe JSON to another tool:
+Run inline SQL or pipe JSON to `jq`:
 
 ```sh
 sqlgarden run -e "SELECT count(*) AS orders FROM orders"
 sqlgarden run -e "SELECT * FROM orders WHERE amount > 400" -f json | jq length
 ```
 
-Every row, not just the first 100:
+Print every row without truncation:
 
 ```sh
 sqlgarden run "Big orders" --limit 0
@@ -60,7 +60,7 @@ sqlgarden run "Big orders" --limit 0
 
 ## Exit status
 
-`0` on success; `1` if the query fails; `2` if no query matches the name (or more than one does; use its id).
+`0` on success; `1` if the query fails; `2` if no query matches the name or the name is ambiguous (pass the node ID instead).
 
 ## See also
 

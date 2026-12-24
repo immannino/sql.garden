@@ -1,6 +1,6 @@
 # sqlgarden audit
 
-Look for secrets, unset variables and data problems in a workspace.
+Scan a workspace for hardcoded secrets, unset environment variables, and data issues.
 
 ## Usage
 
@@ -10,24 +10,24 @@ sqlgarden audit [options] [folder]
 
 ## Description
 
-Runs every [`lint`](/cli/lint) check, then looks for:
+Runs all [`lint`](/cli/lint) checks, plus the following checks:
 
 | Finding | Level |
 |---|---|
-| Text that looks like a secret in any shared file: AWS access keys, private keys, API tokens, URLs with a password in them | error |
-| Text that may be a secret, such as `password = "…"` | warning |
-| Variables `connections.yml` refers to that aren't set in the shell you run it from | warning |
-| Table nodes whose `data/` file is missing | warning |
-| `data/` files over 50 MB that git would commit | warning |
-| A `.gitignore` that doesn't leave out `.garden/` (the local cache) | warning |
+| Likely secrets in any shared file (AWS access keys, private keys, API tokens, URLs with embedded passwords) | error |
+| Possible secret assignments (such as `password = "..."`) | warning |
+| Environment variables referenced in `connections.yml` that aren't set in the current shell | warning |
+| Table nodes whose backing file in `data/` is missing | warning |
+| Files in `data/` over 50 MB that aren't gitignored | warning |
+| Missing `.garden/` entry in `.gitignore` | warning |
 
-It skips `.garden/`, `data/` and `.git/`, and files over 1 MB.
+Skips `.garden/`, `data/`, `.git/`, and files larger than 1 MB.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--json` | Print the findings as JSON |
+| `--json` | Output findings as JSON |
 
 ## Examples
 
@@ -45,7 +45,7 @@ sqlgarden audit --json | jq '.findings[] | select(.level == "error")'
 
 ## Exit status
 
-`0` with no errors (warnings are fine); `1` with errors; `3` if the workspace can't be read.
+`0` with no errors (warnings still exit `0`); `1` if errors are found; `3` if the workspace can't be read.
 
 ## See also
 

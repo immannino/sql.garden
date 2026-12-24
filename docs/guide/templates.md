@@ -1,28 +1,28 @@
 # Templates
 
-A template is a ready-made canvas in a folder: its queries, charts, notes and data. Open published templates from **File → Open Sample…** in the **Community** tab, or open a local folder with **File → Open Template Folder…**. Templates are a desktop app feature and aren't available in the web sandbox.
+A template is a shareable canvas folder containing queries, charts, notes, and CSV data. Browse published templates under **File → Open Sample…** in the **Community** tab, or open a local folder with **File → Open Template Folder…**. Templates are desktop-only and aren't available in the web sandbox.
 
 ## Community tab
 
-Open **File → Open Sample…** and switch to **Community** to browse published templates. You can search by text, filter by tag, and open a template in a new window. Templates that require downloading data from the web are listed with the hosts they use and can't be opened yet.
+Open **File → Open Sample…** and switch to **Community** to search published templates by keyword, filter by tag, and open them in a new window. Templates that fetch remote data display their target hosts and aren't openable yet.
 
-## Opening someone else's template
+## Sandboxed execution
 
-A template is someone else's SQL, so its window runs with **file and network access off**. Its queries work on the template's own tables, and can't read or write your files, load extensions, attach databases or fetch from the web. That stays so for as long as the window is open.
+Because a template runs untrusted SQL, its window launches with **file and network access disabled** for the lifetime of the window. Its queries can only access the template's bundled tables; they can't read or write local files, load extensions, attach databases, or make network requests.
 
-- The banner names the template's author.
-- Nothing you do there is saved, and your other canvases aren't touched.
-- Importing files or URLs and connecting to databases don't work there.
-- Notes can still load images from the web.
+- A top banner identifies the template's author.
+- Changes made inside the template window aren't saved and don't affect your other canvases.
+- Importing files, fetching URLs, and database connections are disabled.
+- Markdown notes can still load external images.
 
-A template that downloads data from the web can't be opened yet.
+Templates that download remote datasets aren't supported yet.
 
-## Keeping a template
+## Saving a template as a workspace
 
-Choose **Save as Workspace Folder…**, from the banner or the File menu. You're shown all of the template's SQL first, because a [workspace folder](/guide/workspaces) is yours: its queries run with access to your files and the network every time you open it. Save only what you trust.
+Click **Save as Workspace Folder…** in the banner or the **File** menu to keep a copy. Because a [workspace folder](/guide/workspaces) runs with full file and network access whenever you open it, sql.garden displays all of the template's SQL for review before saving. Only save templates you trust.
 
-The workspace gets the canvas as it is in the window, and the tables as the template has them. Rows you changed with SQL in the template window aren't kept.
+The saved workspace includes your canvas layout as shown in the window along with the template's original tables. Any row mutations executed inside the template window aren't carried over.
 
-## Making a template
+## Creating a template
 
-A template folder holds `template.json`, `canvas.json` and CSV files. [`sqlgarden template check`](/cli/template) describes the format and checks a folder. To add a template to the Community tab, submit it to [sql.garden-templates](https://github.com/immannino/sql.garden-templates).
+A template folder contains `template.json`, `canvas.json`, and CSV files. See [`sqlgarden template check`](/cli/template) for the schema specification and validation tool. To publish a template to the Community tab, open a pull request on [sql.garden-templates](https://github.com/immannino/sql.garden-templates).

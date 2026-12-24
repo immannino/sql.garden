@@ -4,28 +4,28 @@
 
 Drop any supported file directly onto the canvas. sql.garden detects the format and loads it into DuckDB automatically.
 
-**Supported formats:** CSV, TSV, Parquet, JSON, JSONL (plus SQLite `.sqlite`/`.db` and DuckDB `.duckdb` files on desktop)
+**Supported formats:** CSV, TSV, Parquet, JSON, JSONL (plus SQLite `.sqlite`/`.db` and DuckDB `.duckdb` files on desktop).
 
 ## Import File
 
-Click **Import** in the toolbar (or **File → Import Data…**) and click the drop zone in the **Files** tab to open a file picker. The file is read once and the data is stored in DuckDB — the original file is not needed after import.
+Click **Import** in the toolbar (or **File → Import Data…**), then click the drop zone in the **Files** tab to pick a file. The data is copied into DuckDB once, so the original file isn't needed afterward.
 
 ## Import URL
 
-Paste any public URL to a data file. sql.garden fetches it and loads the result into DuckDB.
+Paste a public URL pointing to a data file to fetch and load it into DuckDB.
 
 ```
 https://example.com/data/sales.parquet
 https://raw.githubusercontent.com/.../.../data.csv
 ```
 
-DuckDB supports remote Parquet and CSV files natively via its `httpfs` extension.
+DuckDB reads remote Parquet and CSV files directly via its `httpfs` extension.
 
 ## Import S3
 
-Load a file directly from S3, Cloudflare R2, or MinIO using an `s3://` URI.
+Load files from AWS S3, Cloudflare R2, or MinIO using an `s3://` URI.
 
-**Requires:** S3 credentials configured in Settings → S3 Storage.
+**Requires:** S3 credentials configured in **Settings → S3 Storage**.
 
 ```
 s3://my-bucket/data/orders.parquet
@@ -34,27 +34,27 @@ s3://my-bucket/logs/2024/events.json
 
 ## Paste data
 
-Open the **Paste** tab in the Import modal to paste raw CSV, TSV, or JSON directly from the clipboard. Useful for quick one-off exploration without creating a file.
+Open the **Paste** tab in the Import dialog to paste raw CSV, TSV, or JSON directly from your clipboard without saving a file first.
 
 ## Sample datasets
 
-**File → Open Sample…** opens a canvas built on a ready-made dataset, with notes, queries, charts and tests to start from. They work in the web sandbox too, and [`sqlgarden init --template <id>`](/cli/init) creates a workspace folder from any of them (`f1`, `markets`, `economy`, `ecommerce`, `weather` or `finance`).
+Select **File → Open Sample…** to open a pre-built canvas with notes, queries, charts, and tests. Samples work in the web sandbox too, and [`sqlgarden init --template <id>`](/cli/init) initializes a workspace folder from any of them (`f1`, `markets`, `economy`, `ecommerce`, `weather`, or `finance`).
 
 | Sample | What's in it |
 |--------|--------------|
-| F1 2023 Season | Drivers, teams, races and results for all 22 rounds |
-| Stock Markets | Daily prices for 10 tickers, 2020–2024 |
-| Macroeconomics | Monthly US indicators, 2014–2024 |
-| E-commerce | Users, products, orders and line items: good for practising joins |
-| Global Weather | Daily weather for five cities, 2021–2023 |
-| Personal Finance | A year of bank and credit card transactions and the rules that sort them into categories, with a test that lists anything no rule matches |
+| F1 2023 Season | Drivers, teams, races, and results across all 22 rounds |
+| Stock Markets | Daily prices for 10 tickers (2020–2024) |
+| Macroeconomics | Monthly US indicators (2014–2024) |
+| E-commerce | Users, products, orders, and line items (good for practicing joins) |
+| Global Weather | Daily weather for five cities (2021–2023) |
+| Personal Finance | A year of bank and credit card transactions, categorization rules, and a test flagging unmatched rows |
 
-The Personal Finance sample is also a template for your own statements. Its **Use your own export** note shows how. You drop your bank's CSV on the canvas and select its columns under the sample's names. Then you save the result over `fin_transactions` with **→ Data**, and add a rule for each merchant the test lists.
+The Personal Finance sample also doubles as a starter template for your own statements. See its **Use your own export** note for steps: drop your bank's CSV onto the canvas, map its columns to the sample schema, materialize the result over `fin_transactions` with **→ Data**, and add rules for any unmatched merchants flagged by the test.
 
 ## Via MCP
 
-If you have an AI agent connected, you can ask it to import data:
+With an AI agent connected, you can ask it to import data directly:
 
 > "Import s3://my-bucket/sales.parquet as the table sales_data"
 
-The agent calls `import_s3` or `import_url` on your behalf. See the [MCP tools reference](/mcp/tools).
+The agent invokes `import_s3` or `import_url`. See the [MCP tools reference](/mcp/tools).

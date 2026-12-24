@@ -2,7 +2,7 @@
 
 ## Claude Desktop
 
-Add to your Claude Desktop config file:
+Add `sql-garden` to your Claude Desktop config file:
 - **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
 - **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
 - **Linux:** `~/.config/Claude/claude_desktop_config.json`
@@ -17,7 +17,7 @@ Add to your Claude Desktop config file:
 }
 ```
 
-Or open **Settings → MCP** inside sql.garden and click **Auto-configure Claude Desktop** to update it for you.
+You can also open **Settings → MCP** in sql.garden and click **Auto-configure Claude Desktop** to write this automatically.
 
 Restart Claude Desktop after saving.
 
@@ -29,7 +29,7 @@ claude mcp add --transport http sql-garden http://127.0.0.1:37421/mcp
 
 ## Cursor
 
-Add to `.cursor/mcp.json` in your project root (or the global Cursor MCP config):
+Add to `.cursor/mcp.json` in your project root (or your global Cursor MCP config):
 
 ```json
 {
@@ -43,14 +43,14 @@ Add to `.cursor/mcp.json` in your project root (or the global Cursor MCP config)
 
 ## Windsurf
 
-Open Windsurf → Settings → MCP Servers → Add Server, set:
+Open **Windsurf → Settings → MCP Servers → Add Server** and set:
 - **Transport:** HTTP
 - **URL:** `http://127.0.0.1:37421/mcp`
 - **Name:** `sql-garden`
 
 ## Verifying the connection
 
-With sql.garden running, open a terminal and check the tools list:
+With sql.garden running, list the registered tools from a terminal:
 
 ```bash
 curl -s http://127.0.0.1:37421/mcp \
@@ -59,4 +59,4 @@ curl -s http://127.0.0.1:37421/mcp \
   | jq '.result.tools[].name'
 ```
 
-You should see all available tool names printed.
+You should see the list of available tool names.
