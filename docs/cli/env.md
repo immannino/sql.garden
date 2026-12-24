@@ -1,6 +1,6 @@
 # sqlgarden env
 
-Manage environments: named sets of variables, such as `dev` and `prod`, that workspace connections use.
+Manage named variable environments (such as `dev` and `prod`) used by workspace connections.
 
 ## Usage
 
@@ -15,51 +15,51 @@ sqlgarden env create <environment>
 sqlgarden env rm    <environment>
 ```
 
-`environment` and `environments` work too.
+Aliases: `environment`, `environments`.
 
 ## Description
 
-A workspace's [`connections.yml`](/guide/workspaces#connections-yml) refers to passwords, and to anything else that differs between machines or setups, as `{ env: NAME }`. When you connect one of its connections in the app, the **active environment** fills those in, and anything it doesn't set comes from the process environment. So the same workspace connects to dev or to prod depending on which environment is active. See [Environments](/guide/connections#environments).
+A workspace's [`connections.yml`](/guide/workspaces#connections-yml) uses `{ env: NAME }` references for passwords and environment-specific values like hostnames. When you connect in the desktop app, the **active environment** resolves those variables, falling back to the app's process environment for anything unset. This lets one workspace switch cleanly between dev and prod. See [Environments](/guide/connections#environments).
 
-These are the same environments as in the app's **Settings → Environments**. If the app is open, it picks up a change within a second.
+These are the same environments shown in **Settings → Environments**. If the desktop app is open, changes take effect within a second.
 
 ### Secrets
 
-A variable is stored as a secret if you pass `--secret`, or if its name looks like one: it contains `PASS`, `PWD`, `SECRET`, `TOKEN`, `KEY`, `CREDENTIAL`, `DSN` or `PRIVATE`. Secret values go to your [credential store](/guide/connections#where-secrets-are-stored) and are never printed. They're never given as an argument, where they'd end up in shell history; give one with:
+A variable is treated as a secret when `--secret` is passed, or when its name contains `PASS`, `PWD`, `SECRET`, `TOKEN`, `KEY`, `CREDENTIAL`, `DSN`, or `PRIVATE`. Secret values are saved in your OS [credential store](/guide/connections#where-secrets-are-stored) and never printed. To keep them out of shell history, secrets can't be passed as positional arguments. Provide them via:
 
-| How | Example |
+| Method | Example |
 |---|---|
-| From an environment variable | `--from-env PGPASSWORD` |
-| From standard input | `op read "op://Data/Warehouse/password" \| sqlgarden env set prod WAREHOUSE_PASSWORD --stdin` |
-| At the prompt, which doesn't echo | leave both out in a terminal |
+| Environment variable | `--from-env PGPASSWORD` |
+| Standard input | `op read "op://Data/Warehouse/password" \| sqlgarden env set prod WAREHOUSE_PASSWORD --stdin` |
+| Interactive prompt (hidden input) | Omit both flags in an interactive terminal |
 
 ## Subcommands
 
 | Subcommand | Description |
 |---|---|
-| `list` | List environments, with the active one marked `*` and how many variables each has |
-| `show [environment]` | List an environment's variables (default: the active one). Secrets show as `(secret)` |
-| `use <environment>` | Make an environment active. `--none` makes none active |
-| `set <environment> <NAME> [value]` | Set a variable, creating the environment if needed |
-| `unset <environment> <NAME>` | Remove a variable and its stored secret |
-| `create <environment>` | Add an empty environment |
-| `rm <environment>` | Remove an environment, its variables and their stored secrets. `remove` works too |
+| `list` | List environments, marking the active one with `*` and showing variable counts |
+| `show [environment]` | Print variables for an environment (default: active). Secrets display as `(secret)` |
+| `use <environment>` | Set the active environment, or pass `--none` to clear it |
+| `set <environment> <NAME> [value]` | Set a variable, creating the environment if it doesn't exist |
+| `unset <environment> <NAME>` | Remove a variable and delete any stored secret |
+| `create <environment>` | Create an empty environment |
+| `rm <environment>` | Delete an environment, its variables, and its stored secrets (alias: `remove`) |
 
-Environment names use letters, digits, `.`, `_` and `-`. Variable names follow shell rules: letters, digits and `_`, not starting with a digit.
+Environment names may contain letters, digits, `.`, `_`, and `-`. Variable names follow standard shell identifier rules: letters, digits, and `_`, not starting with a digit.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--secret` | With `set`: store the value as a secret, whatever its name |
-| `--from-env <variable>` | With `set`: read the value from this environment variable |
-| `--stdin` | With `set`: read the value from standard input |
-| `--json` | With `list` and `show`: print as JSON |
-| `--app-dir <folder>` | The app's data folder. Also `SQLGARDEN_APP_DIR` |
+| `--secret` | With `set`: store the value as a secret regardless of variable name |
+| `--from-env <variable>` | With `set`: read the value from an environment variable |
+| `--stdin` | With `set`: read the value from `stdin` |
+| `--json` | With `list` and `show`: output as JSON |
+| `--app-dir <folder>` | Override the app's data directory (also `SQLGARDEN_APP_DIR`) |
 
 ## Examples
 
-Set up dev and prod for a workspace whose `connections.yml` uses `WAREHOUSE_HOST` and `WAREHOUSE_PASSWORD`:
+Configure `dev` and `prod` for a workspace whose `connections.yml` references `WAREHOUSE_HOST` and `WAREHOUSE_PASSWORD`:
 
 ```sh
 sqlgarden env set dev WAREHOUSE_HOST localhost
@@ -80,7 +80,7 @@ WAREHOUSE_HOST      db.prod.internal
 WAREHOUSE_PASSWORD  (secret)
 ```
 
-Switch to prod; an open app reconnects connected workspace connections with prod's values:
+Switch to `prod` (if the desktop app is open, connected workspace connections reconnect automatically):
 
 ```sh
 sqlgarden env use prod
@@ -88,7 +88,7 @@ sqlgarden env use prod
 
 ## Exit status
 
-`0` on success. `2` for an unknown environment or variable, an invalid name, or a secret given as an argument.
+`0` on success; `2` for an unknown environment or variable, invalid name, or a secret passed directly as an argument.
 
 ## See also
 

@@ -1,6 +1,6 @@
 # sqlgarden import
 
-Copy the desktop app's saved canvases into a workspace.
+Export the desktop app's local canvases into a workspace folder.
 
 ## Usage
 
@@ -10,26 +10,26 @@ sqlgarden import [options] <state.db> [folder]
 
 ## Description
 
-Copies the canvases and table data the desktop app keeps in its own database (`state.db`) into a workspace folder (default: the current one). The database is only read.
+Copies canvases and table data from the desktop app's local database (`state.db`) into a workspace folder (default: current directory). `state.db` is opened read-only and never modified.
 
-The saved connections the queries use are listed in [`connections.yml`](/guide/workspaces#connections-yml), without secrets. A connection string kept in the credential store isn't read; its entry says `dsn: { keychain: sql.garden/connection:<id> }`.
+Connections referenced by queries are written to [`connections.yml`](/guide/workspaces#connections-yml) without secrets. Connection strings stored in the OS credential store aren't read; they are recorded as `dsn: { keychain: sql.garden/connection:<id> }`.
 
-`state.db` is in the app's data folder:
+Default `state.db` locations:
 
-| System | Path |
+| Platform | Path |
 |---|---|
 | macOS | `~/Library/Application Support/sql.garden/state.db` |
 | Windows | `%AppData%\sql.garden\state.db` |
 | Linux | `~/.config/sql.garden/state.db` |
 
-In the app, **File → Save as Workspace Folder** does the same for the canvases you have open.
+Inside the desktop app, **File → Save as Workspace Folder…** performs the same export for the active window.
 
 ## Options
 
 | Option | Description | Default |
 |---|---|---|
-| `--name <name>` | Workspace name | the folder name |
-| `--force` | Write into a folder that's already a workspace | |
+| `--name <name>` | Workspace name | Folder name |
+| `--force` | Overwrite an existing workspace in the target folder | |
 
 ## Examples
 
@@ -40,7 +40,7 @@ sqlgarden open ~/sql.garden/Default
 
 ## Exit status
 
-`0` on success; `2` if the folder is already a workspace and `--force` isn't given.
+`0` on success; `2` if the target folder is already a workspace and `--force` wasn't passed.
 
 ## See also
 

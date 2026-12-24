@@ -1,6 +1,6 @@
 # sqlgarden new
 
-Add a query, note, test, chart or canvas to a workspace.
+Add a query, note, test, chart, or canvas to a workspace.
 
 ## Usage
 
@@ -14,48 +14,48 @@ sqlgarden new canvas <name>
 
 ## Description
 
-Each node is a file in a canvas's `nodes/` folder. `new` writes that file with a new id and prints its path. It also adds the node to the end of the canvas's order, so nodes you add one after another stack in that order. If the workspace is open, the app places the node below the others within a second; otherwise it does the next time it opens the workspace.
+Writes a new node file with a generated ID under the target canvas's `nodes/` directory, prints its path, and appends it to the canvas's `order` list so sequentially added nodes stack cleanly. If the workspace is open in the desktop app, the new node appears below existing nodes within a second; otherwise it's laid out on next open.
 
-A node goes on the canvas whose folder you're in, or the one `--canvas` names; otherwise on the workspace's active canvas. `new canvas` adds a canvas (a tab in the app) after the others.
+Target canvas resolution: `--canvas` if passed, otherwise the canvas directory you're currently in, or the workspace's active canvas. `new canvas` appends a new canvas tab to the workspace.
 
 ## Options
 
-All node kinds take:
+Shared across all node subcommands:
 
 | Option | Description |
 |---|---|
-| `--canvas <folder>` | The canvas folder to add it to, such as `main` |
+| `--canvas <folder>` | Target canvas folder (for example, `main`) |
 
 ### query
 
 | Option | Description | Default |
 |---|---|---|
-| `--sql <sql>` | The query | `SELECT 1` |
-| `--view` | Make it a view other queries can select from | |
+| `--sql <sql>` | SQL query body | `SELECT 1` |
+| `--view` | Register the query as a DuckDB view for downstream queries | |
 
 ### note
 
 | Option | Description | Default |
 |---|---|---|
-| `--text <markdown>` | The note's Markdown | a heading with the name |
+| `--text <markdown>` | Markdown body | Heading with the node name |
 
 ### test
 
 | Option | Description | Default |
 |---|---|---|
-| `--sql <sql>` | The query to check (required) | |
-| `--assert <mode>` | `no_rows`, `row_count` or `scalar_equals` (see [`test`](/cli/test#how-a-test-passes)) | `no_rows` |
-| `--operator <op>` | `==`, `>=`, `<=`, `>` or `<`, for `row_count` and `scalar_equals` | `==` |
-| `--expected <number>` | The number to compare with, for `row_count` and `scalar_equals` | `0` |
+| `--sql <sql>` | SQL query to validate (required) | |
+| `--assert <mode>` | `no_rows`, `row_count`, or `scalar_equals` (see [`test`](/cli/test#how-a-test-passes)) | `no_rows` |
+| `--operator <op>` | `==`, `>=`, `<=`, `>`, or `<` (for `row_count` and `scalar_equals`) | `==` |
+| `--expected <number>` | Expected value (for `row_count` and `scalar_equals`) | `0` |
 
 ### chart
 
 | Option | Description | Default |
 |---|---|---|
-| `--source <query>` | The query to chart, by name or id (required) | |
-| `--type <type>` | `barY`, `barX`, `lineY`, `areaY`, `dot`, `pie`, `table`, … | `barY` |
-| `-x <column>` | The x column | |
-| `-y <column>` | The y column | |
+| `--source <query>` | Source query node name or ID (required) | |
+| `--type <type>` | Chart type (`barY`, `barX`, `lineY`, `areaY`, `dot`, `pie`, `table`, etc.) | `barY` |
+| `-x <column>` | X-axis column | |
+| `-y <column>` | Y-axis column | |
 
 ## Examples
 
@@ -67,7 +67,7 @@ sqlgarden new chart "Revenue" --source "Revenue by region" --type barY -x region
 sqlgarden new canvas "Recon"
 ```
 
-Tests, one of each kind:
+One test of each assertion mode:
 
 ```sh
 sqlgarden new test "No negative amounts" --sql "SELECT * FROM orders WHERE amount < 0"
@@ -77,7 +77,7 @@ sqlgarden new test "At least 1,000 orders" --sql "SELECT count(*) FROM orders" \
   --assert scalar_equals --operator ">=" --expected 1000
 ```
 
-Put a test on another canvas:
+Add a test to a specific canvas:
 
 ```sh
 sqlgarden new test "Every trade has a fill" --canvas recon --sql "
@@ -86,7 +86,7 @@ sqlgarden new test "Every trade has a fill" --canvas recon --sql "
 
 ## Exit status
 
-`0` on success; `2` for a missing name or option, an unknown canvas, or a chart source that doesn't match exactly one query.
+`0` on success; `2` for a missing name or option, unknown canvas, or a chart `--source` that doesn't match exactly one query.
 
 ## See also
 

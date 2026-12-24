@@ -1,6 +1,6 @@
 # sqlgarden version
 
-Print the version.
+Print the CLI version and supported workspace format.
 
 ## Usage
 
@@ -11,7 +11,7 @@ sqlgarden --version
 
 ## Description
 
-`version` prints the CLI's version and the workspace format it reads and writes. A workspace written in a newer format needs a newer `sqlgarden`; see [`upgrade`](/cli/upgrade).
+Prints the `sqlgarden` version along with the workspace format version it supports. Workspaces created with a newer format require upgrading `sqlgarden`; see [`upgrade`](/cli/upgrade).
 
 ## Examples
 

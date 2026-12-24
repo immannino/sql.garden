@@ -1,59 +1,59 @@
 # Nodes
 
-Everything on the canvas is a node. Nodes can be moved, resized, colored, and connected.
+Everything on the canvas is a node. You can move, resize, color, and connect nodes freely.
 
 ## Query node
 
-The core building block. Contains a SQL editor and displays results in a table below the query.
+A query node pairs a SQL editor with an inline results table.
 
-- **Run:** `⌘ Enter` / `Ctrl Enter`
-- **View:** click **View** in the node's footer to publish the query as a DuckDB view named after the node, so other query nodes can reference it (`SELECT * FROM "my_node_name"`)
-- Queries run when the canvas opens, so a canvas shows current results without clicking each one.
-- **Auto-refresh:** pick an interval (5 s to 30 min) in the node's footer to rerun it on a timer, for a canvas you keep open as a dashboard. It keeps running while the node is scrolled out of view.
+- **Run:** Press `⌘ Enter` (macOS) or `Ctrl Enter` (Windows/Linux).
+- **View:** Click **View** in the node's footer to expose the query as a DuckDB view named after the node, so downstream queries can select from it (`SELECT * FROM "my_node_name"`).
+- **Run on open:** Queries execute automatically when you open a canvas so results stay up to date.
+- **Auto-refresh:** Pick an interval (5 s to 30 min) in the node's footer to rerun the query on a timer. Timers keep running even when the node is scrolled off-screen.
 
 ### Run All
 
-**Run All** in the toolbar (`⇧⌘R`, also in the View menu and the canvas's right-click menu) reruns every query, chart and test on the canvas. Use it after the data changed underneath, such as after an import. Ingest nodes aren't run, since they write data.
+Click **Run All** in the toolbar (`⇧⌘R`, also in the View menu and canvas context menu) to rerun every query, chart, and test node on the active canvas. This is useful after importing new data. Ingest nodes are skipped since they write data.
 
-Switching [environments](/guide/connections#environments) does this for you when it reconnects a connection.
+Switching [environments](/guide/connections#environments) triggers **Run All** automatically after reconnecting.
 
 ## Table node
 
-Created when you import a file, URL, S3 object, or pasted data. Shows the table's schema (column names and types) and row count, with a **Query** button to open a query against it. Connected database tables from the Connections sidebar open as **Query** nodes instead.
+Created when you import a file, URL, S3 object, or pasted data. Displays the table's schema (column names and types) and row count, with a **Query** button to open a query against it. Tables opened from the **Connections** sidebar open as query nodes instead.
 
 ## Data node
 
-Created when you materialize a query's results with **→ Data** in a query node's footer (or the MCP tool `materialize_query`). Shows the materialized table's schema and row count, marks the card **stale** if its source query changes, and lets you refresh it from that query.
+Created when you materialize a query's results with **→ Data** in a query node's footer (or via the `materialize_query` MCP tool). It shows the materialized table's schema and row count, marks itself **stale** if the source query changes, and lets you refresh it in place.
 
-Both imported and materialized tables are saved with your canvas and reload when you open it. Changes you make to them with SQL (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE` and so on, from a query node, an ingest node or an AI agent) are saved too. `DROP TABLE` deletes the saved copy as well (in a workspace folder, the table's file in `data/`), so the table is gone the next time you open the canvas. If you run `BEGIN`, `DROP TABLE` and `COMMIT` one at a time, the saved copy stays. In the browser sandbox, tables last only until you close the tab.
+Both imported and materialized tables are persisted with your canvas and reload automatically. SQL mutations (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE`, etc.) from query nodes, ingest nodes, or MCP tools are saved as well. `DROP TABLE` deletes the saved copy too (in a workspace folder, the file under `data/`). Note that running `BEGIN`, `DROP TABLE`, and `COMMIT` as separate statements leaves the saved copy intact. In the web sandbox, tables persist only until you close the browser tab.
 
 ## Chart node
 
-Visualizes query results. Pick a chart type, then map your columns to the available axes.
+Visualizes results from a linked query node or inline SQL. Pick a chart type and map columns to axes.
 
 ### Editing a chart
 
-The sliders button in a chart's header (or right-click → **Edit Chart…**) opens its settings in a sidebar: chart type, data source and columns, plus options for the chosen type. Changes show on the canvas as you make them, and **⌘Z** takes back one round of edits.
+Click the sliders icon in a chart's header (or right-click → **Edit Chart…**) to open its settings sidebar: chart type, data source, column mappings, and type-specific options. Changes apply live on the canvas, and **⌘Z** undoes the previous edit.
 
-The chart's header also has **Refresh**, which reruns the chart's own SQL or the query it's linked to, and **Export**, which saves the chart as a PNG or SVG image or its data as CSV, TSV, JSON or Markdown.
+The chart header also includes **Refresh** (reruns the chart's inline SQL or linked query) and **Export** (saves the chart as PNG or SVG, or exports its data as CSV, TSV, JSON, or Markdown).
 
-For a closer look, click **Preview** in the sidebar (or right-click → **Edit with Preview…**). The same settings open in a larger window, next to a preview of the chart that can fill the window or show the chart at its size on the canvas. Nothing changes on the canvas until you click **Apply** (**⌘S**). **Cancel** (**Esc**) throws your changes away. This works well for charts with many settings, such as tables, Status rules, Mermaid diagrams and charts with their own SQL.
+For more room, click **Preview** in the sidebar (or right-click → **Edit with Preview…**). This opens the same controls beside a large preview that can fill the window or match the node's actual canvas size. Nothing changes on the canvas until you click **Apply** (**⌘S**); **Cancel** (**Esc**) discards your edits. This is especially handy for tables, Status rules, Mermaid diagrams, and charts with inline SQL.
 
 ### Plot charts
 
 | Type | Value | Best for |
 |------|-------|----------|
-| Bar Y | `barY` | Compare values across categories or time — vertical bars |
-| Bar X | `barX` | Horizontal bars, great for long category names |
-| Line | `lineY` | Trends over continuous X (time, index); add a Color column for multiple series |
-| Area | `areaY` | Like Line but filled — good for cumulative or volume data |
+| Bar Y | `barY` | Vertical bars comparing values across categories or time |
+| Bar X | `barX` | Horizontal bars, suited for long category names |
+| Line | `lineY` | Trends over a continuous X axis (time, index); add a Color column for multiple series |
+| Area | `areaY` | Filled line chart for cumulative or volume data |
 | Scatter | `dot` | Correlations between two numeric columns; Color groups points |
 | Cell | `cell` | Color-encoded grid across two categorical axes (heatmap) |
-| Pie | `pie` | Part-to-whole for a small number of categories (best under 8 slices) |
-| Donut | `donut` | Like Pie with a center hole showing the total |
-| Histogram | `histogram` | Distribution of a single numeric column — bins are automatic |
-| Box Plot | `boxplot` | Median, IQR, and outliers; compare distributions across groups |
-| Waterfall | `waterfall` | Running totals — show how a value builds up or breaks down |
+| Pie | `pie` | Part-to-whole comparisons with a few categories (best under 8 slices) |
+| Donut | `donut` | Pie chart with a center hole displaying the total |
+| Histogram | `histogram` | Distribution of a single numeric column with automatic binning |
+| Box Plot | `boxplot` | Median, IQR, and outliers across groups |
+| Waterfall | `waterfall` | Running totals showing how a value builds up or breaks down |
 | Heatmap | `heatmap` | 2D density across numeric X and Y bins |
 | Matrix | `scatter-matrix` | Pairwise scatter plots across two or more numeric columns |
 
@@ -61,13 +61,13 @@ For a closer look, click **Preview** in the sidebar (or right-click → **Edit w
 
 | Type | Value | Best for |
 |------|-------|----------|
-| Sankey | `sankey` | Flow volume between two sets of categories — funnels, networks. Each row is one source → target link with its weight |
+| Sankey | `sankey` | Flow volume between two sets of categories (funnels, networks). Each row is one source → target link with its weight |
 
 ### Display / stat charts
 
 | Type | Value | Best for |
 |------|-------|----------|
-| Number | `number` | Display a single key metric as a large number (first row only) |
+| Number | `number` | Single key metric displayed as a large number (first row only) |
 | Badge | `boolean` | Green/red status badge driven by a boolean or truthy value |
 | Status | `conditional` | Color-coded badge driven by custom match rules evaluated top-to-bottom |
 
@@ -75,42 +75,42 @@ For a closer look, click **Preview** in the sidebar (or right-click → **Edit w
 
 | Type | Value | Best for |
 |------|-------|----------|
-| Mermaid | `mermaid` | Flowcharts, sequence diagrams, ER diagrams — write Mermaid.js code directly |
-| Table | `table` | Formatted data grid with per-column rename, formatting, and alignment |
+| Mermaid | `mermaid` | Flowcharts, sequence diagrams, and ER diagrams written in Mermaid.js syntax |
+| Table | `table` | Formatted data grid with per-column renaming, formatting, and alignment |
 
 ## Markdown node
 
-A freeform text/notes node. Supports standard Markdown including headings, lists, code blocks, and links. Useful for annotating your canvas or documenting findings.
+A Markdown note for documenting queries, findings, or canvas instructions. Supports standard Markdown including headings, lists, code blocks, and links.
 
 ## Section
 
-A resizable container that groups related nodes together. Sections sit behind nodes on the canvas — drag nodes into a section to associate them visually.
+A resizable container that sits behind nodes on the canvas to group related work visually.
 
-A node belongs to the section its centre sits in. When a node in a section gets bigger (a query's results come in, you resize it, or you use **Fit to Content**), the section grows to keep it inside. Sections only grow, never shrink. If a growing section would run into another section, that section moves out of the way along with its nodes. Undo reverts the whole change in one step.
+A node belongs to the section containing its center point. When a node inside a section grows (from new query results, manual resizing, or **Fit to Content**), the section expands to keep it enclosed. Sections expand automatically and never shrink on their own. If an expanding section collides with another section, the neighboring section shifts out of the way along with its nodes. Undo reverts the entire layout change in one step.
 
 ## Node actions
 
-Right-click any node for context menu options (depending on the node type and selection):
+Right-click any node to open its context menu (available actions depend on the node type and selection):
 
-- **Edit Chart…** / **Edit with Preview…** — open a chart's settings sidebar or preview window (charts)
-- **Fit to Contents** / **Mosaic Contents** — resize or arrange nodes inside a section (sections)
-- **Wrap in Section** / **Arrange as Mosaic** — group or lay out multiple selected nodes
-- **Fit to Content** — resize an expanded node to fit its content
-- **Duplicate** (`⌘D` / `Ctrl+D`) — copy the node in place
-- **Copy to "…"** — copy selected nodes to another canvas tab
-- **Bring to Front** / **Send to Back** — change stacking order
-- **Export node…** — save the node (or selected nodes) as a `.sql.garden.json` bundle
-- **Delete** (`Backspace`) — remove the node (does not drop the underlying DuckDB table)
+- **Edit Chart…** / **Edit with Preview…:** Open a chart's settings sidebar or preview window (charts).
+- **Fit to Contents** / **Mosaic Contents:** Resize or arrange nodes inside a section (sections).
+- **Wrap in Section** / **Arrange as Mosaic:** Group or lay out multiple selected nodes.
+- **Fit to Content:** Resize an expanded node to match its content.
+- **Duplicate** (`⌘D` / `Ctrl+D`): Copy the node in place.
+- **Copy to "…":** Copy selected nodes to another canvas tab.
+- **Bring to Front** / **Send to Back:** Change stacking order.
+- **Export node…:** Save the selected node(s) as a `.sql.garden.json` bundle.
+- **Delete** (`Backspace`): Remove the node from the canvas (does not drop the underlying DuckDB table).
 
-Double-click a node's title in its header to rename it, or use the header color swatch to set its accent color. To export query or chart data as CSV, TSV, JSON, or Markdown, use a query node's **Results** tab or a chart node's **Export** menu.
+Double-click a node's title to rename it, or click the header color swatch to set its accent color. To export data as CSV, TSV, JSON, or Markdown, use a query node's **Results** tab or a chart node's **Export** menu.
 
 ## Export a report
 
-**Export** in the toolbar saves the active canvas as one HTML page you can send to anyone: notes, query results, charts and test results, in reading order (top to bottom, left to right), with each section as a heading. Open it in a browser and **Print → Save as PDF** for a PDF.
+Click **Export** in the toolbar to save the active canvas as a standalone HTML page containing your notes, query results, charts, and test results. Nodes are ordered in reading order (top to bottom, left to right), with each section rendered as a heading. Open the file in any browser and use **Print → Save as PDF** to create a PDF.
 
-- Everything on the canvas is included, even nodes scrolled out of view. Queries that haven't run yet run first.
-- Result tables show the first 100 rows and say how many there are. Each query's SQL sits under a collapsed **SQL** line.
-- The page is self-contained and runs no scripts, so it opens anywhere and is safe to share. Images in your notes still load from their own addresses.
-- Exercise and ingest nodes are left out.
+- Every node on the canvas is included, including nodes outside the current viewport. Queries that haven't run yet execute first.
+- Result tables display the first 100 rows along with the total row count. Each query's SQL is tucked inside a collapsible **SQL** toggle.
+- The HTML file is self-contained and includes no JavaScript, making it safe to share. External images referenced in Markdown notes still load from their original URLs.
+- Exercise and ingest nodes are excluded.
 
-Right-click the canvas for **Export Report…** or **Export as Markdown…**, which saves your notes and query SQL as a Markdown file.
+Right-click the canvas for **Export Report…** or **Export as Markdown…**, which exports your notes and query SQL as a Markdown file.

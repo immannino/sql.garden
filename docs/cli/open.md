@@ -1,6 +1,6 @@
 # sqlgarden open
 
-Open a workspace in the sql.garden desktop app.
+Open a workspace folder in the sql.garden desktop app.
 
 ## Usage
 
@@ -10,20 +10,20 @@ sqlgarden open [options] [folder]
 
 ## Description
 
-Opens the workspace (by default, the one you're in) in the desktop app, starting the app if it isn't running. If a window already shows the workspace, that window comes to the front; otherwise the workspace opens in a new window.
+Opens the specified workspace (default: current workspace) in the desktop app, launching the app if it isn't running. If a window already has that workspace open, it's brought to the front; otherwise a new window opens.
 
-The CLI finds the app the way your system opens it:
+How the CLI locates the desktop app:
 
-- **macOS:** the app it came with, if you installed it with **Install Command Line Tool…**; otherwise wherever sql.garden is installed.
-- **Windows:** `sql.garden.exe` next to `sqlgarden.exe`, on your `PATH`, or in `%LOCALAPPDATA%\Programs\sql.garden`.
+- **macOS:** Uses the app bundle it was installed from (via **Install Command Line Tool…**), or falls back to the system-registered `sql.garden` installation.
+- **Windows:** Looks for `sql.garden.exe` next to `sqlgarden.exe`, on `PATH`, or in `%LOCALAPPDATA%\Programs\sql.garden`.
 
-To use a particular copy, pass `--app` or set `SQLGARDEN_APP`. The desktop app runs on macOS and Windows.
+Pass `--app` or set `SQLGARDEN_APP` to target a specific binary. The desktop app runs on macOS and Windows.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--app <path>` | The app to open it with: an `.app` on macOS, the program elsewhere. Also `SQLGARDEN_APP` |
+| `--app <path>` | Path to the desktop app (`.app` bundle on macOS, executable elsewhere). Also `SQLGARDEN_APP` |
 
 ## Examples
 
@@ -36,7 +36,7 @@ sqlgarden open
 sqlgarden open ~/sql.garden/sales
 ```
 
-Open it with a build you're testing:
+Open with a specific build:
 
 ```sh
 SQLGARDEN_APP=~/Downloads/sql.garden.app sqlgarden open
@@ -44,7 +44,7 @@ SQLGARDEN_APP=~/Downloads/sql.garden.app sqlgarden open
 
 ## Exit status
 
-`0` once the app has the workspace. `1` if the system couldn't start the app (on macOS, also when sql.garden isn't installed). `2` if the folder isn't a workspace (create one with [`init`](/cli/init)), or, on Windows and Linux, if the app can't be found.
+`0` when the workspace opens in the app. `1` if the app failed to launch (on macOS, also when sql.garden isn't installed). `2` if the folder isn't a workspace (create one with [`init`](/cli/init)) or if the desktop binary can't be found on Windows/Linux.
 
 ## See also
 

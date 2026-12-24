@@ -1,6 +1,6 @@
 # sqlgarden info
 
-Summarize a workspace.
+Print a summary of a workspace.
 
 ## Usage
 
@@ -10,13 +10,13 @@ sqlgarden info [options] [folder]
 
 ## Description
 
-Prints the workspace's name and folder, each canvas with how many nodes of each kind it has, the tables in `data/` with their sizes, and the connections listed in `connections.yml`.
+Displays the workspace name and path, each canvas with its node counts by type, saved tables in `data/` with file sizes, and connections listed in `connections.yml`.
 
 ## Options
 
 | Option | Description |
 |---|---|
-| `--json` | Print as JSON |
+| `--json` | Output as JSON |
 
 ## Examples
 

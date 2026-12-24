@@ -1,40 +1,40 @@
 # MCP Overview
 
-sql.garden runs a local [Model Context Protocol](https://modelcontextprotocol.io) server on `http://127.0.0.1:37421/mcp`. Any MCP-compatible AI tool can connect to it and control the canvas programmatically.
+sql.garden exposes a local [Model Context Protocol](https://modelcontextprotocol.io) server at `http://127.0.0.1:37421/mcp`. Any MCP-compatible client can connect to inspect data, run queries, and edit the canvas.
 
-## What the agent can do
+## Capabilities
 
 - Query tables and inspect schemas
-- Add query nodes, chart nodes, markdown notes, and sections to the canvas
-- Import files from disk, URLs, or S3
+- Add query, chart, markdown, test, exercise, ingest, and section nodes
+- Import local files, remote URLs, or S3 objects
 - Move, resize, and color nodes
-- Materialize query results as persistent tables
-- Clear the canvas, fit the view, or rerun everything on it
-- See whether the canvases are in a [workspace folder](/guide/workspaces), where the agent can also edit the files directly
-- See the workspace's connections and what each needs, without connecting them
-- Work in any open window: tools act on the window you used last, or on the `workspace` they name
+- Materialize query results into persistent DuckDB tables
+- Clear the canvas, fit the viewport, or rerun all nodes
+- Detect whether a window is backed by a [workspace folder](/guide/workspaces) so the agent can edit files directly
+- Inspect workspace connections and missing variables (without connecting them)
+- Target any open window via the optional `workspace` parameter (defaults to the last active window)
 
 ## Supported clients
 
-| Client | Method |
-|--------|--------|
+| Client | Configuration |
+|--------|---------------|
 | Claude Desktop | `claude_desktop_config.json` |
 | Claude Code | `claude mcp add` CLI command |
 | Cursor | `.cursor/mcp.json` |
 | Windsurf | MCP settings panel |
-| Any MCP client | HTTP streamable transport at `:37421/mcp` |
+| Any MCP client | Streamable HTTP transport at `http://127.0.0.1:37421/mcp` |
 
 ## How it works
 
-The MCP server starts automatically when sql.garden launches. It binds to `127.0.0.1:37421` — localhost only, never exposed to the network.
+The MCP server starts automatically with the desktop app and binds to `127.0.0.1:37421` (loopback only, never exposed on the network).
 
-Each tool call is executed synchronously against the live DuckDB instance and canvas state. Results are returned as plain text so any model can consume them.
+Tool calls run synchronously against the live DuckDB instance and canvas state, returning plain-text results.
 
 ## Security
 
-Binding to localhost keeps the network out, but web pages in your browser can still send requests to `127.0.0.1`. To stop a website from calling tools (for example `run_query`) behind your back, the server rejects:
+Binding to localhost blocks remote traffic, but web pages open in your browser can still attempt cross-origin requests to `127.0.0.1`. To prevent websites from invoking tools like `run_query`, the server rejects:
 
-- requests whose `Origin` header isn't the sql.garden app window itself. Browsers always send `Origin` on cross-site requests; MCP clients (Claude Code, Claude Desktop through the bridge, Cursor, Windsurf) don't, so they aren't affected;
-- requests whose `Host` header isn't `127.0.0.1:37421`, `localhost:37421` or `[::1]:37421`. This blocks DNS-rebinding attacks.
+- Requests with an `Origin` header that doesn't match the sql.garden app window. Browsers attach `Origin` to cross-site requests, while desktop MCP clients (Claude Code, Claude Desktop, Cursor, Windsurf) don't.
+- Requests whose `Host` header isn't `127.0.0.1:37421`, `localhost:37421`, or `[::1]:37421`, blocking DNS-rebinding attacks.
 
-Rejected requests get `403` and are logged as `sql.garden MCP: rejected request …`.
+Rejected requests receive `403` and log `sql.garden MCP: rejected request …`.

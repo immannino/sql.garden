@@ -1,62 +1,60 @@
 # Explore tab (beta)
 
-A second way to work with your data: queries, tables and charts in tiled panes, next to your canvas tabs. Turn it on in **Settings → Beta → Explore tab**. It's in the desktop app and the web sandbox, and it may change.
+The Explore tab lets you work with queries, tables, and charts in tiled panes alongside your canvas tabs. Enable it in **Settings → Beta → Explore tab**. It's available in both the desktop app and the web sandbox, and its behavior may change while in beta.
 
 ## Panes
 
-Each pane shows one of four things, chosen from the menu in its header:
+Pick a pane type from its header menu:
 
-- **Query:** a SQL editor and its results. **⌘↵** (**Ctrl+Enter** on Windows and Linux) runs it.
-- **Chart:** a bar, line, scatter or area chart of a query pane's results.
-- **Schema:** your tables and their columns. **Query** writes a `SELECT` for a table into a query pane.
-- **Canvas card:** a query or chart card from the current canvas. It's the same card, so what you change here changes there.
+- **Query:** A SQL editor and results table. Press **⌘↵** (**Ctrl+Enter** on Windows and Linux) to run.
+- **Chart:** A bar, line, scatter, or area chart sourced from a query pane.
+- **Schema:** Lists your tables and columns. Click **Query** on a table to insert a `SELECT` into a query pane.
+- **Canvas card:** Displays an existing query or chart node from the active canvas. Edits stay in sync in both places.
 
 ## Tabs
 
-Explore can have several tabs, each with its own panes and its own Explore or Dashboard mode. While one is open, **+** beside it adds another; double-click a tab to rename it. Timed re-runs happen in the tab on screen.
+You can open multiple Explore tabs, each with its own pane layout and Explore/Dashboard mode. Click **+** next to an open Explore tab to add another, and double-click a tab to rename it. Auto-refresh timers run only on the currently visible tab.
 
-## Dashboard
+## Dashboard mode
 
-Switch to **Dashboard** at the bottom to show the panes as a finished view: no editors or pane menus, and nothing can be split, closed or resized. Refreshing, re-run timers, cancelling and zoom still work. After a restart, **Run all** loads the query panes; canvas cards load by themselves.
+Switch to **Dashboard** at the bottom of the tab to hide SQL editors and pane menus and lock the layout against splits, resizes, or accidental closes. Refreshing, re-run timers, query cancellation, and pane zoom remain available. After a restart, click **Run all** to execute query panes; linked canvas nodes load automatically.
 
-It protects the layout from slips. It isn't a safety lock: a query or card that writes still writes when it's run.
+Dashboard mode only locks the UI layout. It doesn't block write statements if a query or node executes one.
 
 ## Querying a connection
 
-In the desktop app, each query pane has a **Run against** menu. **Canvas**, the tables on your canvas, is the default. Choose a connected database and schema, and its tables need no prefix:
+In the desktop app, each query pane has a **Run against** menu defaulting to **Canvas** (local DuckDB tables). Choose a connected database and schema to query its tables without a prefix:
 
 ```sql
 SELECT * FROM orders;          -- instead of shop.public.orders
 ```
 
-Your local tables still work by name; where both have a table of that name, the connection's wins. The query is still DuckDB SQL, and `CREATE TABLE` without a prefix creates the table in the connection. **Add to canvas** keeps the choice, and canvas cards [have the same menu](/guide/connections#choosing-where-a-card-runs).
+Local tables remain accessible by name; if both have a table with the same name, the connection's table takes precedence. Queries still run as DuckDB SQL, and an unqualified `CREATE TABLE` creates the table in the selected connection. Clicking **Add to canvas** promotes a query or chart into a node on the canvas and preserves its target connection (canvas nodes [share the same menu](/guide/connections#choosing-where-a-card-runs)).
 
-**Add to canvas** turns a query or chart into a card on the canvas.
-
-For Postgres, choose the connection itself, such as **prod (Postgres)**, to [run Postgres SQL on the server](/guide/connections#on-the-postgres-server). It's much faster on large tables.
+For Postgres, pick the connection itself (such as **prod (Postgres)**) to [run native Postgres SQL on the server](/guide/connections#on-the-postgres-server) for better performance on large tables.
 
 ## Running queries
 
-- **Part of a query:** highlight some text and **Run** becomes **Run selection**. The query panel on the canvas does the same.
-- **Cancel:** in the desktop app, **Run** becomes **Cancel** while a query runs.
-- **Re-run on a timer:** choose an interval on a query pane, or **Re-run all** at the bottom for every pane without its own. A timer repeats the query you last ran, not what you've typed since, and only if it reads. It pauses while the Explore tab is out of sight and is off again after a restart.
+- **Run selection:** Highlight part of a query to switch **Run** to **Run selection**. The canvas Query panel supports this too.
+- **Cancel:** On desktop, **Run** becomes **Cancel** while a query is executing.
+- **Auto-refresh:** Set a timer on an individual query pane, or use **Re-run all** at the bottom for panes without their own interval. Timers rerun the last executed query (not unsaved edits) and only run read-only queries. They pause when you switch away from the tab and reset on restart.
 
-## Keys
+## Keyboard shortcuts
 
-Press **Ctrl+B** (on macOS too), then:
+Press **Ctrl+B** (including on macOS), followed by:
 
-| Key | Does |
+| Key | Action |
 |---|---|
-| **←** **↑** **↓** **→** | Move to the pane in that direction |
+| **←** **↑** **↓** **→** | Focus the pane in that direction |
 | **\\** | Split right |
 | **-** | Split down |
-| **x** | Close the pane |
-| **z** | Zoom the pane, or zoom back out |
-| **1** **2** **3** **4** | Show a query, a chart, the schema or a canvas card |
-| **d** | Switch between Explore and Dashboard |
+| **x** | Close the active pane |
+| **z** | Toggle pane zoom |
+| **1** **2** **3** **4** | Switch pane to Query, Chart, Schema, or Canvas card |
+| **d** | Toggle between Explore and Dashboard mode |
 | **c** | New Explore tab |
 | **n** / **p** | Next or previous Explore tab |
 
-You can also use the buttons in each pane's header, and drag the lines between panes to resize them.
+You can also use the header buttons on each pane and drag pane borders to resize.
 
-The layout and the SQL you typed are saved on this computer for each workspace. They aren't part of the workspace folder, and nothing runs until you run it.
+Pane layouts and unsaved SQL are stored locally per workspace. They aren't written to workspace folders, and nothing runs automatically on launch.

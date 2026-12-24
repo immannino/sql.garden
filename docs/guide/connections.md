@@ -1,120 +1,122 @@
 # Connections
 
-sql.garden can query live databases in addition to imported files. Connections are managed in the **Connections** tab of the left sidebar.
+In addition to imported files, sql.garden can query live databases. Manage them from the **Connections** tab in the left sidebar.
 
 ## Supported sources
 
 | Source | Notes |
 |--------|-------|
-| PostgreSQL | Via DuckDB `postgres_scanner` extension |
-| MySQL | Via DuckDB `mysql_scanner` extension |
-| SQLite | `.sqlite` / `.db` files opened directly |
-| DuckDB file | `.duckdb` files opened directly |
+| PostgreSQL | Uses DuckDB's `postgres_scanner` extension |
+| MySQL | Uses DuckDB's `mysql_scanner` extension |
+| SQLite | Opens `.sqlite` and `.db` files directly |
+| DuckDB file | Opens `.duckdb` files directly |
 
 ## Adding a connection
 
-1. Open the **Connections** tab in the left sidebar
-2. Click **+ Add connection**
-3. Choose the database type and enter connection details
-4. Click **Save**, then click **Connect** on the saved connection
+1. Open the **Connections** tab in the left sidebar.
+2. Click **+ Add connection**.
+3. Choose a database type and enter your connection details.
+4. Click **Save**, then click **Connect**.
 
-Once connected, expand a schema in the sidebar to browse tables — click **+** next to a table to create a query node on the canvas.
+Once connected, expand a schema in the sidebar to browse tables. Click **+** next to any table to add a query node for it on the canvas.
 
-You can also manage saved connections from a terminal, for example in a setup script, with [`sqlgarden connection`](/cli/connection):
+You can also manage saved connections from the terminal (for example, in a setup script) with [`sqlgarden connection`](/cli/connection):
 
 ```sh
 sqlgarden connection add Warehouse --type postgres --from-env WAREHOUSE_URL
 ```
 
-An open app picks the change up within a second.
+If the desktop app is open, it picks up the change within a second.
 
 ## S3 / object storage
 
-S3 credentials are separate from database connections. Configure them in **Settings → S3 Storage**:
+S3 credentials are configured separately under **Settings → S3 Storage**:
 
 | Field | Description |
 |-------|-------------|
 | Access Key ID | AWS access key ID or equivalent |
 | Secret Access Key | AWS secret access key or equivalent |
-| Region | Required for AWS SigV4 signing (e.g. `us-east-1`) |
+| Region | Required for AWS SigV4 signing (for example, `us-east-1`) |
 | Endpoint URL | Leave blank for AWS S3; set for R2 (`https://<account>.r2.cloudflarestorage.com`) or MinIO |
 
-Once configured, you can import files via the `s3://` URI scheme. To browse files in a bucket, add an **Amazon S3 / R2** connection in the sidebar's **Connections** tab.
+Once configured, you can import files via `s3://` URIs. To browse files in a bucket, add an **Amazon S3 / R2** connection in the **Connections** tab.
 
 ## Where secrets are stored
 
-On the desktop app, secrets never sit in sql.garden's own files:
+On desktop, sql.garden doesn't store secrets in its own files:
 
-- **Connection strings** (which can include passwords and keys)
-- **S3 access key and secret** from Settings → S3 Storage
+- **Connection strings** (including passwords and tokens)
+- **S3 access key and secret** from **Settings → S3 Storage**
 - **AI provider API key**
 
-They are kept in your operating system's credential store: the **macOS Keychain**, **Windows Credential Manager**, or the **Secret Service** on Linux, under the service name `sql.garden`. The app's database (`state.db`) only records that a secret exists.
+These are stored in your OS credential store (**macOS Keychain**, **Windows Credential Manager**, or **Secret Service** on Linux) under the service name `sql.garden`. The app's local database (`state.db`) only records whether a secret is set.
 
-When you upgrade from a version that stored them in plain text, they're moved on first launch, and `state.db` is rewritten so the old values don't remain in the file.
+When upgrading from an older version that stored secrets in plain text, sql.garden migrates them on first launch and rewrites `state.db` to remove the old values.
 
-If no credential store is available (for example a Linux machine without a Secret Service), secrets stay in `state.db` as before and the app logs a warning.
+If no OS credential store is available (for example, on a Linux system without a Secret Service), secrets remain in `state.db` and the app logs a warning.
 
 ## In workspace folders
 
-Saved connections belong to the app, not to a [workspace folder](/guide/workspaces). When a folder's queries use one, the app lists it in the folder's [`connections.yml`](/guide/workspaces#connections-yml): host, database and user, with every secret replaced by a reference such as `{ env: PROD_REPLICA_PASSWORD }`.
+Saved connections belong to the app, not to a [workspace folder](/guide/workspaces). When queries in a workspace reference a connection, sql.garden records its non-secret fields (host, database, user) in [`connections.yml`](/guide/workspaces#connections-yml) and replaces secrets with references such as `{ env: PROD_REPLICA_PASSWORD }`.
 
 ### Workspace connections
 
-When a window shows a workspace folder, the Connections panel lists its `connections.yml` under **This workspace**: each connection with where it points, and **Connect**. A connection that has the same alias as one of your saved connections is listed with the saved ones instead.
+When a workspace folder is open, the **Connections** panel lists entries from its `connections.yml` under **This workspace**, showing each target and a **Connect** button. If an entry shares an alias with one of your saved connections, it appears under saved connections instead.
 
-- **References are filled in when you connect,** from the active environment, then from the app's own environment. If one isn't set, the panel says which, and Connect stays off until you set it.
-- **Nothing connects on its own.** A workspace can come from anyone, so you see the host before you click Connect, and AI agents can list workspace connections ([`list_workspace_connections`](/mcp/tools#list-workspace-connections)) but can't connect them.
-- **Keychain references** are only accepted for a whole connection string, pointing at one of your saved connections (`dsn: { keychain: sql.garden/connection:<id> }`), so a workspace can't send your other secrets to a host it names.
-- Connections from the file are read-only unless the entry says `read_only: false`.
-- The panel reads the file when you open the Connections tab; **↻** reads it again.
+- **Variable resolution:** References are resolved when you click **Connect**, checking the active environment first and then the app's process environment. If a variable is missing, the panel lists it and disables **Connect** until it's set.
+- **Manual connect only:** Nothing connects automatically. Because a workspace can come from an external source, you can review the host before connecting. AI agents can list workspace connections via [`list_workspace_connections`](/mcp/tools#list-workspace-connections), but can't connect them.
+- **Keychain references:** Keychain references are only allowed for full connection strings pointing to one of your saved connections (`dsn: { keychain: sql.garden/connection:<id> }`), preventing a workspace from sending other secrets to an arbitrary host.
+- **Read-only by default:** Connections defined in `connections.yml` are read-only unless `read_only: false` is set.
+- **Refreshing:** The panel reads `connections.yml` when you open the **Connections** tab. Click **↻** to reload it.
 
 ### Environments
 
-An environment is a named set of variables, such as `dev` and `prod`. Pick the active one at the top of the Connections panel. Manage them in **Settings → Environments**, or from a terminal with [`sqlgarden env`](/cli/env).
+An environment is a named set of variables (such as `dev` and `prod`). Switch the active environment at the top of the **Connections** panel, and manage environments in **Settings → Environments** or with [`sqlgarden env`](/cli/env).
 
-- The active environment fills in `{ env: NAME }` references in workspace connections. Variables it doesn't set come from the app's own environment (an app opened from the Dock or Finder sees very few shell variables).
-- Switching environments reconnects connected workspace connections with the new values, then reruns the canvas ([Run All](/guide/nodes#run-all)) so it shows the new environment's data.
-- Secret values (a variable marked secret, or named like one: `…PASSWORD`, `…TOKEN`, `…KEY`) are kept in your [credential store](#where-secrets-are-stored) and never shown again, in the app or the CLI.
+- The active environment resolves `{ env: NAME }` references in workspace connections. Any unset variable falls back to the app's process environment (note that apps launched from macOS Finder or the Dock inherit very few shell variables).
+- Switching environments reconnects active workspace connections with the new values and reruns the canvas ([Run All](/guide/nodes#run-all)).
+- Secret variables (marked secret, or named with `…PASSWORD`, `…TOKEN`, `…KEY`, etc.) are stored in your [credential store](#where-secrets-are-stored) and never displayed again in the app or CLI.
 
-Connections are desktop only, environments included. The [browser sandbox](/guide/installation#browser-sandbox) has no Connections tab: import files or URLs to add tables there.
+Connections and environments are desktop-only. The [browser sandbox](/guide/installation#browser-sandbox) doesn't include the **Connections** tab; import files or URLs there instead.
 
-## Choosing where a card runs
+## Choosing where a node runs {#choosing-where-a-card-runs}
 
-Once a database is connected, query cards, test cards, charts with their own SQL and the query panel offer a menu that starts on **Canvas** (the tables on your canvas). Pick a database and schema there and write table names without the `name.schema.` prefix.
+Once a database is connected, query nodes, test nodes, charts with inline SQL, and the Query panel show a target menu that defaults to **Canvas** (local DuckDB tables). Select a connected database and schema to query its tables without the `alias.schema.` prefix.
 
 ### On the Postgres server
 
-A Postgres connection also has its own entry, such as **prod (Postgres)**. With it, your SQL goes to the server as it is:
+Postgres connections also include a server-level target, such as **prod (Postgres)**. Selecting it sends your SQL directly to PostgreSQL rather than going through DuckDB:
 
-- Write Postgres SQL, including `pg_stat_activity` and other things DuckDB doesn't have. Names resolve as they do in `psql`.
-- The server does the filtering, joining and sorting, so large tables are much faster to query.
-- Your canvas tables aren't visible to it. To join them with Postgres data, pick a schema instead.
-- One statement at a time.
-- On a read-only connection, reading stops at the rows shown, and the count reads **1,000+**. A connection that can write runs the statement to the end.
+- Use native Postgres SQL, including system views like `pg_stat_activity` that DuckDB doesn't support. Table names resolve just like in `psql`.
+- Filtering, joins, and sorting happen on the server, which is much faster for large tables.
+- Local canvas tables aren't accessible in this mode. To join Postgres data with local tables, select a schema instead.
+- Only one statement runs at a time.
+- On read-only connections, streaming stops once the displayed rows are fetched (shown as **1,000+**). Read-write connections run the statement to completion.
 
 #### Using the result as a table
 
-Press **Table** on a card that runs on the server, and its whole result becomes a DuckDB table named after the card. Other cards then query it in DuckDB SQL and join it with anything else:
+Click **Table** on a server-backed node to load its full result into an in-memory DuckDB table named after the node. Other nodes can then query and join it in DuckDB SQL:
 
 ```sql
--- card "recent_orders", on prod (Postgres)
+-- node "recent_orders", running on prod (Postgres)
 SELECT customer_id, amount FROM orders WHERE created_at > now() - interval '7 days';
 
--- another card, on Canvas
+-- another node, running on Canvas
 SELECT segment, sum(amount) FROM recent_orders JOIN customer_segments USING (customer_id) GROUP BY 1;
 ```
 
-- It's a copy. Run the server card again to refresh it, and the cards that read it run again.
-- A query that reads it pulls it first if need be, such as after a restart. That query is always read-only.
-- It's held in memory and not saved to disk.
-- Results over 1,000,000 rows are refused rather than cut short.
-- Arrays, JSON, intervals and enums arrive as text. A `numeric` without a set precision becomes `DOUBLE`.
-- It's desktop only, and `sqlgarden` doesn't have these tables.
+- **Snapshot semantics:** The table is a copy. Rerunning the server node refreshes it and triggers downstream nodes that read from it.
+- **Lazy reload:** If a downstream query reads the table before it's populated (for example, after a restart), sql.garden runs the server query first in read-only mode.
+- **In-memory only:** The table isn't persisted to disk.
+- **Row limit:** Results over 1,000,000 rows are rejected rather than truncated.
+- **Type mapping:** Arrays, JSON, intervals, and enums come across as text. Unconstrained `numeric` values map to `DOUBLE`.
+- **Desktop only:** Not available in the web sandbox or the `sqlgarden` CLI.
 
-- The choice is saved with the card, in canvas files and in workspace folders. If the connection isn't there, the card fails with an error; it never falls back to a local table of the same name.
-- **→ Data** copies the result into a table on your canvas, which is saved like other tables. Refreshing it runs the SQL against the connection again. A server result over 1,000,000 rows is refused.
-- **View** works on local tables only, so it's off while a card runs against a connection.
-- `sqlgarden run` and `sqlgarden test` don't connect to databases, and report an error for these cards. The browser version does too.
-- Versions of sql.garden before this one ignore the choice and run the SQL locally.
+### Behavior and limits
+
+- The target selection is saved with the node in both canvas files and workspace folders. If the connection isn't available, the node returns an error rather than falling back to a local table with the same name.
+- **→ Data** copies the result into a persistent local table on your canvas. Refreshing reruns the query against the connection. Server results over 1,000,000 rows are rejected.
+- **View** only applies to local DuckDB queries and is disabled when a node targets a connection.
+- `sqlgarden run`, `sqlgarden test`, and the web sandbox don't connect to databases and report an error for connection-targeted nodes.
+- Older versions of sql.garden ignore this setting and run the SQL locally.
 
