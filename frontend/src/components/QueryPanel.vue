@@ -11,6 +11,8 @@ import { useQueryBridge } from '../composables/useQueryBridge'
 import { useTableOps } from '../composables/useTableOps'
 import { usePersistence } from '../composables/usePersistence'
 import SqlEditor from './SqlEditor.vue'
+import ParamInputs from './ParamInputs.vue'
+import { PANEL_PARAMS, boundSql, setParamValue, withHeaders } from '../composables/useParams'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 
 const { isReady, query, queryPreview, getTableInfo } = useDuckDB()
@@ -105,15 +107,16 @@ async function runQuery() {
   result.value = null
 
   try {
+    const bound = boundSql({ id: PANEL_PARAMS, sql: sql.value, connection: connection.value }, withHeaders(trimmed, sql.value))
     if (connection.value) {
       // Another database: nothing here to add to the canvas or recount.
-      result.value = await queryPreview(trimmed, 1000, connection.value)
+      result.value = await queryPreview(bound, 1000, connection.value)
       return
     }
-    result.value = await query(trimmed)
+    result.value = await query(bound)
 
     // Sync any CREATE TABLE statements to the canvas
-    const newTables = parseCreatedTables(trimmed)
+    const newTables = parseCreatedTables(bound)
     for (const name of newTables) {
       await syncCreatedTable(name)
     }
@@ -160,10 +163,15 @@ function isNull(val: unknown): boolean {
   return val === null || val === undefined
 }
 
+/** Makes a card from the panel's query, with where it runs and its values. */
+function create(type: 'query' | 'chart', openFullscreen?: boolean) {
+  emit('create', { type, sql: sql.value, connection: connection.value && { ...connection.value }, paramsFrom: PANEL_PARAMS, openFullscreen })
+}
+
 // ── Panel resize ──────────────────────────────────────────────────────────────
 const emit = defineEmits<{
   close: []
-  create: [{ type: 'query' | 'chart'; sql: string; openFullscreen?: boolean }]
+  create: [{ type: 'query' | 'chart'; sql: string; connection?: Connection; paramsFrom?: string; openFullscreen?: boolean }]
 }>()
 const panelWidth = ref(420)
 
@@ -236,6 +244,7 @@ defineExpose({ refreshStats })
           @selection="hasSelection = $event"
           @run="runQuery"
         />
+        <ParamInputs :sql="sql" :card-id="PANEL_PARAMS" @change="(n, v) => setParamValue(PANEL_PARAMS, n, v)" @run="runQuery" />
         <div class="editor-actions">
           <ConnectionSelect :value="connection" @change="(c) => (connection = c)" />
           <button
@@ -272,7 +281,7 @@ defineExpose({ refreshStats })
             </span>
             <span class="meta-time">{{ formatDuration(result.durationMs) }}</span>
             <div class="meta-actions">
-              <button class="create-btn" title="Create a QueryCard on the canvas with this SQL" @click="emit('create', { type: 'query', sql: sql })">
+              <button class="create-btn" title="Create a QueryCard on the canvas with this SQL" @click="create('query')">
                 <svg viewBox="0 0 12 12" fill="none">
                   <polyline points="1,3.5 4,6.5 1,9.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
                   <line x1="5.5" y1="2.5" x2="11" y2="2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
@@ -281,13 +290,13 @@ defineExpose({ refreshStats })
                 </svg>
                 Query node
               </button>
-              <button class="create-btn" title="Create a QueryCard and open it in fullscreen" @click="emit('create', { type: 'query', sql: sql, openFullscreen: true })">
+              <button class="create-btn" title="Create a QueryCard and open it in fullscreen" @click="create('query', true)">
                 <svg viewBox="0 0 12 12" fill="none">
                   <path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
                 Fullscreen
               </button>
-              <button class="create-btn" title="Create a ChartCard on the canvas with this SQL" @click="emit('create', { type: 'chart', sql: sql })">
+              <button class="create-btn" title="Create a ChartCard on the canvas with this SQL" @click="create('chart')">
                 <svg viewBox="0 0 12 12" fill="none">
                   <rect x="0.5" y="0.5" width="11" height="11" rx="1.5" stroke="currentColor" stroke-width="1.1"/>
                   <polyline points="2,9 4,5.5 6,7 9,3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>

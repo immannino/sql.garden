@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { boundSql, loadParams } from './composables/useParams'
+import { boundSql, copyParamValues, loadParams } from './composables/useParams'
 import { runAll } from './composables/useRunAll'
 import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
@@ -413,7 +413,19 @@ async function exportCanvasMarkdown() {
   }
 }
 
-function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connection?: Connection; openFullscreen?: boolean }) {
+/**
+ * A chart with its own SQL has no inputs, so it gets the values filled in. With
+ * one missing it keeps the variables, and says which when it runs.
+ */
+function chartSql(sql: string, connection?: Connection, paramsFrom?: string): string {
+  try {
+    return boundSql({ id: paramsFrom, sql, connection })
+  } catch {
+    return sql
+  }
+}
+
+function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connection?: Connection; paramsFrom?: string; openFullscreen?: boolean }) {
   const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
   if (payload.type === 'query') {
     const n = schemaStore.nodes.filter((n) => n.kind === 'query').length + 1
@@ -426,6 +438,7 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connecti
       sql: payload.sql,
       connection: payload.connection,
     })
+    if (payload.paramsFrom) copyParamValues(payload.paramsFrom, id)
     if (payload.openFullscreen) pendingFullscreenId.value = id
   } else {
     const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
@@ -435,7 +448,8 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connecti
       x: center.x - 170,
       y: center.y - 120,
       sourceId: null,
-      sql: payload.sql,
+      sql: chartSql(payload.sql, payload.connection, payload.paramsFrom),
+      connection: payload.connection,
       chartType: 'barY',
       xColumn: '',
       yColumn: '',
@@ -469,21 +483,21 @@ function hiddenCanvasCommand(id: string): boolean {
   return CANVAS_ONLY.test(id)
 }
 
-function onExploreChart(chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }) {
+function onExploreChart(chart: { sql: string; connection?: Connection; paramsFrom?: string; chartType: string; xColumn: string; yColumn: string }) {
   exploreOpen.value = false
   nextTick(() => {
     const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
     const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
     schemaStore.addChartNode({
       id: `chart_${Date.now()}`, name: `chart_${n}`, x: center.x - 170, y: center.y - 120, sourceId: null,
-      sql: chart.sql, connection: chart.connection, chartType: chart.chartType as ChartNode['chartType'], xColumn: chart.xColumn, yColumn: chart.yColumn,
+      sql: chartSql(chart.sql, chart.connection, chart.paramsFrom), connection: chart.connection, chartType: chart.chartType as ChartNode['chartType'], xColumn: chart.xColumn, yColumn: chart.yColumn,
     })
   })
 }
 
-function onExploreQuery(sql: string, connection?: Connection) {
+function onExploreQuery(sql: string, connection?: Connection, paramsFrom?: string) {
   exploreOpen.value = false
-  nextTick(() => onPanelCreate({ type: 'query', sql, connection }))
+  nextTick(() => onPanelCreate({ type: 'query', sql, connection, paramsFrom }))
 }
 
 // ── Canvas tab management ─────────────────────────────────────────────────────

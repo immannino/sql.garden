@@ -14,8 +14,8 @@ import { useSchemaStore } from '../../stores/schema'
 
 const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
-  'add-query': [sql: string, connection?: Connection]
-  'add-chart': [chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }]
+  'add-query': [sql: string, connection?: Connection, paramsFrom?: string]
+  'add-chart': [chart: { sql: string; connection?: Connection; paramsFrom?: string; chartType: string; xColumn: string; yColumn: string }]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -189,7 +189,7 @@ function drag(d: Divider, e: PointerEvent) {
           <button title="Close pane (Ctrl+B x)" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
         </header>
         <div class="body">
-          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection) => emit('add-query', sql, connection)" />
+          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" />
           <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="pick($event, p.id)" />
           <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" @create="emit('add-chart', $event)" />

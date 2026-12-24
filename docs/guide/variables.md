@@ -53,4 +53,5 @@ Each value replaces its variable as a single quoted value (a number or `TRUE`/`F
 - A chart linked to a query card, **→ Data**, **View** and **Table** use that card's values.
 - Charts and tests with their own SQL use the defaults.
 - [`sqlgarden run`](/cli/run) takes `--param name=value`. [`sqlgarden test`](/cli/test) uses the defaults.
-- Variables work in canvas cards, not yet in the Query panel or Explore panes.
+- The Query panel and [Explore](/guide/explore) query panes have the same boxes. A timed re-run repeats the values it last ran with.
+- **Add to canvas** and **Query card** keep your values. A chart made from the panel or a pane has them written into its SQL.
