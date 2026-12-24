@@ -38,6 +38,15 @@ sqlgarden test
 
 Coding agents can call these commands or edit the workspace files directly using the included `AGENTS.md` format reference.
 
+## Find a query and run it
+
+[`ls`](/cli/ls) prints each card with its id and variables, and [`run`](/cli/run) takes a query's name or id.
+
+```sh
+sqlgarden ls --kind query
+sqlgarden run "Big orders"
+```
+
 ## Run tests in CI
 
 The fastest setup is the `ci` template, which includes a GitHub Actions workflow:

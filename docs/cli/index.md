@@ -21,6 +21,7 @@ Looking for examples? Start with [Common tasks](/cli/recipes).
 | [`new`](/cli/new) | Add a query, note, test, chart, or canvas |
 | [`run`](/cli/run) | Execute a query and output results as a table, CSV, or JSON |
 | [`info`](/cli/info) | Print a summary of canvases, tables, and connections |
+| [`ls`](/cli/ls) | List a workspace's cards, with their ids and variables |
 | [`import`](/cli/import) | Export the desktop app's local canvases into a workspace folder |
 | **Checks** | |
 | [`test`](/cli/test) | Run a workspace's test nodes |

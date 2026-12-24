@@ -110,6 +110,7 @@ func newRoot() *cli.Command {
 			auditCommand(),
 			templateCommand(),
 			infoCommand(),
+			lsCommand(),
 			connectionCommand(),
 			configCommand(),
 			envCommand(),
