@@ -148,7 +148,7 @@ async function runInline() {
   setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const result = await queryPreview(sql, undefined, node.value.connection)
-    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(node.value.connection)}\n${sql}` })
+    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(node.value.connection)}\n${sql}` })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg
@@ -171,7 +171,7 @@ async function runLinked() {
     setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
     try {
       const result = await queryPreview(`SELECT * FROM "${safe}"`)
-      setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, truncated: result.truncated, error: null, isRunning: false })
+      setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       runError.value = msg
@@ -188,7 +188,7 @@ async function runLinked() {
   setResult(sourceNode.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const result = await queryPreview(sql, undefined, sourceNode.connection)
-    setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, truncated: result.truncated, error: null, isRunning: false })
+    setResult(sourceNode.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     runError.value = msg

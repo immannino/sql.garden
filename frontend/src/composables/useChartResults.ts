@@ -10,6 +10,8 @@ export interface ChartResult {
   truncated?: boolean
   /** There are more rows than totalRows. */
   more?: boolean
+  /** How long the query took to run and be read. */
+  durationMs?: number
   /** Inline SQL that produced this result (runtime only). Lets a remounted
    *  card reuse the result instead of re-querying. */
   sql?: string

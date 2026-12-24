@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { rowCountLabel } from '../lib/rows'
+import { formatDuration } from '../lib/duration'
 import ConnectionSelect from './ConnectionSelect.vue'
 import type { Connection } from '../lib/connection'
 import { ref, watch } from 'vue'
@@ -269,7 +270,7 @@ defineExpose({ refreshStats })
             <span class="meta-rows">
               {{ rowCountLabel(result.rowCount, result.more) }} {{ result.rowCount === 1 ? 'row' : 'rows' }}
             </span>
-            <span class="meta-time">{{ result.durationMs.toFixed(1) }}ms</span>
+            <span class="meta-time">{{ formatDuration(result.durationMs) }}</span>
             <div class="meta-actions">
               <button class="create-btn" title="Create a QueryCard on the canvas with this SQL" @click="emit('create', { type: 'query', sql: sql })">
                 <svg viewBox="0 0 12 12" fill="none">
