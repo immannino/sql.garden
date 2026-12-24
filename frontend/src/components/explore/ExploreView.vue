@@ -85,14 +85,14 @@ function focusPane(id: string) {
 // Picking a table writes a query into the query pane last used, or a new one.
 let lastQuery = ''
 watch(current, (p) => { if (p.view === 'query') lastQuery = p.id }, { immediate: true })
-function pick(table: string, from: string) {
+function pick(table: string, from: string, query?: string) {
   let target = queries.value.find((q) => q.id === lastQuery)?.id ?? queries.value[0]?.id
   if (!target) {
     splitPane('row', from)
     target = focused.value
   }
   const state = paneState(target)
-  const sql = `SELECT * FROM ${table} LIMIT 100;`
+  const sql = query ?? `SELECT * FROM ${table} LIMIT 100;`
   // Never write over what the user typed.
   state.sql = state.sql?.trim() ? `${state.sql.trimEnd()}\n\n-- ${table}\n-- ${sql}` : sql
   focusPane(target)
@@ -191,7 +191,7 @@ function drag(d: Divider, e: PointerEvent) {
         <div class="body">
           <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" />
           <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
-          <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="pick($event, p.id)" />
+          <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="(table, query) => pick(table, p.id, query)" />
           <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" @create="emit('add-chart', $event)" />
         </div>
       </section>
