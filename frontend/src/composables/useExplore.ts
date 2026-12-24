@@ -1,6 +1,7 @@
 // State shared by the Explore tab's panes: what each pane holds (saved) and the
 // latest query results (not saved, and nothing runs until the user asks).
 import { ensureServerTables } from './useServerTables'
+import { boundSql, paneParams, withHeaders } from './useParams'
 import { computed, reactive, ref, watch } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
@@ -68,12 +69,16 @@ async function run(id: string, sql: string, target?: Target): Promise<void> {
   r.running = true
   r.error = ''
   r.cancelled = false
-  r.last = { sql: text, target: target && { ...target } }
+  r.last = undefined
   let stopped = false
   let abort = () => {}
   cancels.set(id, () => { stopped = true; abort() })
   try {
-    const result = await start(text, target, (cancel) => { abort = cancel; if (stopped) cancel() })
+    // A timer repeats this, with the values it ran with.
+    const whole = states[id]?.sql ?? text
+    const bound = boundSql({ id: paneParams(id), sql: whole, connection: target }, withHeaders(text, whole))
+    r.last = { sql: bound, target: target && { ...target } }
+    const result = await start(bound, target, (cancel) => { abort = cancel; if (stopped) cancel() })
     if (!stopped) results[id] = result
   } catch (e) {
     if (!stopped) {

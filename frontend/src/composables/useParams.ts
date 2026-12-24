@@ -30,3 +30,19 @@ export function boundSql(card: { id?: string; sql: string; connection?: Connecti
   const server = !!card.connection && !card.connection.schema
   return bindParams(sql, card.id ? paramValues(card.id) : {}, server ? 'postgres' : 'duckdb')
 }
+
+/** Part of a query (a highlighted selection) with the whole query's `-- param:` lines. */
+export function withHeaders(part: string, whole: string): string {
+  if (part.trim() === whole.trim()) return part
+  const headers = whole.split('\n').filter((l) => /^\s*--[ \t]*param:/.test(l))
+  return [...headers, part].join('\n')
+}
+
+/** Gives a new card the values typed where its SQL came from. */
+export function copyParamValues(from: string, to: string): void {
+  for (const [name, value] of Object.entries(paramValues(from))) setParamValue(to, name, value)
+}
+
+/** The ids values are kept under for the places that aren't cards. */
+export const paneParams = (paneId: string) => `pane:${paneId}`
+export const PANEL_PARAMS = 'panel'

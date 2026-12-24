@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { paneParams } from '../../composables/useParams'
 import type { Connection } from '../../lib/connection'
 import AppSelect from '../AppSelect.vue'
 import * as Plot from '@observablehq/plot'
@@ -7,7 +8,7 @@ import { bandAxisFit, withDateColumn } from '../../lib/chartData'
 import { paneState, useExplore } from '../../composables/useExplore'
 
 const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
-const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; chartType: string; xColumn: string; yColumn: string }] }>()
+const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; paramsFrom?: string; chartType: string; xColumn: string; yColumn: string }] }>()
 
 const { results } = useExplore()
 const state = computed(() => paneState(props.id))
@@ -65,7 +66,7 @@ watch([result, chartType, x, y], () => nextTick(draw))
 
 function addToCanvas() {
   const sql = paneState(source.value).sql ?? ''
-  emit('create', { sql, connection: paneState(source.value).target, chartType: chartType.value, xColumn: x.value, yColumn: y.value })
+  emit('create', { sql, connection: paneState(source.value).target, paramsFrom: paneParams(source.value), chartType: chartType.value, xColumn: x.value, yColumn: y.value })
 }
 </script>
 

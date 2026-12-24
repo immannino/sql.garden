@@ -6,6 +6,8 @@ import ConnectionSelect from '../ConnectionSelect.vue'
 import type { Connection } from '../../lib/connection'
 import { computed, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
+import ParamInputs from '../ParamInputs.vue'
+import { paneParams, setParamValue } from '../../composables/useParams'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { paneState, useExplore } from '../../composables/useExplore'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
@@ -14,7 +16,7 @@ import { IS_DESKTOP } from '../../lib/env'
 import { isReadOnly } from '../../lib/sqlText'
 
 const props = defineProps<{ id: string; readonly?: boolean }>()
-const emit = defineEmits<{ create: [sql: string, connection?: Connection] }>()
+const emit = defineEmits<{ create: [sql: string, connection?: Connection, paramsFrom?: string] }>()
 
 const { isReady } = useDuckDB()
 const { results, runs, run: start, cancel, every, tabEvery } = useExplore()
@@ -72,6 +74,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 <template>
   <div class="query-pane">
     <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
+    <ParamInputs :sql="sql" :card-id="paneParams(id)" @change="(n, v) => setParamValue(paneParams(id), n, v)" @run="run" />
     <div class="bar">
       <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>
       <button v-else class="pane-btn primary" :disabled="running || !isReady || !sql.trim()" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
@@ -87,7 +90,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <span v-else-if="result" class="meta">{{ rowCountLabel(result.rowCount, result.more) }} rows · {{ formatDuration(result.durationMs) }}<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
       <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim()"
-        @click="emit('create', sql, target)">Add to canvas</button>
+        @click="emit('create', sql, target, paneParams(id))">Add to canvas</button>
     </div>
     <div class="results">
       <pre v-if="error" class="error">{{ error }}</pre>
