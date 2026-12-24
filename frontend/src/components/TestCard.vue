@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -132,6 +133,7 @@ const assertionSummary = computed(() => {
 // ── Run logic ─────────────────────────────────────────────────────────────────
 const isRunning = ref(false)
 const runError  = ref<string | null>(null)
+const lastDuration = ref<number | null>(null)
 
 function evaluate(rows: Record<string, unknown>[]): boolean {
   const mode = props.node.assertionMode
@@ -169,6 +171,7 @@ async function runTest() {
     if (!sql) { runError.value = 'No SQL configured'; return }
     // Row-count checks need every row; a connection reports the total.
     const result = props.node.connection ? await queryPreview(sql, 1_000_000_000, props.node.connection) : await query(sql)
+    lastDuration.value = result.durationMs
     const passed = evaluate(result.rows)
     schemaStore.updateTestNode(props.node.id, {
       history: [...props.node.history.slice(-19), { ts: Date.now(), passed }],
@@ -298,7 +301,7 @@ onUnmounted(() => { if (_timer) clearInterval(_timer) })
           <span class="test-card__status-badge" :class="`test-card__status-badge--${status}`">
             {{ status === 'passing' ? 'Passing' : status === 'failing' ? 'Failing' : 'Pending' }}
           </span>
-          <span class="test-card__last-run">{{ lastRunLabel }}</span>
+          <span class="test-card__last-run">{{ lastRunLabel }}<template v-if="lastDuration !== null"> · {{ formatDuration(lastDuration) }}</template></span>
         </div>
 
         <!-- Assertion summary pill -->

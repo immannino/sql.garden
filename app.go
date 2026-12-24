@@ -456,6 +456,9 @@ func (a *App) connect(ctx context.Context, conn appstate.Connection) (string, er
 	}); err != nil {
 		return "", err
 	}
+	if strings.EqualFold(conn.Type, "postgres") {
+		a.sess(ctx).pg.set(alias, conn.DSN, conn.ReadOnly)
+	}
 	return alias, nil
 }
 
@@ -481,6 +484,7 @@ func (a *App) DisconnectNamed(ctx context.Context, name, typ string) error {
 		_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", sanitizeAlias(secretName)))
 		return nil
 	}
+	a.sess(ctx).pg.remove(sanitizeAlias(name))
 	return a.DetachDatabase(ctx, sanitizeAlias(name))
 }
 
@@ -1005,6 +1009,8 @@ type QueryResult struct {
 	Rows        []map[string]any `json:"rows"`
 	RowCount    int              `json:"rowCount"` // total rows produced by the query
 	DurationMs  float64          `json:"durationMs"`
+	// More: there are more rows than RowCount; reading stopped there.
+	More bool `json:"more,omitempty"`
 	// Truncated is true when Rows holds only the first maxRows of RowCount
 	// (QueryPreview). Query never truncates.
 	Truncated bool `json:"truncated"`
@@ -1049,10 +1055,14 @@ func (a *App) QueryPreview(ctx context.Context, query string, maxRows int) (Quer
 }
 
 // QueryPreviewIn is QueryPreview run against a connected database: unqualified
-// table names resolve in catalog.schema first, then in the local tables.
+// table names resolve in catalog.schema first, then in the local tables. With
+// no schema, the SQL is sent to the Postgres server behind catalog as it is.
 func (a *App) QueryPreviewIn(ctx context.Context, catalog, schema, query string, maxRows int) (QueryResult, error) {
 	if maxRows <= 0 {
 		return QueryResult{}, fmt.Errorf("maxRows must be positive, got %d", maxRows)
+	}
+	if schema == "" {
+		return a.queryServer(ctx, catalog, query, maxRows)
 	}
 	dropping := a.savedTablesDropping(ctx, query)
 	r, err := a.runQueryIn(ctx, catalog, schema, query, maxRows)

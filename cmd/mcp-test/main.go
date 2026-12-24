@@ -408,6 +408,17 @@ func (r *runner) runAll() {
 		return nil
 	})
 
+	r.run("an empty connection_schema means run on the server", func() error {
+		_, actions, err := r.call("add_query_node", map[string]any{"name": "On Server", "sql": "SELECT 1", "connection": "warehouse", "connection_schema": ""})
+		if err != nil {
+			return err
+		}
+		if act := findAction(actions, "query"); act == nil || act.Connection == nil || act.Connection.Schema != "" {
+			return fmt.Errorf("want an empty schema, got %+v", act)
+		}
+		return nil
+	})
+
 	r.run("add_query_node and add_test_node carry a connection, schema main by default", func() error {
 		for tool, kind := range map[string]string{"add_query_node": "query", "add_test_node": "test", "add_chart_node": "chart"} {
 			_, actions, err := r.call(tool, map[string]any{

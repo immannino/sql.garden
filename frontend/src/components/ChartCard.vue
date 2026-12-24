@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { rowCountLabel } from '../lib/rows'
+import { formatDuration } from '../lib/duration'
 import { connectionKey } from '../lib/connection'
 import { ref, nextTick, watch, computed, watchEffect, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
@@ -121,7 +123,7 @@ async function runInline() {
   setChartResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const result = await queryPreview(sql, undefined, props.node.connection)
-    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false, sql: cacheKey() })
+    setChartResult(props.node.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false, sql: cacheKey() })
   } catch (err) {
     setChartResult(props.node.id, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
   } finally {
@@ -142,7 +144,7 @@ async function runLinked() {
     try {
       const safe = sourceNode.name.replace(/"/g, '""')
       const result = await queryPreview(`SELECT * FROM "${safe}"`)
-      setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
+      setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
     } catch (err) {
       setResult(sid, { columns: [], rows: [], error: err instanceof Error ? err.message : String(err), isRunning: false })
     } finally {
@@ -158,7 +160,7 @@ async function runLinked() {
   setResult(sid, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const result = await queryPreview(sql, undefined, sourceNode.connection)
-    setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, truncated: result.truncated, error: null, isRunning: false })
+    setResult(sid, { columns: result.columns, columnTypes: result.columnTypes, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     setResult(sid, { columns: [], rows: [], error: msg, isRunning: false })
@@ -1076,9 +1078,9 @@ onUnmounted(() => {
     <div
       v-if="!isCollapsed && effectiveData?.truncated"
       class="truncated-badge"
-      :title="`The query returned ${(effectiveData.totalRows ?? 0).toLocaleString()} rows; the chart uses the first ${effectiveData.rows.length.toLocaleString()}. Aggregate in SQL to chart all of them.`"
+      :title="`The query returned ${rowCountLabel(effectiveData.totalRows ?? 0, effectiveData.more)} rows; the chart uses the first ${effectiveData.rows.length.toLocaleString()}. Aggregate in SQL to chart all of them.`"
     >
-      First {{ effectiveData.rows.length.toLocaleString() }} of {{ (effectiveData.totalRows ?? 0).toLocaleString() }} rows
+      First {{ effectiveData.rows.length.toLocaleString() }} of {{ rowCountLabel(effectiveData.totalRows ?? 0, effectiveData.more) }} rows
     </div>
 
     <!-- Observable Plot area -->
@@ -1208,7 +1210,7 @@ onUnmounted(() => {
       class="chart-footer"
       @mousedown.stop
     >
-      <span class="chart-footer-count">{{ effectiveData.rows.length.toLocaleString() }} rows</span>
+      <span class="chart-footer-count">{{ effectiveData.rows.length.toLocaleString() }} rows<template v-if="effectiveData.durationMs !== undefined"> · {{ formatDuration(effectiveData.durationMs) }}</template></span>
     </div>
 
     <!-- Resize handles -->

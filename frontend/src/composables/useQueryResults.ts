@@ -9,6 +9,10 @@ export interface NodeQueryResult {
   /** Total rows the query produced; rows may hold only the first RESULT_ROW_LIMIT. */
   totalRows?: number
   truncated?: boolean
+  /** There are more rows than totalRows. */
+  more?: boolean
+  /** How long the query took to run and be read. */
+  durationMs?: number
 }
 
 // Module-level — shared across all composable consumers so ChartCards can

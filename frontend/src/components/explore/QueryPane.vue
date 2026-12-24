@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { rowCountLabel } from '../../lib/rows'
+import { formatDuration } from '../../lib/duration'
 import AppSelect from '../AppSelect.vue'
 import ConnectionSelect from '../ConnectionSelect.vue'
 import type { Connection } from '../../lib/connection'
@@ -31,7 +33,9 @@ const same = (a?: { catalog: string; schema: string }, b?: { catalog: string; sc
 const completions = computed(() => {
   const t = target.value
   if (!t) return sqlSchema.value
-  const theirs = tables.value.filter((x) => same(x, t)).map((x) => [x.table, x.columns.map((c) => c.name)])
+  const theirs = tables.value
+    .filter((x) => (t.schema ? same(x, t) : x.catalog === t.catalog))
+    .map((x) => [t.schema || x.schema === 'public' ? x.table : `${x.schema}.${x.table}`, x.columns.map((c) => c.name)])
   return { ...sqlSchema.value, ...Object.fromEntries(theirs) }
 })
 onMounted(() => { if (IS_DESKTOP) refresh() })
@@ -80,7 +84,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <span v-if="running" class="meta">Running…</span>
       <span v-else-if="state?.cancelled" class="meta">Cancelled</span>
       <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
-      <span v-else-if="result" class="meta">{{ result.rowCount.toLocaleString() }} rows · {{ result.durationMs.toFixed(1) }}ms<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
+      <span v-else-if="result" class="meta">{{ rowCountLabel(result.rowCount, result.more) }} rows · {{ formatDuration(result.durationMs) }}<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
       <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim()"
         @click="emit('create', sql, target)">Add to canvas</button>

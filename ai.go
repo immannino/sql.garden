@@ -945,8 +945,9 @@ func connectionArg(input map[string]any) *workspace.Connection {
 	if catalog == "" {
 		return nil
 	}
-	schema, _ := input["connection_schema"].(string)
-	if schema == "" {
+	// An explicit "" sends the SQL to the Postgres server itself.
+	schema, given := input["connection_schema"].(string)
+	if !given {
 		schema = "main"
 	}
 	return &workspace.Connection{Catalog: catalog, Schema: schema}
@@ -1130,7 +1131,7 @@ var anthropicTools = []map[string]any{
 				"name":              map[string]any{"type": "string", "description": "Short descriptive label for the node"},
 				"sql":               map[string]any{"type": "string", "description": "SQL query to display in the node"},
 				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
-				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public)"},
+				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public). Pass an empty string to run Postgres SQL on the server itself"},
 				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to (from list_canvases or create_canvas); default is the active canvas"},
 			},
 			"required": []string{"name", "sql"},
@@ -1153,7 +1154,7 @@ var anthropicTools = []map[string]any{
 				"mermaid_code":      map[string]any{"type": "string", "description": "Mermaid diagram syntax (required when chart_type is mermaid; omit sql and source_id)"},
 				"matrix_columns":    map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "Ordered list of 2 or more numeric column names to plot pairwise (required when chart_type is scatter-matrix)"},
 				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
-				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public)"},
+				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public). Pass an empty string to run Postgres SQL on the server itself"},
 				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"name", "chart_type"},
@@ -1318,7 +1319,7 @@ var anthropicTools = []map[string]any{
 				"sql":               map[string]any{"type": "string", "description": "SQL that returns the rows that break the rule: the test passes when it returns no rows (e.g. SELECT * FROM orders WHERE amount < 0). Other checks (a value, a row count) are set in the app"},
 				"interval":          map[string]any{"type": "number", "description": "Auto-run interval in seconds; 0 = manual only (default 0)"},
 				"connection":        map[string]any{"type": "string", "description": "Name of an attached database to run the SQL in, so its tables need no prefix; omit for local tables. Desktop only"},
-				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public)"},
+				"connection_schema": map[string]any{"type": "string", "description": "Schema in that database; default main (Postgres usually uses public). Pass an empty string to run Postgres SQL on the server itself"},
 				"canvas_id":         map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"name"},

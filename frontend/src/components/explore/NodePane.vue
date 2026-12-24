@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { rowCountLabel } from '../../lib/rows'
+import { formatDuration } from '../../lib/duration'
 // A canvas card in a pane. It is the same card, not a copy: results are shared
 // with the canvas, and editing it here edits it there.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -49,7 +51,7 @@ async function load(id: string, text: string) {
   setResult(id, { columns: [], rows: [], error: null, isRunning: true })
   try {
     const r = await queryPreview(text)
-    setResult(id, { columns: r.columns, columnTypes: r.columnTypes, rows: r.rows, totalRows: r.rowCount, truncated: r.truncated, error: null, isRunning: false })
+    setResult(id, { columns: r.columns, columnTypes: r.columnTypes, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false })
   } catch (e) {
     setResult(id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
   }
@@ -82,7 +84,7 @@ async function refresh() {
   lastRun = Date.now()
   try {
     const r = await queryPreview(src.sql)
-    setChartResult(src.id, { columns: r.columns, rows: r.rows, totalRows: r.rowCount, truncated: r.truncated, error: null, isRunning: false, sql: src.sql.trim() })
+    setChartResult(src.id, { columns: r.columns, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false, sql: src.sql.trim() })
   } catch (e) {
     setChartResult(src.id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
   }
@@ -129,7 +131,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       </AppSelect>
       <button v-if="node" class="pane-btn" @click="refresh">Refresh</button>
       <button v-if="!readonly && node?.kind === 'chart'" class="pane-btn" @click="openPreview(node.id)">Edit chart</button>
-      <span v-if="result && !result.error && !result.isRunning" class="meta">{{ (result.totalRows ?? result.rows.length).toLocaleString() }} {{ (result.totalRows ?? result.rows.length) === 1 ? 'row' : 'rows' }}</span>
+      <span v-if="result && !result.error && !result.isRunning" class="meta">{{ rowCountLabel(result.totalRows ?? result.rows.length, result.more) }} {{ (result.totalRows ?? result.rows.length) === 1 ? 'row' : 'rows' }}<template v-if="result.durationMs !== undefined"> · {{ formatDuration(result.durationMs) }}</template></span>
     </div>
 
     <p v-if="elsewhere" class="hint">This card is on the canvas “{{ elsewhere }}”. Switch to that tab, then come back.</p>

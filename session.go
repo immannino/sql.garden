@@ -22,6 +22,7 @@ import (
 type session struct {
 	duck  *sql.DB
 	store store
+	pg    pgServers // Postgres connections queries can be sent to
 
 	// The window showing this session (0 and "" until it's shown). Guarded
 	// by sessions.mu.
@@ -51,6 +52,7 @@ func (s *session) close() error {
 		close(s.stopWatch)
 		s.stopWatch = nil
 	}
+	s.pg.closeAll()
 	if s.duck == nil {
 		return nil
 	}
