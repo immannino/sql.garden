@@ -78,8 +78,18 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/bin/wails3
+            ~/go/bin/wails3.exe
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-v3.1.0
+
       # Keep in step with the github.com/wailsapp/wails/v3 version in go.mod.
       - name: Install Wails CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
@@ -141,63 +151,8 @@ jobs:
       # ── Package ─────────────────────────────────────────────────────────────
       # Use ditto (preserves symlinks and xattrs) instead of zip for notarization
 
-      - name: Package app
-        run: |
-          ditto -c -k --keepParent \
-            bin/sql.garden.app \
-            bin/sql.garden-macos-universal.zip
-
-      # ── Notarization ────────────────────────────────────────────────────────
-
-      - name: Write API key
-        if: env.APPLE_API_KEY_P8_BASE64 != ''
-        run: |
-          echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode \
-            -o "$RUNNER_TEMP/apple_api_key.p8"
-
-      - name: Notarize
-        if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
-        run: |
-          OUTPUT=$(xcrun notarytool submit bin/sql.garden-macos-universal.zip \
-            --key "$RUNNER_TEMP/apple_api_key.p8" \
-            --key-id "$APPLE_API_KEY_ID" \
-            --issuer "$APPLE_API_ISSUER_ID" \
-            --wait \
-            --output-format json)
-          echo "$OUTPUT"
-          STATUS=$(echo "$OUTPUT" | jq -r '.status')
-          if [ "$STATUS" != "Accepted" ]; then
-            ID=$(echo "$OUTPUT" | jq -r '.id')
-            echo "Notarization failed (status: $STATUS) — fetching rejection log..."
-            xcrun notarytool log "$ID" \
-              --key "$RUNNER_TEMP/apple_api_key.p8" \
-              --key-id "$APPLE_API_KEY_ID" \
-              --issuer "$APPLE_API_ISSUER_ID"
-            exit 1
-          fi
-
-      - name: Staple notarization ticket
-        if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
-        run: |
-          xcrun stapler staple bin/sql.garden.app
-
-          # Re-package with the stapled ticket so offline Gatekeeper checks pass
-          rm bin/sql.garden-macos-universal.zip
-          ditto -c -k --keepParent \
-            bin/sql.garden.app \
-            bin/sql.garden-macos-universal.zip
-
-      # ── Artifact ────────────────────────────────────────────────────────────
-
-      - name: Upload macOS artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: sql.garden-macos
-          path: bin/sql.garden-macos-universal.zip
-          if-no-files-found: error
-
-      # ── sqlgarden CLI (universal, signed and notarized like the app) ───────
-      # The standalone download is the same binary the app bundles.
+      # The standalone CLI download is the same binary the app bundles.
+      # Check and sign it before packaging so app + CLI package and notarize in parallel.
       - name: Check CLI
         run: |
           lipo -info bin/cli/sqlgarden
@@ -210,29 +165,85 @@ jobs:
             --options runtime --timestamp bin/cli/sqlgarden
           codesign --verify --strict --verbose=2 bin/cli/sqlgarden
 
-      - name: Package CLI
-        run: ditto -c -k bin/cli/sqlgarden bin/sqlgarden-macos-universal.zip
+      - name: Package app and CLI
+        run: |
+          ditto -c -k --keepParent \
+            bin/sql.garden.app \
+            bin/sql.garden-macos-universal.zip &
+          PID_APP=$!
+          ditto -c -k bin/cli/sqlgarden bin/sqlgarden-macos-universal.zip &
+          PID_CLI=$!
+          wait "$PID_APP"
+          wait "$PID_CLI"
 
-      # A bare binary can't be stapled; Gatekeeper checks the ticket online.
-      - name: Notarize CLI
+      # ── Notarization (app + CLI in parallel) ────────────────────────────────
+
+      - name: Write API key
+        if: env.APPLE_API_KEY_P8_BASE64 != ''
+        run: |
+          echo "$APPLE_API_KEY_P8_BASE64" | base64 --decode \
+            -o "$RUNNER_TEMP/apple_api_key.p8"
+
+      # Submit app + CLI notarizations concurrently to save ~25-30s on 10x macOS runners.
+      # A bare binary can't be stapled; Gatekeeper checks the CLI ticket online.
+      - name: Notarize app and CLI
         if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
         run: |
-          OUTPUT=$(xcrun notarytool submit bin/sqlgarden-macos-universal.zip \
-            --key "$RUNNER_TEMP/apple_api_key.p8" \
-            --key-id "$APPLE_API_KEY_ID" \
-            --issuer "$APPLE_API_ISSUER_ID" \
-            --wait \
-            --output-format json)
-          echo "$OUTPUT"
-          STATUS=$(echo "$OUTPUT" | jq -r '.status')
-          if [ "$STATUS" != "Accepted" ]; then
-            ID=$(echo "$OUTPUT" | jq -r '.id')
-            xcrun notarytool log "$ID" \
+          notarize_one() {
+            local label="$1"
+            local zip="$2"
+            local out
+            out=$(xcrun notarytool submit "$zip" \
               --key "$RUNNER_TEMP/apple_api_key.p8" \
               --key-id "$APPLE_API_KEY_ID" \
-              --issuer "$APPLE_API_ISSUER_ID"
-            exit 1
-          fi
+              --issuer "$APPLE_API_ISSUER_ID" \
+              --wait \
+              --output-format json)
+            echo "=== Notarization result ($label) ==="
+            echo "$out"
+            local status
+            status=$(echo "$out" | jq -r '.status')
+            if [ "$status" != "Accepted" ]; then
+              local id
+              id=$(echo "$out" | jq -r '.id')
+              echo "Notarization failed for $label (status: $status) — fetching rejection log..."
+              xcrun notarytool log "$id" \
+                --key "$RUNNER_TEMP/apple_api_key.p8" \
+                --key-id "$APPLE_API_KEY_ID" \
+                --issuer "$APPLE_API_ISSUER_ID"
+              return 1
+            fi
+          }
+
+          notarize_one "app" bin/sql.garden-macos-universal.zip &
+          PID_APP=$!
+          notarize_one "cli" bin/sqlgarden-macos-universal.zip &
+          PID_CLI=$!
+
+          RC=0
+          wait "$PID_APP" || RC=1
+          wait "$PID_CLI" || RC=1
+          exit "$RC"
+
+      - name: Staple notarization ticket
+        if: env.APPLE_API_KEY_ID != '' && env.APPLE_API_ISSUER_ID != ''
+        run: |
+          xcrun stapler staple bin/sql.garden.app
+
+          # Re-package with the stapled ticket so offline Gatekeeper checks pass
+          rm bin/sql.garden-macos-universal.zip
+          ditto -c -k --keepParent \
+            bin/sql.garden.app \
+            bin/sql.garden-macos-universal.zip
+
+      # ── Artifacts ───────────────────────────────────────────────────────────
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: sql.garden-macos
+          path: bin/sql.garden-macos-universal.zip
+          if-no-files-found: error
 
       - name: Upload CLI artifact
         uses: actions/upload-artifact@v7
@@ -262,8 +273,18 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      - name: Cache Wails CLI
+        id: cache-wails
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/go/bin/wails3
+            ~/go/bin/wails3.exe
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-v3.1.0
+
       # Keep in step with the github.com/wailsapp/wails/v3 version in go.mod.
       - name: Install Wails CLI
+        if: steps.cache-wails.outputs.cache-hit != 'true'
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
 
       - name: Install frontend dependencies
@@ -306,6 +327,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Cache Go modules and build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /go/pkg/mod
+            /root/.cache/go-build
+          key: linux-bookworm-go1.26-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            linux-bookworm-go1.26-
 
       # The CLI doesn't embed the frontend, so no Node or Wails needed.
       - name: Build CLI
