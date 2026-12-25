@@ -39,7 +39,8 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '^(frontend/|sampledata/|\.github/workflows/ci\.yml$)'; then
+          # The variable tests read cases.json, shared with Go.
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '^(frontend/|sampledata/|internal/params/testdata/|\.github/workflows/ci\.yml$)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "No frontend changes detected; skipping frontend job steps."
@@ -148,7 +149,8 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '(^|/)[^/]+\.go$|^go\.(mod|sum)$|^sampledata/|^frontend/public/sampledata/|^frontend/src/lib/menus\.json$|^internal/|^cmd/|^testdata/|^\.github/workflows/ci\.yml$'; then
+          # Go embeds menus.json and checks sampleLayout.ts against its own copy.
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '(^|/)[^/]+\.go$|^go\.(mod|sum)$|^sampledata/|^frontend/public/sampledata/|^frontend/src/lib/(menus\.json|sampleLayout\.ts)$|^internal/|^cmd/|^testdata/|^\.github/workflows/ci\.yml$'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "No Go-related changes detected; skipping go job steps."
