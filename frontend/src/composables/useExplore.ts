@@ -8,7 +8,9 @@ import { isReadOnly } from '../lib/sqlText'
 import { useDuckDB, type QueryResult } from './useDuckDB'
 import { isTree, pane, restore, split, type Spot, type Tree } from '../lib/paneTree'
 
-export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string }
+export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string
+  /** The query file this pane shows, and its SQL as last loaded or saved. */
+  file?: string; base?: string }
 
 /** One Explore tab: its own panes, and whether it's shown as a dashboard. */
 export interface ExploreTab { id: string; name: string; tree: Tree; dashboard: boolean }
@@ -97,6 +99,12 @@ async function run(id: string, sql: string, target?: Target): Promise<void> {
 function cancel(id: string) {
   every[id] = 0
   cancels.get(id)?.()
+}
+
+/** Forgets what a pane ran, so no result or timer outlives its SQL. */
+function reset(id: string) {
+  cancels.get(id)?.()
+  delete runs[id]; delete results[id]; delete every[id]
 }
 
 /**
@@ -235,5 +243,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, every, tabEvery, tick, noteClosed, reopenPane }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane }
 }

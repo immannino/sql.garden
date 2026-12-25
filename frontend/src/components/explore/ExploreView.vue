@@ -12,6 +12,10 @@ import QueryPane from './QueryPane.vue'
 import SchemaPane from './SchemaPane.vue'
 import ChartPane from './ChartPane.vue'
 import NodePane from './NodePane.vue'
+import FilesPane from './FilesPane.vue'
+import { canReplace, showFile } from '../../lib/queryFile'
+import { IS_DESKTOP } from '../../lib/env'
+import type { QueryFileEntry } from '../../../bindings/sql.garden/models'
 import { useSchemaStore } from '../../stores/schema'
 
 const props = defineProps<{ workspaceKey: string }>()
@@ -21,11 +25,13 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick, noteClosed, reopenPane } = useExplore()
+const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick, noteClosed, reopenPane, reset } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
 const mod = IS_MAC ? '⌘' : 'Ctrl+'
-const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema'], ['node', 'Canvas card']]
+const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema'], ['node', 'Canvas card'],
+  // Folders, and so query files, are desktop only.
+  ...(IS_DESKTOP ? [['files', 'Query files'] as [PaneView, string]] : [])]
 
 const geometry = computed(() => layout(tree.value))
 const queries = computed(() => geometry.value.panes.filter((p) => p.view === 'query').map((p, i) => ({ id: p.id, label: `Query ${i + 1}` })))
@@ -98,7 +104,9 @@ function focusPane(id: string) {
 let lastQuery = ''
 watch(current, (p) => { if (p.view === 'query') lastQuery = p.id }, { immediate: true })
 function pick(table: string, from: string, query?: string) {
-  let target = queries.value.find((q) => q.id === lastQuery)?.id ?? queries.value[0]?.id
+  // A pane showing a file is left alone: this isn't part of it.
+  const scratch = queries.value.filter((q) => !paneState(q.id).file)
+  let target = scratch.find((q) => q.id === lastQuery)?.id ?? scratch[0]?.id
   if (!target) {
     splitPane('row', from)
     target = focused.value
@@ -107,6 +115,23 @@ function pick(table: string, from: string, query?: string) {
   const sql = query ?? `SELECT * FROM ${table} LIMIT 100;`
   // Never write over what the user typed.
   state.sql = state.sql?.trim() ? `${state.sql.trimEnd()}\n\n-- ${table}\n-- ${sql}` : sql
+  focusPane(target)
+}
+
+// Show a query file: where it's already open, else in a query pane with
+// nothing to lose, else in a new one.
+function openFile(file: QueryFileEntry, from: string) {
+  const ids = queries.value.map((q) => q.id)
+  const there = ids.find((id) => paneState(id).file === file.path)
+  if (there) return focusPane(there)
+  let target = [lastQuery, ...ids].find((id) => ids.includes(id) && canReplace(paneState(id)))
+  if (!target) {
+    // Beside a query pane, which has room; the list is often narrow.
+    splitPane('row', ids.includes(lastQuery) ? lastQuery : ids[0] ?? from)
+    target = focused.value
+  }
+  reset(target)
+  showFile(paneState(target), file)
   focusPane(target)
 }
 
@@ -182,7 +207,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === '-' || e.key === '"') splitPane('column')
   else if (e.code === 'KeyX') closePane()
   else if (e.code === 'KeyU') reopen()
-  else if (/^[1234]$/.test(e.key)) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
+  else if (/^[12345]$/.test(e.key) && Number(e.key) <= VIEWS.length) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
 }
 
 // Timed re-runs happen only while the tab is on screen.
@@ -244,6 +269,7 @@ function drag(d: Divider, e: PointerEvent) {
           <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" />
           <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="(table, query) => pick(table, p.id, query)" />
+          <FilesPane v-else-if="p.view === 'files'" :readonly="dashboard" @open="(file) => openFile(file, p.id)" />
           <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" @create="emit('add-chart', $event)" />
         </div>
       </section>

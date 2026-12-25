@@ -22,6 +22,7 @@ export type {
     EnvironmentsInfo,
     LearnTrack,
     MCPConfigStatus,
+    QueryFileEntry,
     QueryResult,
     RecentWorkspace,
     S3Credentials,

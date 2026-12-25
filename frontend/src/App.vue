@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useQueryFiles } from './composables/useQueryFiles'
 import { boundSql, copyParamValues, loadParams } from './composables/useParams'
 import { runAll } from './composables/useRunAll'
 import { setServerTableSource } from './composables/useServerTables'
@@ -119,6 +120,7 @@ async function onFilesChanged(files: string[]) {
     do {
       reloadAgain = false
       const { undoable } = await reloadFromStore()
+      useQueryFiles().refresh().catch(console.warn) // Explore panes show these too
       changedOnDisk.value = ''
       const n = files.length
       const what = n === 1 ? files[0].replace(/ \((new|changed|removed)\)$/, '') : `${n} files`
