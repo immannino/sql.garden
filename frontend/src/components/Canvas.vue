@@ -350,6 +350,7 @@ let lastResizeDown: { id: string; t: number; x: number; y: number } | null = nul
 const DOUBLE_CLICK_MS = 350
 
 let resizeMembership: Map<string, string[]> | null = null
+let resizeSnapshotted = false // one undo step per resize, taken once it changes something
 
 function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }) {
   const now = performance.now()
@@ -360,7 +361,7 @@ function onCardResizeStart(payload: { id: string; mouseX: number; mouseY: number
     lastResizeDown = null
     if (autoSize.fitToContent(payload.id)) return
   }
-  schemaStore.snapshot()
+  resizeSnapshotted = false
   visibilityFrozen.value = true
   setGesturing(true)
   // Which section holds what, before the resize: on release, sections grow to keep their members inside.
@@ -407,7 +408,6 @@ function onCardDragStart(payload: { id: string; mouseX: number; mouseY: number; 
     }
   }
 
-  schemaStore.snapshot()
   const ids = new Set(startPositions.keys())
   const slots: HTMLElement[] = []
   for (const el of Array.from(layerRef.value?.children ?? []) as HTMLElement[]) {
@@ -450,7 +450,11 @@ function processPointer(e: { x: number; y: number }) {
     const dy = (e.y - startMouse.y) / zoom.value
     const newW = direction !== 's' ? Math.max(160, startSize.w + dx) : startSize.w
     const newH = direction !== 'e' ? Math.max(60,  startSize.h + dy) : startSize.h
-    schemaStore.updateNodeSize(id, newW, newH)
+    if (!resizeSnapshotted && (newW !== startSize.w || newH !== startSize.h)) {
+      schemaStore.snapshot()
+      resizeSnapshotted = true
+    }
+    if (resizeSnapshotted) schemaStore.updateNodeSize(id, newW, newH)
   } else if (marquee.value) {
     const rect = viewportRect()
     marquee.value.currentX = e.x - rect.left
@@ -466,6 +470,7 @@ function endDrag() {
   if (d.dx !== 0 || d.dy !== 0) {
     const positions = new Map<string, { x: number; y: number }>()
     for (const [selId, start] of d.startPositions) positions.set(selId, { x: start.x + d.dx, y: start.y + d.dy })
+    schemaStore.snapshot() // a click that moved nothing isn't an edit
     schemaStore.updatePositions(positions)
   }
   dragOffset.value = null

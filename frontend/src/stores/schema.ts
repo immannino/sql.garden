@@ -313,10 +313,20 @@ export const useSchemaStore = defineStore('schema', () => {
 
   function addNodeToCanvas(canvasId: string, addFn: () => void) {
     if (!canvasId || canvasId === _activeId.value) { addFn(); return }
+    // The undo history belongs to the canvas on screen: what's added elsewhere
+    // stays out of it, or an undo here would bring that canvas's cards with it.
     const saved = _activeId.value
+    const undoStack = _undoStack.value
+    const redoStack = _redoStack.value
+    _undoStack.value = []
     _activeId.value = canvasId
-    addFn()
-    _activeId.value = saved
+    try {
+      addFn()
+    } finally {
+      _activeId.value = saved
+      _undoStack.value = undoStack
+      _redoStack.value = redoStack
+    }
   }
 
   function removeCanvas(id: string) {
@@ -639,7 +649,11 @@ export const useSchemaStore = defineStore('schema', () => {
       return candidate
     }
 
-    const newId = `${src.kind}_${Date.now()}`
+    // Several can be duplicated within one millisecond.
+    const taken = new Set(nodes.value.map((n) => n.id))
+    const stamp = `${src.kind}_${Date.now()}`
+    let newId = stamp
+    for (let i = 1; taken.has(newId); i++) newId = `${stamp}_${i}`
     const name = uniqueName(src.name)
     const OFFSET = 24
 

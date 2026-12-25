@@ -26,7 +26,6 @@ const emit = defineEmits<{
 
 const container = ref<HTMLElement>()
 let view: EditorView | null = null
-let ignoreNextUpdate = false
 
 const sqlCompartment = new Compartment()
 
@@ -221,7 +220,6 @@ function createView(parent: HTMLElement) {
       EditorView.updateListener.of((update) => {
         if (update.selectionSet || update.docChanged) emit('selection', !update.state.selection.main.empty)
         if (update.docChanged) {
-          ignoreNextUpdate = true
           emit('update:modelValue', update.state.doc.toString())
         }
       }),
@@ -247,8 +245,8 @@ watch(() => props.schema, (newSchema) => {
 })
 
 // Sync external modelValue changes (e.g. loading a different node)
+// The echo of what was just typed already matches the document.
 watch(() => props.modelValue, (newVal) => {
-  if (ignoreNextUpdate) { ignoreNextUpdate = false; return }
   if (!view) return
   const current = view.state.doc.toString()
   if (current !== newVal) {
