@@ -11,15 +11,19 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	_ "github.com/marcboeker/go-duckdb"
 	"github.com/urfave/cli/v3"
 	_ "modernc.org/sqlite"
 
 	"sql.garden/internal/params"
+	"sql.garden/internal/pg"
 	"sql.garden/internal/workspace"
 )
 
@@ -64,7 +68,7 @@ type testResult struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-func testAction(_ context.Context, cmd *cli.Command) error {
+func testAction(ctx context.Context, cmd *cli.Command) error {
 	arg, err := oneArg(cmd)
 	if err != nil {
 		return err
@@ -87,6 +91,37 @@ func testAction(_ context.Context, cmd *cli.Command) error {
 		return exit(exitUsage, "no canvas folder %q (have: %s)", only, strings.Join(m.Canvases, ", "))
 	}
 
+	// With --on, tests set to run on a Postgres server go to that one saved
+	// connection. One can't stand in for several.
+	var server *pgx.Conn
+	if on := cmd.String("on"); on != "" {
+		var named []string
+		for ci, c := range st.Canvases {
+			if only != "" && m.Canvases[ci] != only {
+				continue
+			}
+			for _, n := range c.Nodes {
+				if name, ok := serverOf(n); ok && n["kind"] == "test" && !slices.Contains(named, name) {
+					named = append(named, name)
+				}
+			}
+		}
+		if len(named) > 1 {
+			slices.Sort(named)
+			return exit(exitUsage, "the tests name several connections (%s) and --on is one database; run them a canvas at a time with --canvas", strings.Join(named, ", "))
+		}
+		var stop context.CancelFunc
+		ctx, stop = signal.NotifyContext(ctx, os.Interrupt)
+		defer stop()
+		if server, err = connectServer(ctx, cmd, on); err != nil {
+			return err
+		}
+		defer server.Close(context.Background())
+		if len(named) == 0 {
+			fmt.Fprintln(stderr, "warning: no test is set to run on a server, so --on isn't used")
+		}
+	}
+
 	db, err := sql.Open("duckdb", "")
 	if err != nil {
 		return exit(exitBroken, "opening DuckDB: %v", err)
@@ -107,7 +142,11 @@ func testAction(_ context.Context, cmd *cli.Command) error {
 			if n["kind"] != "test" {
 				continue
 			}
-			results = append(results, runTest(db, folder, n))
+			if _, ok := serverOf(n); ok && server != nil {
+				results = append(results, runTest(folder, n, params.Postgres, serverRows(ctx, server)))
+				continue
+			}
+			results = append(results, localTest(db, folder, n))
 		}
 	}
 
@@ -221,7 +260,48 @@ func loadWorkspace(db *sql.DB, dir string, st workspace.State) []string {
 	return warns
 }
 
-func runTest(db *sql.DB, canvas string, n workspace.Node) testResult {
+// serverOf names the Postgres server a node is set to run on, if it is: a
+// connection with no schema.
+func serverOf(n workspace.Node) (string, bool) {
+	c, _ := n["connection"].(map[string]any)
+	name := str(c["catalog"])
+	return name, name != "" && str(c["schema"]) == ""
+}
+
+// serverRows runs a test's SQL on the server. Only the first row is kept:
+// that and the number of rows are all an assertion reads.
+func serverRows(ctx context.Context, conn *pgx.Conn) func(string) ([][]any, error) {
+	return func(q string) ([][]any, error) {
+		var rows [][]any
+		_, _, err := readServer(ctx, conn, q, func(vals []any) bool {
+			var first []any
+			if len(rows) == 0 {
+				for _, v := range vals {
+					first = append(first, pg.Value(v))
+				}
+			}
+			rows = append(rows, first)
+			return true
+		})
+		return rows, err
+	}
+}
+
+func localTest(db *sql.DB, canvas string, n workspace.Node) testResult {
+	if on := connectionOf(n); on != "" {
+		why := "runs against the connection " + on + ", which sqlgarden doesn't connect; run it in the app"
+		if _, ok := serverOf(n); ok {
+			why = "runs on a server (" + on + "); choose one of your saved connections with --on"
+		}
+		r := testResult{Canvas: canvas, Status: "error", Detail: why}
+		r.ID, _ = n["id"].(string)
+		r.Name, _ = n["name"].(string)
+		return r
+	}
+	return runTest(canvas, n, params.DuckDB, func(q string) ([][]any, error) { return queryRows(db, q) })
+}
+
+func runTest(canvas string, n workspace.Node, dialect params.Dialect, query func(string) ([][]any, error)) testResult {
 	r := testResult{Canvas: canvas}
 	r.ID, _ = n["id"].(string)
 	r.Name, _ = n["name"].(string)
@@ -230,16 +310,12 @@ func runTest(db *sql.DB, canvas string, n workspace.Node) testResult {
 		r.Status, r.Detail = "error", "no SQL configured"
 		return r
 	}
-	if on := connectionOf(n); on != "" {
-		r.Status, r.Detail = "error", "runs against the connection "+on+", which sqlgarden doesn't connect; run it in the app"
-		return r
-	}
-	q, err := params.Bind(q, nil, params.DuckDB) // variables take their defaults
+	q, err := params.Bind(q, nil, dialect) // variables take their defaults
 	if err != nil {
 		r.Status, r.Detail = "error", err.Error()
 		return r
 	}
-	rows, err := queryRows(db, q)
+	rows, err := query(q)
 	if err != nil {
 		r.Status, r.Detail = "error", err.Error()
 		return r

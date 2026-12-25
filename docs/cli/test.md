@@ -2,7 +2,7 @@
 
 Run a workspace's test nodes.
 
-Test nodes configured to run against an external database connection report an error because `sqlgarden` doesn't open database connections.
+Tests set to run on a Postgres server need [`--on`](#testing-a-postgres-server). Tests that read another database through DuckDB report an error.
 
 ## Usage
 
@@ -34,6 +34,8 @@ Any `schedule:` field on a test node is ignored; scheduling is handled by CI or 
 |---|---|
 | `--canvas <folder>` | Only run tests on the specified canvas |
 | `--json` | Output results as JSON; files that didn't load are listed under `errors` |
+| `--on <connection>` | Run server tests on this [saved Postgres connection](/cli/connection), read-only |
+| `--app-dir <path>` | The app data folder holding saved connections |
 
 ## Examples
 
@@ -63,9 +65,30 @@ sql: |
 assert: no_rows
 ```
 
+## Testing a Postgres server
+
+A test set to run on a Postgres server in the app has a connection with no schema:
+
+```yaml
+id: t_stuck_jobs
+name: No stuck jobs
+connection: {catalog: prod, schema: ""}
+sql: |
+  SELECT id FROM jobs WHERE state = 'running' AND started_at < now() - interval '1 hour'
+assert: no_rows
+```
+
+`--on` chooses which of your saved connections runs these tests, so the same folder can check staging or production. Tests on local tables still run locally.
+
+```sh
+sqlgarden test --on staging
+```
+
+Each test is one statement in a read-only transaction. The workspace's files never choose the database, but `--on` sends it the SQL of every server test, so read a folder that isn't yours first. If the tests name more than one connection, run them a canvas at a time with `--canvas`.
+
 ## Exit status
 
-`0` if all tests pass; `1` if any test fails or errors, or a workspace file has an error (with `--canvas`, errors in other canvases don't count); `2` if `--canvas` doesn't match a canvas; `3` if the workspace can't be read.
+`0` if all tests pass; `1` if any test fails or errors, or the server can't be reached, or a workspace file has an error (with `--canvas`, errors in other canvases don't count); `2` if `--canvas` or `--on` doesn't match, or the server tests name several connections; `3` if the workspace can't be read.
 
 ## See also
 

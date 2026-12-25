@@ -96,3 +96,61 @@ func TestRunServerCard(t *testing.T) {
 		t.Fatalf("with --on: %d %q %s", code, stdout, stderr)
 	}
 }
+
+// serverTest writes a test node set to run on the named connection's server.
+func serverTest(t *testing.T, dir, name, catalog, sql, assert string) {
+	t.Helper()
+	text := "id: t_" + name + "\nname: " + name + "\nconnection: {catalog: " + catalog + ", schema: ''}\nsql: |\n  " + sql + "\n" + assert
+	if err := os.WriteFile(filepath.Join(dir, "canvases", "main", "nodes", name+".test.yml"), []byte(text), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTestOnChecksItsTarget(t *testing.T) {
+	useTestState(t)
+	dir := t.TempDir()
+	if code, _, stderr := runCLI("init", dir); code != 0 {
+		t.Fatal(stderr)
+	}
+	serverTest(t, dir, "a", "prod", "SELECT 1", "assert: no_rows\n")
+	code, stdout, _ := runCLI("test", dir)
+	if code != exitFailed || !strings.Contains(stdout, "--on") {
+		t.Errorf("without --on: %d %s", code, stdout)
+	}
+	serverTest(t, dir, "b", "billing", "SELECT 1", "assert: no_rows\n")
+	if code, _, stderr := runCLI("test", dir, "--on", "prod"); code != exitUsage || !strings.Contains(stderr, "billing, prod") {
+		t.Errorf("two servers: %d %s", code, stderr)
+	}
+}
+
+// Set SQG_TEST_POSTGRES to a throwaway database to run this.
+func TestTestOnPostgres(t *testing.T) {
+	if os.Getenv("SQG_TEST_POSTGRES") == "" {
+		t.Skip("SQG_TEST_POSTGRES isn't set")
+	}
+	useTestState(t)
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", dir},
+		{"connection", "add", "Test", "--type", "postgres", "--read-write", "--from-env", "SQG_TEST_POSTGRES"},
+		{"new", "test", "-w", dir, "local", "--sql", "SELECT 1 WHERE false"},
+	} {
+		if code, _, stderr := runCLI(args...); code != 0 {
+			t.Fatalf("%v: %s", args, stderr)
+		}
+	}
+	serverTest(t, dir, "count", "prod", "SELECT i FROM generate_series(1, 5000) AS i", "assert: row_count\noperator: '=='\nexpected: 5000\n")
+	serverTest(t, dir, "scalar", "prod", "SELECT 2.5::numeric", "assert: scalar_equals\noperator: '>'\nexpected: 2\n")
+	serverTest(t, dir, "fails", "prod", "SELECT 1", "assert: no_rows\n")
+	serverTest(t, dir, "writes", "prod", "CREATE TABLE sqg_cli_test_no (i int)", "assert: no_rows\n")
+
+	code, stdout, stderr := runCLI("test", dir, "--on", "test")
+	for _, want := range []string{"PASS  main / local", "PASS  main / count", "PASS  main / scalar", "FAIL  main / fails", "ERROR main / writes"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("missing %q:\n%s%s", want, stdout, stderr)
+		}
+	}
+	if code != exitFailed {
+		t.Errorf("exit %d", code)
+	}
+}
