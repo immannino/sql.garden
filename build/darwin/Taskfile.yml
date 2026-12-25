@@ -121,18 +121,22 @@ tasks:
     summary: Packages the application into a `.app` bundle
     deps:
       - task: build
+    cmds:
+      # Run after build so build:cli reuses the warmed CGO/go-duckdb Go build
+      # cache instead of compiling go-duckdb concurrently with the app.
       - task: build:cli
         vars: { ARCHES: '{{ARCH}}' }
-    cmds:
       - task: create:app:bundle
 
   package:universal:
     summary: Packages darwin universal binary (arm64 + amd64)
     deps:
       - task: build:universal
+    cmds:
+      # Run after build:universal so peak concurrent CGO DuckDB links stay at 2
+      # (instead of 3) and both CLI slices reuse the warmed arm64/amd64 Go cache.
       - task: build:cli
         vars: { ARCHES: 'arm64 amd64' }
-    cmds:
       - task: create:app:bundle
 
   # The sqlgarden CLI ships inside the app (Contents/MacOS/sqlgarden), where
