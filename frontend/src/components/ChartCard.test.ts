@@ -5,8 +5,12 @@ import { setActivePinia, createPinia } from 'pinia'
 import ChartCard from './ChartCard.vue'
 import type { ChartNode } from '../stores/schema'
 import { useChartResults } from '../composables/useChartResults'
+import { useSchemaStore } from '../stores/schema'
 
-vi.mock('../composables/useDuckDB', () => ({ useDuckDB: () => ({ queryPreview: vi.fn() }) }))
+const queryPreview = vi.hoisted(() => vi.fn(async (_sql: string) => ({ columns: [], rows: [], rowCount: 0, durationMs: 0 })))
+vi.mock('../composables/useDuckDB', () => ({ useDuckDB: () => ({ queryPreview }) }))
+const isAppReady = vi.hoisted(() => ({ value: false }))
+vi.mock('../composables/useAppReady', () => ({ useAppReady: () => ({ isAppReady }) }))
 
 const SQL = 'SELECT 1'
 function chart(over: Partial<ChartNode>): ChartNode {
@@ -40,5 +44,14 @@ describe('ChartCard', () => {
   it('has no header actions in the preview window', () => {
     const w = mount(ChartCard, { props: { node: chart({}), preview: true } })
     expect(w.findAll('.card-header button')).toHaveLength(0)
+  })
+
+  it('does not run a query file it charts', () => {
+    queryPreview.mockClear()
+    useSchemaStore().nodes = [{ kind: 'query', id: 'queries/a.sql', file: 'queries/a.sql', name: 'a', x: 0, y: 0, sql: 'DELETE FROM jobs', color: '#000' }] as any
+    isAppReady.value = true
+    mount(ChartCard, { props: { node: chart({ sourceId: 'queries/a.sql', sql: '' }) } })
+    isAppReady.value = false
+    expect(queryPreview).not.toHaveBeenCalled()
   })
 })

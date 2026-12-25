@@ -14,6 +14,8 @@ import { useDuckDB } from '../../composables/useDuckDB'
 import { paneState, useExplore } from '../../composables/useExplore'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
+import { boundSql } from '../../composables/useParams'
+import { connectionKey, type Connection } from '../../lib/connection'
 import { isReadOnly } from '../../lib/sqlText'
 import { useSchemaStore, type ChartNode, type QueryNode } from '../../stores/schema'
 
@@ -44,34 +46,38 @@ const sql = computed({
 const SHOWN = 500
 let lastRun = 0
 
-/** Runs sql and shares the result under a card's id, as the canvas does. */
-async function load(id: string, text: string) {
-  if (!text.trim() || results[id]?.isRunning) return
+type Runnable = { id: string; sql: string; connection?: Connection }
+
+/** Runs a card's SQL where the card says, and shares the result under its id, as the canvas does. */
+async function load(card: Runnable) {
+  const { id } = card
+  if (!card.sql.trim() || results[id]?.isRunning) return
   lastRun = Date.now()
   setResult(id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const r = await queryPreview(text)
+    const r = await queryPreview(boundSql(card), undefined, card.connection)
     setResult(id, { columns: r.columns, columnTypes: r.columnTypes, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false })
   } catch (e) {
     setResult(id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
   }
 }
-const runQuery = () => (query.value ? load(query.value.id, query.value.sql) : undefined)
+const runQuery = () => (query.value ? load(query.value) : undefined)
 
 // A query card shows its result without being asked, as it does on the canvas.
+// A query file's card waits for Run.
 watch([() => query.value?.id, isAppReady], () => {
-  if (query.value && isAppReady.value && !results[query.value.id]) runQuery()
+  if (query.value && !query.value.file && isAppReady.value && !results[query.value.id]) runQuery()
 }, { immediate: true })
 
 // What a card reads from: its own SQL, or that of the card it charts. This runs
 // it here because a canvas card that's off screen isn't mounted to do it.
-const source = computed<{ id: string; sql: string; inline?: boolean } | undefined>(() => {
+const source = computed<(Runnable & { inline?: boolean; file?: string }) | undefined>(() => {
   const n = node.value
   if (!n) return
-  if (n.kind === 'query') return { id: n.id, sql: n.sql }
-  if (!n.sourceId) return { id: n.id, sql: n.sql, inline: true }
+  if (n.kind === 'query') return n
+  if (!n.sourceId) return { id: n.id, sql: n.sql, connection: n.connection, inline: true }
   const s = schemaStore.nodes.find((x) => x.id === n.sourceId)
-  if (s?.kind === 'query') return { id: s.id, sql: s.sql }
+  if (s?.kind === 'query') return s
   if (s?.kind === 'data') return { id: s.id, sql: `SELECT * FROM "${s.name.replace(/"/g, '""')}"` }
 })
 
@@ -79,12 +85,12 @@ const source = computed<{ id: string; sql: string; inline?: boolean } | undefine
 async function refresh() {
   const src = source.value
   if (!src) return
-  if (!src.inline) return load(src.id, src.sql)
+  if (!src.inline) return load(src)
   if (!src.sql.trim()) return
   lastRun = Date.now()
   try {
-    const r = await queryPreview(src.sql)
-    setChartResult(src.id, { columns: r.columns, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false, sql: src.sql.trim() })
+    const r = await queryPreview(boundSql(src), undefined, src.connection)
+    setChartResult(src.id, { columns: r.columns, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false, sql: `${connectionKey(src.connection)}\n${src.sql.trim()}` })
   } catch (e) {
     setChartResult(src.id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
   }
@@ -96,7 +102,9 @@ onMounted(() => {
   lastRun = Date.now()
   clock = setInterval(() => {
     const seconds = every[props.id] ?? tabEvery.value
-    if (seconds && !document.hidden && Date.now() - lastRun >= seconds * 1000 && isReadOnly(source.value?.sql ?? '')) refresh()
+    const src = source.value
+    const waiting = src?.file && !results[src.id] // not run yet, so not ours to start
+    if (seconds && !waiting && !document.hidden && Date.now() - lastRun >= seconds * 1000 && isReadOnly(src?.sql ?? '')) refresh()
   }, 1000)
 })
 

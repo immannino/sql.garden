@@ -28,7 +28,23 @@ describe('NodePane', () => {
     const w = mount(NodePane, { props: { id: 'p', readonly: true } })
     await w.findAll('button').find((b) => b.text() === 'Refresh')!.trigger('click')
     await flushPromises()
-    expect(queryPreview).toHaveBeenCalledWith('SELECT 1 AS n')
+    expect(queryPreview).toHaveBeenCalledWith('SELECT 1 AS n', undefined, undefined)
     expect(useQueryResults().results.q.rows).toEqual([{ n: 1 }])
+  })
+
+  it('leaves a query file to be run, then runs it on its own connection', async () => {
+    setActivePinia(createPinia())
+    queryPreview.mockClear()
+    const connection = { catalog: 'prod', schema: '' }
+    useSchemaStore().nodes = [
+      { kind: 'query', id: 'queries/kill.sql', file: 'queries/kill.sql', name: 'kill', x: 0, y: 0, sql: 'DELETE FROM jobs', connection, color: '#000' },
+    ] as any
+    paneState('f').nodeId = 'queries/kill.sql'
+    const w = mount(NodePane, { props: { id: 'f', readonly: true } })
+    await flushPromises()
+    expect(queryPreview).not.toHaveBeenCalled()
+    await w.findAll('button').find((b) => b.text() === 'Refresh')!.trigger('click')
+    await flushPromises()
+    expect(queryPreview).toHaveBeenCalledWith('DELETE FROM jobs', undefined, connection)
   })
 })

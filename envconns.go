@@ -80,15 +80,19 @@ func (a *App) EnvironmentVariables(name string) ([]appstate.Variable, error) {
 }
 
 // SetEnvironmentVariable sets one variable. The window never sees secret
-// values, so saving a secret with an empty value keeps the stored one.
+// values, so saving a secret with an empty value keeps the stored one, and a
+// secret can only be made plain by typing its value again.
 func (a *App) SetEnvironmentVariable(env string, v appstate.Variable) error {
 	if a.persist == nil {
 		return errors.New("settings aren't available")
 	}
 	v.Name = strings.TrimSpace(v.Name)
-	if v.Secret && v.Value == "" {
+	if v.Value == "" {
 		if old, err := a.persist.Variable(env, v.Name); err == nil && old.Secret {
-			return nil
+			if v.Secret {
+				return nil
+			}
+			return fmt.Errorf("type the value of %s again to stop keeping it secret", v.Name)
 		}
 	}
 	return a.persist.SetVariable(env, v)

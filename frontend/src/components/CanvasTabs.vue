@@ -62,6 +62,12 @@ function showContextMenu(tab: Tab, e: MouseEvent) {
 
 function closeCtxMenu() { ctxMenu.value = null }
 
+// Capture phase, so a click closes the menu even where it goes no further. A
+// click on the menu itself is left to the item, which needs to know the tab.
+function closeOnOutsideClick(e: MouseEvent) {
+  if (!(e.target as Element).closest?.('.tab-ctx-menu')) closeCtxMenu()
+}
+
 function ctxRename() {
   const tab = props.canvases.find(c => c.id === ctxMenu.value?.id)
   closeCtxMenu()
@@ -78,8 +84,8 @@ function ctxClose() {
   closeCtxMenu()
 }
 
-onMounted(() => document.addEventListener('click', closeCtxMenu, true))
-onUnmounted(() => document.removeEventListener('click', closeCtxMenu, true))
+onMounted(() => document.addEventListener('click', closeOnOutsideClick, true))
+onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, true))
 </script>
 
 <template>

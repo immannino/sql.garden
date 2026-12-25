@@ -9,7 +9,7 @@ Pick a pane type from its header menu:
 - **Query:** A SQL editor and results table. Press **⌘↵** (**Ctrl+Enter** on Windows and Linux) to run.
 - **Chart:** A bar, line, scatter, or area chart sourced from a query pane.
 - **Schema:** Lists your tables and columns. Click **Query** on a table to insert a `SELECT` into a query pane. Its **⋯** button, or a right-click, also offers a row count and copying the table or column names. Nothing runs until you press **Run**.
-- **Canvas card:** Displays an existing query or chart node from the active canvas. Edits stay in sync in both places.
+- **Canvas card:** Displays an existing query or chart node from the active canvas. Edits stay in sync in both places. A [query file](/guide/queries)'s card waits until you run it, here as on the canvas.
 - **Query files** (desktop): Lists the workspace folder's [query files](/guide/queries). See [Query files](#query-files).
 
 ## Query files

@@ -599,9 +599,9 @@ func (a *App) toolImportFile(ctx context.Context, input map[string]any, actions 
 	if path == "" || tableName == "" {
 		return "error: path and table_name are required"
 	}
-	safe := escapeDoubleQuote(tableName)
-	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-	if err := a.ImportFromPath(ctx, path, tableName); err != nil {
+	if err := a.replaceTable(ctx, tableName, func(staging string) error {
+		return a.ImportFromPath(ctx, path, staging)
+	}); err != nil {
 		return "error importing file: " + err.Error()
 	}
 	return a.toolFinishImport(ctx, tableName, "import_file", canvasID, actions)
@@ -670,26 +670,26 @@ func (a *App) toolImportCSVData(ctx context.Context, input map[string]any, actio
 	}
 	tmp.Close()
 
-	safe := escapeDoubleQuote(tableName)
 	safePath := escapeSingleQuote(tmpPath)
-	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-
-	// Explicitly set delimiter and header to avoid auto-detect failures on
-	// small or uniform-looking generated CSV (where DuckDB may misidentify the
-	// delimiter or treat the header row as data).
-	_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
-		`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', header=true, delim=',')`,
-		safe, safePath,
-	))
-	if err != nil {
-		// Fallback: disable type inference (same pattern as ImportFromPath).
-		_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
-			`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', all_varchar=true)`,
+	if err := a.replaceTable(ctx, tableName, func(staging string) error {
+		safe := escapeDoubleQuote(staging)
+		// Explicitly set delimiter and header to avoid auto-detect failures on
+		// small or uniform-looking generated CSV (where DuckDB may misidentify the
+		// delimiter or treat the header row as data).
+		_, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
+			`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', header=true, delim=',')`,
 			safe, safePath,
 		))
 		if err != nil {
-			return "error importing CSV: " + err.Error()
+			// Fallback: disable type inference (same pattern as ImportFromPath).
+			_, err = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(
+				`CREATE TABLE "%s" AS SELECT * FROM read_csv_auto('%s', all_varchar=true)`,
+				safe, safePath,
+			))
 		}
+		return err
+	}); err != nil {
+		return "error importing CSV: " + err.Error()
 	}
 	return a.toolFinishImport(ctx, tableName, "import_csv_data", canvasID, actions)
 }
@@ -702,9 +702,9 @@ func (a *App) toolImportURL(ctx context.Context, input map[string]any, actions *
 		return "error: url and table_name are required"
 	}
 
-	safe := escapeDoubleQuote(tableName)
-	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-	if err := a.ImportFromUrl(ctx, rawURL, tableName); err != nil {
+	if err := a.replaceTable(ctx, tableName, func(staging string) error {
+		return a.ImportFromUrl(ctx, rawURL, staging)
+	}); err != nil {
 		return "error importing URL: " + err.Error()
 	}
 	return a.toolFinishImport(ctx, tableName, "import_url", canvasID, actions)
@@ -721,12 +721,33 @@ func (a *App) toolImportS3(ctx context.Context, input map[string]any, actions *[
 		return "error: s3_url must start with s3://"
 	}
 
-	safe := escapeDoubleQuote(tableName)
-	a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, safe)) //nolint:errcheck
-	if err := a.ImportFromUrl(ctx, s3URL, tableName); err != nil {
+	if err := a.replaceTable(ctx, tableName, func(staging string) error {
+		return a.ImportFromUrl(ctx, s3URL, staging)
+	}); err != nil {
 		return "error importing from S3: " + err.Error()
 	}
 	return a.toolFinishImport(ctx, tableName, "import_s3", canvasID, actions)
+}
+
+// replaceTable loads into a spare table and then swaps it in, so an import that
+// fails leaves the table already under that name alone.
+func (a *App) replaceTable(ctx context.Context, tableName string, load func(staging string) error) error {
+	duck := a.sess(ctx).duck
+	staging := "__sqg_import_" + tableName
+	dropStaging := fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, escapeDoubleQuote(staging))
+	if _, err := duck.ExecContext(a.ctx, dropStaging); err != nil {
+		return err
+	}
+	defer duck.ExecContext(a.ctx, dropStaging) //nolint:errcheck // nothing left once renamed
+	if err := load(staging); err != nil {
+		return err
+	}
+	if _, err := duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, escapeDoubleQuote(tableName))); err != nil {
+		return err
+	}
+	_, err := duck.ExecContext(a.ctx, fmt.Sprintf(`ALTER TABLE "%s" RENAME TO "%s"`,
+		escapeDoubleQuote(staging), escapeDoubleQuote(tableName)))
+	return err
 }
 
 // toolFinishImport handles the shared post-import steps: persist, read schema,

@@ -75,14 +75,15 @@ async function commitRename() {
   isRenaming.value = false
   renameError.value = false
   if (!newName || newName === props.node.name) return
-  const safeOld = props.node.name.replace(/"/g, '""')
+  const oldName = props.node.name // the store renames the node in place below
+  const safeOld = oldName.replace(/"/g, '""')
   const safeNew = newName.replace(/"/g, '""')
   try {
     await exec(`ALTER TABLE "${safeOld}" RENAME TO "${safeNew}"`)
     schemaStore.updateDataNode(props.node.id, { name: newName })
     if (IS_DESKTOP) {
       const { DeleteTableData, SaveTableData } = await import('../../bindings/sql.garden/app')
-      await DeleteTableData(props.node.name).catch(() => {})
+      await DeleteTableData(oldName).catch(() => {})
       await SaveTableData(newName).catch(() => {})
     }
   } catch {

@@ -132,6 +132,35 @@ func (p *DB) warnKeyring(err error) {
 	log.Printf("sql.garden: OS credential store unavailable (%v); connection strings stay in state.db", err)
 }
 
+// unreadable reports that a secret may exist but can't be read now, such as
+// when the credential store is locked.
+func (p *DB) unreadable(account string) bool {
+	if p.secrets == nil {
+		return true
+	}
+	_, err := p.secrets.Get(account)
+	return err != nil && !errors.Is(err, ErrSecretNotFound)
+}
+
+// DSNUnreadable reports that a connection's string is in the credential store
+// and can't be read, so the empty one it loads with mustn't be saved over it.
+func (p *DB) DSNUnreadable(id string) bool {
+	var inKeyring int
+	err := p.db.QueryRow(`SELECT dsn_in_keyring FROM saved_connections WHERE id = ?`, id).Scan(&inKeyring)
+	return err == nil && inKeyring != 0 && p.unreadable(KeyringAccount(id))
+}
+
+// SettingUnreadable is DSNUnreadable for one secret field of a setting.
+func (p *DB) SettingUnreadable(key, field string) bool {
+	raw, err := p.Setting(key)
+	var m map[string]any
+	if err != nil || json.Unmarshal([]byte(raw), &m) != nil {
+		return false
+	}
+	v, _ := m[field].(string)
+	return v == keyringMarker && p.unreadable(SettingAccount(key, field))
+}
+
 // MigrateSecrets moves connection strings and secret settings still stored
 // in plain text into the credential store, then rewrites the database file
 // so the old values don't linger in free pages. The app runs it at launch;
@@ -302,6 +331,10 @@ func (p *DB) sealSettingFields(key, raw string) (string, error) {
 	for _, f := range fields {
 		v, _ := m[f].(string)
 		if v == keyringMarker {
+			continue
+		}
+		if v == "" && p.SettingUnreadable(key, f) {
+			m[f] = keyringMarker // empty because it couldn't be read
 			continue
 		}
 		if v == "" || p.secrets == nil {

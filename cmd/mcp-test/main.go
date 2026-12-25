@@ -920,6 +920,23 @@ func (r *runner) runAll() {
 		return nil
 	})
 
+	r.run("a failed import leaves the table of that name alone", func() error {
+		if _, _, err := r.call("import_csv_data", map[string]any{"csv_text": "x\n7\n", "table_name": "mcp_keep"}); err != nil {
+			return err
+		}
+		if _, _, err := r.call("import_file", map[string]any{"path": "/nonexistent/x.csv", "table_name": "mcp_keep"}); err != nil {
+			return err
+		}
+		resp, _, err := r.call("run_query", map[string]any{"sql": "SELECT x + 1000 AS kept FROM mcp_keep"})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(resp, "1007") {
+			return fmt.Errorf("table lost: %q", resp)
+		}
+		return nil
+	})
+
 	// ── import_csv_data ───────────────────────────────────────────────────────
 
 	r.run("import_csv_data: basic 3-column CSV emits table action with rowCount=3", func() error {

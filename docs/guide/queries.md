@@ -35,7 +35,7 @@ Other comments stay part of the query. A `-- name: GetUser :one` line written fo
 
 A file with a `canvas` line appears as a query card, showing its path. The file holds the query: editing the card's SQL or name writes to the file, and editing the file updates the card. Position, size and card settings are kept with the canvas.
 
-- **The card waits for you to press Run.** It doesn't run when the folder opens.
+- **The card waits for you to press Run.** It doesn't run when the folder opens, when a chart reads it, or when a [canvas card pane](/guide/explore) shows it.
 - **Connections are suggestions.** The card starts on the first one, and you can pick another without changing the file.
 - **Deleting the card keeps the file.** It adds `-- card: false`; remove that line to bring the card back.
 - Duplicating the card makes an ordinary card with a copy of the SQL.
