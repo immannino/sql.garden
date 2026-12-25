@@ -49,9 +49,25 @@ func Write(dir string, st State, opts WriteOptions) error {
 		used[folders[i]] = true
 	}
 
+	// Query files that had a card before this write.
+	had := map[string]bool{}
+	for _, f := range existing {
+		for id := range previousLayoutIDs(filepath.Join(dir, "canvases", f, "canvas.yml")) {
+			had[id] = IsQueryPath(id)
+		}
+	}
+
 	runtime := map[string]map[string]any{}
 	for i, c := range st.Canvases {
-		rt, err := writeCanvas(filepath.Join(dir, "canvases", folders[i]), c)
+		for _, n := range c.Nodes {
+			if isFileNode(n) {
+				had[str(n["id"])] = false
+				if err := writeQueryCard(dir, n, folders[i], c.Name); err != nil {
+					return fmt.Errorf("%s: %w", str(n["id"]), err)
+				}
+			}
+		}
+		rt, err := writeCanvas(dir, filepath.Join(dir, "canvases", folders[i]), c)
 		if err != nil {
 			return fmt.Errorf("canvas %q: %w", c.Name, err)
 		}
@@ -65,6 +81,14 @@ func Write(dir string, st State, opts WriteOptions) error {
 		if !used[f] {
 			if err := removeCanvasFolder(filepath.Join(dir, "canvases", f)); err != nil {
 				return err
+			}
+		}
+	}
+
+	for p, deleted := range had {
+		if deleted {
+			if err := dropQueryCard(dir, p); err != nil {
+				return fmt.Errorf("%s: %w", p, err)
 			}
 		}
 	}
@@ -98,7 +122,7 @@ func Write(dir string, st State, opts WriteOptions) error {
 }
 
 // writeCanvas writes canvas.yml and the node files, and returns runtime values by node ID.
-func writeCanvas(dir string, c Canvas) (map[string]map[string]any, error) {
+func writeCanvas(root, dir string, c Canvas) (map[string]map[string]any, error) {
 	nodesDir := filepath.Join(dir, "nodes")
 	if err := os.MkdirAll(nodesDir, 0o755); err != nil {
 		return nil, err
@@ -153,11 +177,35 @@ func writeCanvas(dir string, c Canvas) (map[string]map[string]any, error) {
 		}
 		entries = append(entries, entry{id, lay})
 
+		// A query file's card has no node file: the query file is it.
+		if isFileNode(n) {
+			for _, f := range fileCardFields {
+				if v, ok := n[f.json]; ok && v != false && v != nil {
+					if err := appendKV(lay, f.file, v); err != nil {
+						return nil, err
+					}
+				}
+			}
+			if err := appendPick(root, lay, n); err != nil {
+				return nil, err
+			}
+			for k, v := range n {
+				if runtimeFields[k] {
+					if runtime[id] == nil {
+						runtime[id] = map[string]any{}
+					}
+					runtime[id][k] = v
+				}
+			}
+			continue
+		}
+
 		// Content file.
 		spec := specFor(kind)
 		content := map[string]any{}
 		for k, v := range n {
 			switch {
+			case k == "file": // a copy of a query file's card is its own card
 			case k == "kind" || isLayoutKey(k):
 			case runtimeFields[k]:
 				if runtime[id] == nil {
@@ -213,6 +261,30 @@ func writeCanvas(dir string, c Canvas) (map[string]map[string]any, error) {
 		}
 	}
 	return runtime, nil
+}
+
+// fileCardFields are a card's own settings, which for a query file's card have
+// no node file to live in.
+var fileCardFields = []struct{ json, file string }{
+	{"isView", "view_table"}, {"refreshInterval", "refresh"}, {"asTable", "as_table"},
+}
+
+// appendPick records the connection chosen on a file's card when it isn't the
+// one the file suggests.
+func appendPick(root string, lay *yaml.Node, n Node) error {
+	b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(str(n["file"]))))
+	if err != nil {
+		return nil
+	}
+	suggested := parseQueryFile(str(n["file"]), string(b)).cardConnection()
+	picked, _ := n["connection"].(map[string]any)
+	if str(picked["catalog"]) == str(suggested["catalog"]) && str(picked["schema"]) == str(suggested["schema"]) {
+		return nil
+	}
+	if picked == nil {
+		picked = map[string]any{}
+	}
+	return appendKV(lay, "connection", picked)
 }
 
 func isLayoutKey(k string) bool {
@@ -569,6 +641,9 @@ This folder is a sql.garden workspace. You can read and edit it directly.
     ` + "`-- connection: {catalog: name, schema: public}`" + ` (or a ` + "`connection:`" + ` key in chart and test files) runs the SQL in that connected database instead of on local tables.
   - ` + "`*.note.md`" + `: Markdown with ` + "`id`" + ` / ` + "`name`" + ` front matter.
   - ` + "`*.chart.yml`" + `, ` + "`*.test.yml`" + `, ` + "`*.table.yml`" + `, …: YAML.
+- ` + "`queries/**/*.sql`" + `: plain SQL files. Optional header lines: ` + "`-- name:`" + `, ` + "`-- dialect: duckdb|postgres`" + `,
+  ` + "`-- connections: a, b`" + `, ` + "`-- canvas: <name>`" + ` (shows it as a card there) and ` + "`-- card: false`" + `.
+  A good place for a new query: no id or layout needed.
 - ` + "`data/<table>.parquet`" + `: saved table data.
 - ` + "`.garden/`" + `: local cache. Don't edit, don't commit.
 

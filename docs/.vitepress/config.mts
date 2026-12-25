@@ -37,6 +37,7 @@ export default defineConfig({
         items: [
           { text: 'Nodes', link: '/guide/nodes' },
           { text: 'Query variables', link: '/guide/variables' },
+          { text: 'Query files', link: '/guide/queries' },
           { text: 'Menus and Shortcuts', link: '/guide/menus-shortcuts' },
           { text: 'Explore tab (beta)', link: '/guide/explore' },
           { text: 'Connections', link: '/guide/connections' },

@@ -13,7 +13,7 @@ sqlgarden run [options] -e <sql>
 
 ## Description
 
-Looks up a query node by name (case-insensitive) or ID, executes it, and prints the results. Pass `-e` to execute inline SQL instead.
+Looks up a query node or [query file](/guide/queries) by name (case-insensitive) or ID, executes it, and prints the results. A file's ID is its path, such as `queries/db/slow.sql` or `db/slow`. Pass `-e` to execute inline SQL instead.
 
 Without `--on`, queries have access to the workspace's saved tables (`data/*.parquet`) and query nodes marked as views, matching [`sqlgarden test`](/cli/test).
 

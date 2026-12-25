@@ -263,19 +263,20 @@ func snapshotContent(dir string) map[string][32]byte {
 	if b, err := os.ReadFile(filepath.Join(dir, "garden.yml")); err == nil {
 		out["garden.yml"] = sha256.Sum256(b)
 	}
-	root := filepath.Join(dir, "canvases")
-	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+	for _, sub := range []string{"canvases", workspace.QueriesDir} {
+		_ = filepath.WalkDir(filepath.Join(dir, sub), func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+				return nil
+			}
+			b, err := os.ReadFile(p)
+			if err != nil {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, p)
+			out[filepath.ToSlash(rel)] = sha256.Sum256(b)
 			return nil
-		}
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil
-		}
-		rel, _ := filepath.Rel(dir, p)
-		out[filepath.ToSlash(rel)] = sha256.Sum256(b)
-		return nil
-	})
+		})
+	}
 	return out
 }
 
