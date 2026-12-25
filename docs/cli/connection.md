@@ -105,7 +105,7 @@ sqlgarden connection rm lake
 
 ## Exit status
 
-`0` on success; `2` for a missing type, path, or connection string, a duplicate alias, or a target that matches zero or multiple connections (pass the ID from `list --json` to disambiguate).
+`0` on success; `1` if a change couldn't be saved or a stored secret can't be read; `3` if the app's settings can't be opened; `2` for a missing type, path, or connection string, a duplicate alias, or a target that matches zero or multiple connections (pass the ID from `list --json` to disambiguate).
 
 ## See also
 

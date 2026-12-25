@@ -92,12 +92,18 @@ func (e *duckTemplateEngine) LoadCSV(tableName, csvPath string) error {
 	return err
 }
 
+// LockDown cuts the engine off before a template's SQL runs. The app's
+// lockEngine sets the same, so keep the two alike.
 func (e *duckTemplateEngine) LockDown() error {
-	if _, err := e.db.Exec(`SET enable_external_access=false`); err != nil {
-		return err
-	}
-	if _, err := e.db.Exec(`SET lock_configuration=true`); err != nil {
-		return err
+	for _, q := range []string{
+		`SET autoinstall_known_extensions=false`,
+		`SET autoload_known_extensions=false`,
+		`SET enable_external_access=false`,
+		`SET lock_configuration=true`,
+	} {
+		if _, err := e.db.Exec(q); err != nil {
+			return fmt.Errorf("locking the database (%s): %w", q, err)
+		}
 	}
 	return nil
 }

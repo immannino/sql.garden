@@ -135,6 +135,6 @@ sqlgarden test -w ~/sql.garden/sales  # targets another workspace
 | Code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | Lint or audit errors, failed test or query, a file `test` can't load, or (with `upgrade --check`) a newer release is available |
+| `1` | Lint or audit errors, failed test or query, a file `test` can't load, a setting that couldn't be read or saved, or (with `upgrade --check`) a newer release is available |
 | `2` | Usage error (unknown command or flag, missing argument, or not inside a workspace) |
-| `3` | Workspace unreadable (missing `garden.yml` or unsupported format version) |
+| `3` | Workspace unreadable (missing `garden.yml` or unsupported format version), or the app's settings can't be opened |

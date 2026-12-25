@@ -7,6 +7,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -44,7 +45,14 @@ func withState(cmd *cli.Command, f func(*appstate.DB) error) error {
 		return exit(exitBroken, "opening sql.garden's settings: %v", err)
 	}
 	defer db.Close()
-	return f(db)
+	err = f(db)
+	// A command reports its own exit status. Anything else is the database
+	// failing, which mustn't read as a mistake in the command line.
+	var coded cli.ExitCoder
+	if err != nil && !errors.As(err, &coded) {
+		return exit(exitFailed, "%v", err)
+	}
+	return err
 }
 
 // ── secrets from the terminal ────────────────────────────────────────────────

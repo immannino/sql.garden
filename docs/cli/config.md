@@ -76,7 +76,7 @@ sqlgarden config unset ai.api_key
 
 ## Exit status
 
-`0` on success; `2` for an unknown setting, invalid value, or a secret passed directly as an argument.
+`0` on success; `1` if a change couldn't be saved or a stored secret can't be read; `3` if the app's settings can't be opened; `2` for an unknown setting, invalid value, or a secret passed directly as an argument.
 
 ## See also
 

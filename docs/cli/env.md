@@ -88,7 +88,7 @@ sqlgarden env use prod
 
 ## Exit status
 
-`0` on success; `2` for an unknown environment or variable, invalid name, or a secret passed directly as an argument.
+`0` on success; `1` if a change couldn't be saved or read back; `2` for an unknown environment or variable, invalid name, or a secret passed directly as an argument; `3` if the app's settings can't be opened.
 
 ## See also
 
