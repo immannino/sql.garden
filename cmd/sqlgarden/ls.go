@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -17,7 +18,7 @@ func lsCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "ls",
 		Aliases:   []string{"list"},
-		Usage:     "List the workspace's cards, with their ids and variables",
+		Usage:     "List the workspace's cards and query files, with their ids and variables",
 		ArgsUsage: "[folder]",
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "canvas", Usage: "only the cards on this canvas `folder`"},
@@ -74,13 +75,28 @@ func lsAction(_ context.Context, cmd *cli.Command) error {
 		}
 	}
 
+	// Query files that aren't on a canvas.
+	if only == "" && (kind == "" || kind == "query") {
+		queries, _ := workspace.ReadQueries(dir) // Read reported any problems
+		for _, q := range queries {
+			if slices.ContainsFunc(cards, func(c card) bool { return c.ID == q.Path }) {
+				continue
+			}
+			on := ""
+			if q.Dialect == "postgres" {
+				on = firstOr(strings.Join(q.Connections, ","), "postgres")
+			}
+			cards = append(cards, card{Kind: "query", ID: q.Path, Name: q.Name, Connection: on, Variables: params.List(q.SQL)})
+		}
+	}
+
 	if cmd.Bool("json") {
 		enc := json.NewEncoder(out(cmd))
 		enc.SetIndent("", "  ")
 		return enc.Encode(cards)
 	}
 	if len(cards) == 0 {
-		fmt.Fprintln(errw(cmd), "no cards")
+		fmt.Fprintln(errw(cmd), "no cards or query files")
 		return nil
 	}
 	w := tabwriter.NewWriter(out(cmd), 0, 4, 2, ' ', 0)
@@ -95,4 +111,11 @@ func lsAction(_ context.Context, cmd *cli.Command) error {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", c.Canvas, c.Kind, name, c.ID, strings.Join(names, ","), c.Connection)
 	}
 	return w.Flush()
+}
+
+func firstOr(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
 }

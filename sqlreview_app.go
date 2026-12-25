@@ -39,6 +39,11 @@ func codeKeys(n workspace.Node) []string {
 		sum := sha256.Sum256(b)
 		keys = append(keys, hex.EncodeToString(sum[:12]))
 	}
+	// A query card's timer. Added only when set, so cards without one keep the
+	// keys already approved.
+	if every, _ := n["refreshInterval"].(float64); every > 0 {
+		add("timer", fmt.Sprint(every, " ", n["sql"], n["connection"]))
+	}
 	for _, f := range []string{"sql", "url", "sourceSql"} {
 		add(f, n[f])
 	}

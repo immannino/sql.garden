@@ -460,6 +460,8 @@ onMounted(() => {
     isFullscreen.value = true
   }
   if (!props.node.sql.trim()) return
+  // A query file's card waits to be run: its SQL may be aimed at a server.
+  if (props.node.file) return
   if (isAppReady.value) { run(); return }
   const stop = watch(isAppReady, (ready) => { if (ready) { stop(); run() } })
 })
@@ -543,7 +545,8 @@ function startTimer() {
     _tickCountdown()
     intervalTimer.value = setInterval(() => {
       _nextRefreshAt.value = Date.now() + ms
-      run()
+      // A file's card repeats only what you've run.
+      if (!props.node.file || nodeResult.value) run()
     }, ms)
     _countdownTimer = setInterval(_tickCountdown, 1000)
   } else {
@@ -584,7 +587,7 @@ onUnmounted(() => {
     @contextmenu.prevent.stop="openNodeMenu(node.id, $event.clientX, $event.clientY)"
   >
     <!-- Header -->
-    <div class="card-header" :style="{ background: node.color }">
+    <div class="card-header" :style="{ background: node.color }" :title="node.file">
       <svg class="card-icon" viewBox="0 0 16 16" fill="none">
         <polyline points="2,5 6,9 2,13" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         <line x1="8" y1="4" x2="14" y2="4" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
@@ -634,6 +637,7 @@ onUnmounted(() => {
         </svg>
       </button>
     </div>
+    <div v-if="node.file" class="card-file">{{ node.file }}</div>
 
     <!-- Collapsible body -->
     <template v-if="!isCollapsed">
@@ -1128,6 +1132,17 @@ onUnmounted(() => {
   font-weight: 600;
   color: white;
   letter-spacing: 0.02em;
+}
+
+.card-file {
+  padding: 3px 10px;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .card-header:hover :deep(.ncp-trigger) { opacity: 0.7; }

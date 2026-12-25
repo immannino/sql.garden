@@ -89,7 +89,8 @@ export function codeItems(nodes: BundleNode[]): CodeItem[] {
     switch (n.kind) {
       case 'query':
       case 'chart':
-        add(n.sql, 'Runs when added', { runsAtOnce: true })
+        // A query file's card waits to be run.
+        add(n.sql, n.file ? 'Runs when you run it' : 'Runs when added', { runsAtOnce: !n.file })
         break
       case 'ingest':
         if (n.mode === 'url') add(n.url && `${n.url} → ${n.targetTable || '?'}`, every(n.interval), { warnings: ['Uses files or the network', 'Changes data'] })

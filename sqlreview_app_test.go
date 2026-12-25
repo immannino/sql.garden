@@ -101,6 +101,9 @@ func TestCodeKeys(t *testing.T) {
 	if same(base, with("connection", map[string]any{"catalog": "prod"})) {
 		t.Error("pointing a query at another database went unnoticed")
 	}
+	if same(base, with("refreshInterval", 5.0)) {
+		t.Error("putting a query on a timer went unnoticed")
+	}
 	if same(base, with("interval", 5.0)) {
 		t.Error("putting code on a timer went unnoticed")
 	}

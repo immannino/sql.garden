@@ -184,7 +184,7 @@ func AddCanvas(dir, name string) (string, error) {
 		id = NewID("tab")
 	}
 	folder := uniqueName(firstNonEmpty(slugify(name), "canvas"), used)
-	if _, err := writeCanvas(filepath.Join(dir, "canvases", folder), Canvas{ID: id, Name: name, Nodes: []Node{}}); err != nil {
+	if _, err := writeCanvas(dir, filepath.Join(dir, "canvases", folder), Canvas{ID: id, Name: name, Nodes: []Node{}}); err != nil {
 		return "", err
 	}
 	list.Content = append(list.Content, scalar(folder))

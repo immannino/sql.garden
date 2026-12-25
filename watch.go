@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+
+	"sql.garden/internal/workspace"
 )
 
 // Folder watching: while a workspace folder is open, sql.garden notices
@@ -31,7 +33,7 @@ type FilesChanged struct {
 type fingerprint map[string][2]int64
 
 // watchFingerprint covers what the watcher reacts to: garden.yml, the
-// canvases/ tree and data/*.parquet. (.garden/ is the app's own cache.)
+// canvases/ and queries/ trees and data/*.parquet. (.garden/ is the app's own cache.)
 func watchFingerprint(dir string) fingerprint {
 	fp := fingerprint{}
 	add := func(rel string) {
@@ -40,14 +42,16 @@ func watchFingerprint(dir string) fingerprint {
 		}
 	}
 	add("garden.yml")
-	_ = filepath.WalkDir(filepath.Join(dir, "canvases"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+	for _, sub := range []string{"canvases", workspace.QueriesDir} {
+		_ = filepath.WalkDir(filepath.Join(dir, sub), func(p string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+				return nil
+			}
+			rel, _ := filepath.Rel(dir, p)
+			add(filepath.ToSlash(rel))
 			return nil
-		}
-		rel, _ := filepath.Rel(dir, p)
-		add(filepath.ToSlash(rel))
-		return nil
-	})
+		})
+	}
 	files, _ := filepath.Glob(filepath.Join(dir, "data", "*.parquet"))
 	for _, f := range files {
 		add("data/" + filepath.Base(f))

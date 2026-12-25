@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -50,8 +51,21 @@ func Read(dir string) (State, Manifest, []Problem, error) {
 	}
 
 	st := State{Version: 2}
+	queries, qprobs := ReadQueries(dir)
+	probs = append(probs, qprobs...)
+	cards := map[string][]QueryFile{} // by canvas folder
+	for _, q := range queries {
+		if q.Canvas == "" || !q.Card {
+			continue
+		}
+		if folder := canvasFolderFor(dir, g.Canvases, q.Canvas); folder != "" {
+			cards[folder] = append(cards[folder], q)
+		} else {
+			probs = append(probs, Problem{Warning, q.Path, "no canvas " + q.Canvas})
+		}
+	}
 	for _, folder := range g.Canvases {
-		c, ps := readCanvas(dir, folder)
+		c, ps := readCanvas(dir, folder, cards[folder])
 		probs = append(probs, ps...)
 		st.Canvases = append(st.Canvases, c)
 		if folder == g.Active {
@@ -87,7 +101,30 @@ type canvasFile struct {
 	Layout map[string]yaml.Node `yaml:"layout"`
 }
 
-func readCanvas(root, folder string) (Canvas, []Problem) {
+func isFileCardKey(k string) bool {
+	return k == "connection" || slices.ContainsFunc(fileCardFields, func(f struct{ json, file string }) bool { return f.file == k })
+}
+
+// canvasFolderFor finds the canvas a query file names, by folder or by name.
+func canvasFolderFor(root string, folders []string, want string) string {
+	for _, f := range folders {
+		if strings.EqualFold(f, want) {
+			return f
+		}
+	}
+	for _, f := range folders {
+		var c struct {
+			Name string `yaml:"name"`
+		}
+		b, err := os.ReadFile(filepath.Join(root, "canvases", f, "canvas.yml"))
+		if err == nil && yaml.Unmarshal(b, &c) == nil && strings.EqualFold(c.Name, want) {
+			return f
+		}
+	}
+	return ""
+}
+
+func readCanvas(root, folder string, queries []QueryFile) (Canvas, []Problem) {
 	var probs []Problem
 	rel := func(p ...string) string {
 		return filepath.ToSlash(filepath.Join(append([]string{"canvases", folder}, p...)...))
@@ -149,6 +186,13 @@ func readCanvas(root, folder string) (Canvas, []Problem) {
 		fileOrder = append(fileOrder, id)
 	}
 
+	for _, q := range queries {
+		if _, dup := byID[q.Path]; !dup {
+			byID[q.Path] = q.node()
+			fileOrder = append(fileOrder, q.Path)
+		}
+	}
+
 	// Layout: positions for node files, and the sections themselves.
 	for id, ln := range cf.Layout {
 		var lay map[string]any
@@ -167,8 +211,27 @@ func readCanvas(root, folder string) (Canvas, []Problem) {
 			ok = true
 		}
 		if !ok {
-			probs = append(probs, Problem{Warning, rel("canvas.yml"), fmt.Sprintf("layout %s: no node file with this id; ignored", id)})
+			// A query file whose card was turned off leaves its line behind.
+			if !IsQueryPath(id) {
+				probs = append(probs, Problem{Warning, rel("canvas.yml"), fmt.Sprintf("layout %s: no node file with this id; ignored", id)})
+			}
 			continue
+		}
+		if isFileNode(n) {
+			for _, f := range fileCardFields {
+				if v, set := lay[f.file]; set {
+					n[f.json] = v
+				}
+			}
+		}
+		// The connection picked on a file's card, kept here so that picking one
+		// doesn't edit the file.
+		if on, set := lay["connection"].(map[string]any); set && isFileNode(n) {
+			if len(on) == 0 {
+				delete(n, "connection")
+			} else {
+				n["connection"] = on
+			}
 		}
 		for _, f := range layoutFields {
 			if v, set := lay[f.file]; set {
@@ -176,7 +239,7 @@ func readCanvas(root, folder string) (Canvas, []Problem) {
 			}
 		}
 		for k := range lay {
-			if k != "section" && !isLayoutFileKey(k) {
+			if k != "section" && !isLayoutFileKey(k) && !(isFileNode(n) && isFileCardKey(k)) {
 				probs = append(probs, Problem{Warning, rel("canvas.yml"), fmt.Sprintf("layout %s: unknown field %q; ignored", id, k)})
 			}
 		}

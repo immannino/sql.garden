@@ -54,6 +54,8 @@ export interface QueryNode {
   connection?: Connection
   /** A server query whose result is also a DuckDB table named after the card. */
   asTable?: boolean
+  /** The queries/*.sql file this card shows, which holds its name and SQL. */
+  file?: string
 }
 
 export interface ConditionRule {
@@ -646,7 +648,7 @@ export const useSchemaStore = defineStore('schema', () => {
       clone = { ...src, id: newId, name, x: src.x + OFFSET, y: src.y + OFFSET,
         columns: src.columns.map((c) => ({ ...c })) }
     } else if (src.kind === 'query') {
-      clone = { ...src, id: newId, name, x: src.x + OFFSET, y: src.y + OFFSET, isView: false }
+      clone = { ...src, id: newId, name, x: src.x + OFFSET, y: src.y + OFFSET, isView: false, file: undefined }
     } else if (src.kind === 'chart') {
       clone = { ...src, id: newId, name, x: src.x + OFFSET, y: src.y + OFFSET,
         conditions: src.conditions ? src.conditions.map((r) => ({ ...r })) : undefined }
