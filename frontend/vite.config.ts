@@ -22,11 +22,11 @@ export default defineConfig({
       // (and its ~75MB WASM assets) are never included in the desktop bundle.
       {
         find: /.*\/useDuckDB\.web$/,
-        replacement: path.resolve(__dirname, 'src/composables/useDuckDB.web.stub.ts'),
+        replacement: path.resolve(import.meta.dirname, 'src/composables/useDuckDB.web.stub.ts'),
       },
       {
         find: /.*\/webSampleData$/,
-        replacement: path.resolve(__dirname, 'src/lib/webSampleData.stub.ts'),
+        replacement: path.resolve(import.meta.dirname, 'src/lib/webSampleData.stub.ts'),
       },
     ],
   },

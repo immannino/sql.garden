@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest'
 import type { CanvasNode } from '../stores/schema'
 import { buildReport, readingOrder, reportOutline, REPORT_ROW_LIMIT } from './report'

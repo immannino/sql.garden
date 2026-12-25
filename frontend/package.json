@@ -6,9 +6,12 @@
   "scripts": {
     "dev": "vite",
     "dev:web": "vite --config vite.web.config.ts",
+    "typecheck": "vue-tsc -b",
     "build": "vue-tsc -b && vite build",
+    "build:desktop:only": "vite build",
     "build:dev": "vite build --minify false --mode development",
     "build:web": "vue-tsc -b && vite build --config vite.web.config.ts",
+    "build:web:only": "vite build --config vite.web.config.ts",
     "preview": "vite preview",
     "preview:web": "vite preview --config vite.web.config.ts --outDir dist-web",
     "test": "vitest run",

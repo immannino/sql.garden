@@ -14,7 +14,7 @@ export default defineConfig({
         // No Go backend in the web build: replace the Wails runtime (which the
         // generated bindings import) with a side-effect-free stub.
         find: /^@wailsio\/runtime$/,
-        replacement: path.resolve(__dirname, 'src/lib/wailsRuntime.stub.ts'),
+        replacement: path.resolve(import.meta.dirname, 'src/lib/wailsRuntime.stub.ts'),
       },
     ],
   },
