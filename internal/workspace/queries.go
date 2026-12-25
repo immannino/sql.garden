@@ -158,6 +158,50 @@ func SaveQuerySQL(dir, rel, base, sql string) ([]byte, error) {
 	return b, writeFileAtomic(p, b)
 }
 
+// CreateQuery writes sql to a new query file named name, which may have
+// folders ("db/slow queries"). postgres is the connection whose server the SQL
+// is for, or "". An existing file is never overwritten.
+func CreateQuery(dir, name, sql, postgres string) (string, []byte, error) {
+	name = strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(name), QueriesDir+"/"), ".sql")
+	parts := strings.Split(name, "/")
+	for i, part := range parts {
+		if parts[i] = slugify(part); parts[i] == "" {
+			return "", nil, errors.New("name the file with letters or numbers, with / between folders")
+		}
+	}
+	rel := QueriesDir + "/" + strings.Join(parts, "/") + ".sql"
+	p := filepath.Join(dir, filepath.FromSlash(rel))
+	if !IsQueryPath(rel) || !inFolder(dir, p) {
+		return "", nil, fmt.Errorf("%s would be outside the folder", rel)
+	}
+	q := parseQueryFile(rel, sql) // pasted SQL may bring its own header
+	if q.SQL == "" {
+		return "", nil, errors.New("there's no SQL to save")
+	}
+	if title := strings.TrimSpace(path.Base(name)); title != parts[len(parts)-1] {
+		q.set("name", strings.Join(strings.Fields(title), " "))
+	}
+	if postgres != "" {
+		q.set("dialect", "postgres")
+		q.set("connections", postgres)
+	} else if q.Dialect != "duckdb" && q.Dialect != "postgres" {
+		return "", nil, fmt.Errorf("dialect must be duckdb or postgres, not %s", q.Dialect)
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return "", nil, err
+	}
+	f, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, fs.ErrExist) {
+		return "", nil, fmt.Errorf("%s already exists", rel)
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	b := q.encode()
+	_, err = f.Write(b)
+	return rel, b, errors.Join(err, f.Close())
+}
+
 // ReadQueries reads every query file, in path order. Links are skipped: a file
 // must live in the folder to be shown.
 func ReadQueries(dir string) ([]QueryFile, []Problem) {

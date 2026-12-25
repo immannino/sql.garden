@@ -6,10 +6,13 @@ import { useSchemaStore } from '../stores/schema'
 
 const files = ref<QueryFileEntry[]>([])
 const loaded = ref(false)
+/** A workspace folder is open, so files can be saved in it. */
+const folder = ref(false)
 
 async function refresh() {
   if (!IS_DESKTOP) return
-  const { ListQueryFiles } = await import('../../bindings/sql.garden/app')
+  const { ListQueryFiles, GetWorkspaceInfo } = await import('../../bindings/sql.garden/app')
+  folder.value = (await GetWorkspaceInfo()).kind === 'folder'
   files.value = (await ListQueryFiles()) ?? []
   loaded.value = true
 }
@@ -31,4 +34,12 @@ async function save(path: string, base: string, sql: string) {
   }
 }
 
-export const useQueryFiles = () => ({ files, loaded, refresh, save })
+/** Saves SQL as a new query file, never over an existing one. */
+async function create(name: string, sql: string, target?: { catalog: string; schema: string }) {
+  const { CreateQueryFile } = await import('../../bindings/sql.garden/app')
+  const file = await CreateQueryFile(name, sql, target?.catalog ?? '', target?.schema ?? '')
+  await refresh()
+  return file
+}
+
+export const useQueryFiles = () => ({ files, loaded, folder, refresh, save, create })

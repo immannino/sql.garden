@@ -20,6 +20,8 @@ Press **Save**, or **Cmd+S** (**Ctrl+S** on Windows and Linux), to write your ed
 
 A pane with unsaved text is never replaced: opening another file then adds a pane.
 
+To keep a query you've written, press **Save as file…** (or **Cmd+S** / **Ctrl+S**) with a workspace folder open, and name it. `db/slow queries` becomes `queries/db/slow-queries.sql`. A pane set to run on a Postgres server saves a `postgres` file for that connection. An existing file is never overwritten.
+
 ## Tabs
 
 You can open multiple Explore tabs, each with its own pane layout and Explore/Dashboard mode. Click **+** next to an open Explore tab to add another, and double-click a tab to rename it. Auto-refresh timers run only on the currently visible tab.
