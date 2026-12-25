@@ -4,7 +4,7 @@ import { formatDuration } from '../../lib/duration'
 import AppSelect from '../AppSelect.vue'
 import ConnectionSelect from '../ConnectionSelect.vue'
 import type { Connection } from '../../lib/connection'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
 import { paneParams, setParamValue } from '../../composables/useParams'
@@ -43,7 +43,7 @@ const completions = computed(() => {
   return { ...sqlSchema.value, ...Object.fromEntries(theirs) }
 })
 // A query file opened here: Save writes it, and nothing else does.
-const { files, loaded, refresh: refreshFiles, save } = useQueryFiles()
+const { files, loaded, folder, refresh: refreshFiles, save, create } = useQueryFiles()
 const file = computed(() => (IS_DESKTOP ? paneState(props.id).file : undefined))
 const onDisk = computed(() => files.value.find((f) => f.path === file.value))
 const dirty = computed(() => unsaved(paneState(props.id)))
@@ -65,10 +65,37 @@ function reload() {
   saveError.value = ''
   if (onDisk.value) showFile(paneState(props.id), onDisk.value)
 }
+// Saving SQL that has no file yet asks for a name.
+const naming = ref(false)
+const newName = ref('')
+const nameInput = ref<HTMLInputElement | null>(null)
+const canCreate = computed(() => !props.readonly && folder.value && (!file.value || (loaded.value && !onDisk.value)) && !!sql.value.trim())
+async function askName() {
+  naming.value = true
+  saveError.value = ''
+  await nextTick()
+  nameInput.value?.focus()
+}
+async function createFile() {
+  if (!newName.value.trim()) return
+  const s = paneState(props.id)
+  saveError.value = ''
+  try {
+    const made = await create(newName.value, s.sql ?? '', s.target)
+    const target = s.target // a file only records a Postgres server
+    showFile(s, made)
+    s.target = target
+    naming.value = false
+    newName.value = ''
+  } catch (e) {
+    saveError.value = e instanceof Error ? e.message : String(e)
+  }
+}
 function onSaveKey(e: KeyboardEvent) {
-  if (!file.value || e.code !== 'KeyS' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
+  if ((!file.value && !canCreate.value) || e.code !== 'KeyS' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
   e.preventDefault()
-  saveFile()
+  if (canCreate.value) askName()
+  else saveFile()
 }
 onMounted(() => { if (IS_DESKTOP) { refresh(); refreshFiles() } })
 
@@ -112,6 +139,12 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <button v-if="stale" class="pane-btn" @click="reload">{{ dirty ? 'Discard mine and reload' : 'Reload' }}</button>
       <button class="pane-btn" :disabled="!dirty || !onDisk || stale" title="Save to the file (⌘S / Ctrl+S)" @click="saveFile">Save</button>
     </div>
+    <form v-if="naming && canCreate" class="bar" @submit.prevent="createFile" @keydown.esc.stop="naming = false">
+      <span class="file-path">queries/</span>
+      <input ref="nameInput" v-model="newName" class="file-name" placeholder="db/slow queries" aria-label="File name" spellcheck="false" />
+      <button class="pane-btn primary" :disabled="!newName.trim()">Save</button>
+      <button type="button" class="pane-btn" @click="naming = false">Cancel</button>
+    </form>
     <p v-if="saveError" class="save-error">{{ saveError }}</p>
     <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
     <ParamInputs :sql="sql" :card-id="paneParams(id)" @change="(n, v) => setParamValue(paneParams(id), n, v)" @run="run" />
@@ -129,6 +162,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
       <span v-else-if="result" class="meta">{{ rowCountLabel(result.rowCount, result.more) }} rows · {{ formatDuration(result.durationMs) }}<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
       <span class="spacer" />
+      <button v-if="canCreate && !naming" class="pane-btn" title="Save as a new file under queries/ (⌘S / Ctrl+S)" @click="askName">Save as file…</button>
       <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim()"
         @click="emit('create', sql, target, paneParams(id))">Add to canvas</button>
     </div>
@@ -154,6 +188,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .spacer { flex: 1; }
 .file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-name { flex: 1; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; padding: 2px 6px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; }
 .save-error { margin: 0; padding: 4px 8px; font-size: 11.5px; color: var(--error, #f85149); }
 .app-select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .results { flex: 1; overflow: auto; min-height: 0; }

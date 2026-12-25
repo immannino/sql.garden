@@ -116,6 +116,14 @@ export function CreateEnvironment(name: string): $CancellablePromise<void> {
 }
 
 /**
+ * CreateQueryFile saves sql as a new query file. catalog and schema are where
+ * it runs: a catalog with no schema is a Postgres server.
+ */
+export function CreateQueryFile(name: string, sql: string, catalog: string, schema: string): $CancellablePromise<$models.QueryFileEntry> {
+    return $Call.ByID(416346973, name, sql, catalog, schema);
+}
+
+/**
  * CreateView creates or replaces a named DuckDB VIEW over the given SQL.
  */
 export function CreateView(name: string, sql: string): $CancellablePromise<void> {
