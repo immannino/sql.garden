@@ -47,6 +47,7 @@ my-workspace/
 ├── garden.yml                  # manifest: format version, name, canvases, settings
 ├── AGENTS.md                   # generated: how to read and edit this folder (for LLMs)
 ├── connections.yml             # connection definitions, with no secrets
+├── queries/                    # plain .sql files with optional comment metadata
 ├── canvases/
 │   └── main/
 │       ├── canvas.yml          # canvas name + layout of every node (one line per node)
@@ -91,6 +92,12 @@ layout:
 - One line per node, sorted by ID, so moving a node is a one-line diff.
 - Sections are entries in the layout with a `section:` name. Membership stays geometric, as it is today.
 - A layout entry without a node file is ignored with a warning. A node file without a layout entry is placed automatically, below the others, in `order` and then by file name. This makes it safe for an agent to just drop a new file in. `sqlgarden new` also adds the new id to the end of `order`, so nodes it adds stack in the order they were added.
+
+### Query files
+
+`queries/**/*.sql` are queries in their own right; the file is the source of truth. Optional leading comment lines (`name`, `description`, `dialect: duckdb|postgres`, `connections`, `canvas`, `card`, `tags`) are metadata; every other line, including `-- param:`, is the SQL.
+
+A file with a `canvas:` line (and not `card: false`) is a query node on that canvas, with the file's path as its id and no file in `nodes/`. `canvas.yml` holds its layout, its own settings, and a connection picked in place of the suggested one. Writers edit the file only when the card's name or SQL changes, and mark it `card: false` when the card is deleted. A writer only ever writes a card to the `queries/*.sql` path that is its id, inside the folder. Such a card doesn't run until the user runs it.
 
 ### Node files
 

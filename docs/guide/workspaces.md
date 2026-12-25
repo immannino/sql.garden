@@ -74,6 +74,7 @@ my-workspace/
 ├── garden.yml                       format version, name, canvases in tab order
 ├── AGENTS.md                        short format guide for AI agents
 ├── connections.yml                  connections referenced by queries (no secrets)
+├── queries/                         plain .sql files (optional; see Query files)
 ├── canvases/main/canvas.yml         node order and one layout line per node
 ├── canvases/main/nodes/
 │   ├── daily-temperature.query.sql  SQL with -- id: / -- name: header comments
@@ -114,6 +115,10 @@ connections:
 - **Direct connect:** The **Connections** panel lists entries from `connections.yml` under **This workspace**, resolved against the active [environment](/guide/connections#environments), so teammates can connect without configuring them manually. See [Workspace connections](/guide/connections#workspace-connections).
 - **Flexible references:** Any field can use a reference, not just secrets. For example, `host: { env: WAREHOUSE_HOST }` lets one workspace switch between dev and prod.
 - **CLI parity:** [`sqlgarden import`](/cli/import) writes the same format. Connection strings stored in the OS credential store become `dsn: { keychain: ... }` references pointing to the app's entry.
+
+## Query files
+
+SQL can also live as plain files under `queries/`, each optionally shown as a card. See [Query files](/guide/queries).
 
 ## Limits
 

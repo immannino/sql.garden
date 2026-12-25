@@ -116,7 +116,7 @@ func newCommand() *cli.Command {
 				if err != nil {
 					return nil, err
 				}
-				src, err := findQuery(st, cmd.String("source"))
+				src, err := findQuery(st, cmd.String("source"), nil)
 				if err != nil {
 					return nil, err
 				}
@@ -194,12 +194,33 @@ type queryRef struct {
 	server                    bool // its SQL is sent to the server as written
 }
 
-// findQuery finds a query node by id, or by name ignoring case.
-func findQuery(st workspace.State, ref string) (queryRef, error) {
+func queryFiles(dir string) []workspace.QueryFile {
+	files, _ := workspace.ReadQueries(dir) // Read reported any problems
+	return files
+}
+
+// findQuery finds a query node by id, or by name ignoring case. With files,
+// it looks in queries/ too, where a file's id is its path, with or without
+// queries/ and .sql.
+func findQuery(st workspace.State, ref string, files []workspace.QueryFile) (queryRef, error) {
 	var byName []queryRef
+	for _, f := range files {
+		// What the file says, not what its card was last pointed at.
+		q := queryRef{id: f.Path, name: f.Name, sql: f.SQL, server: f.Dialect == "postgres"}
+		if q.server {
+			q.connection = firstOr(strings.Join(f.Connections, ", "), "postgres")
+		}
+		if ref == f.Path || ref == strings.TrimSuffix(strings.TrimPrefix(f.Path, workspace.QueriesDir+"/"), ".sql") {
+			return q, nil
+		}
+		if strings.EqualFold(q.name, ref) {
+			byName = append(byName, q)
+		}
+	}
 	for _, c := range st.Canvases {
 		for _, n := range c.Nodes {
-			if n["kind"] != "query" {
+			// A file's card was already looked at, as its file.
+			if n["kind"] != "query" || (files != nil && workspace.IsQueryPath(str(n["id"]))) {
 				continue
 			}
 			on, _ := n["connection"].(map[string]any)
@@ -294,7 +315,7 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 	if sqlText == "" {
-		q, err := findQuery(st, cmd.Args().First())
+		q, err := findQuery(st, cmd.Args().First(), queryFiles(dir))
 		if err != nil {
 			return exit(exitUsage, "%v", err)
 		}

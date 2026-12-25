@@ -10,7 +10,7 @@ sqlgarden ls [options] [folder]
 
 ## Description
 
-Prints one line for each card: its canvas folder, kind, name, id, [query variables](/guide/variables) and connection. Use it to find what to pass to [`run`](/cli/run), which takes a query's name or id. `sqlgarden list` is the same command.
+Prints one line for each card, and for each [query file](/guide/queries) without one: its canvas folder, kind, name, id, [query variables](/guide/variables) and connection. Use it to find what to pass to [`run`](/cli/run), which takes a query's name or id. `sqlgarden list` is the same command.
 
 ## Options
 

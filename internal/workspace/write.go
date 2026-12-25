@@ -641,6 +641,9 @@ This folder is a sql.garden workspace. You can read and edit it directly.
     ` + "`-- connection: {catalog: name, schema: public}`" + ` (or a ` + "`connection:`" + ` key in chart and test files) runs the SQL in that connected database instead of on local tables.
   - ` + "`*.note.md`" + `: Markdown with ` + "`id`" + ` / ` + "`name`" + ` front matter.
   - ` + "`*.chart.yml`" + `, ` + "`*.test.yml`" + `, ` + "`*.table.yml`" + `, …: YAML.
+- ` + "`queries/**/*.sql`" + `: plain SQL files. Optional header lines: ` + "`-- name:`" + `, ` + "`-- dialect: duckdb|postgres`" + `,
+  ` + "`-- connections: a, b`" + `, ` + "`-- canvas: <name>`" + ` (shows it as a card there) and ` + "`-- card: false`" + `.
+  A good place for a new query: no id or layout needed.
 - ` + "`data/<table>.parquet`" + `: saved table data.
 - ` + "`.garden/`" + `: local cache. Don't edit, don't commit.
 
