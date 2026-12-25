@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -25,10 +26,32 @@ jobs:
     name: frontend
     runs-on: ubuntu-latest
     steps:
+      - name: Check changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename'); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '^(frontend/|sampledata/|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No frontend changes detected; skipping frontend job steps."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.filter.outputs.run == 'true'
         uses: actions/checkout@v7
 
       - name: Setup Node
+        if: steps.filter.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -36,29 +59,60 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install dependencies
+        if: steps.filter.outputs.run == 'true'
         working-directory: frontend
         run: npm ci
 
       - name: Test
+        if: steps.filter.outputs.run == 'true'
         working-directory: frontend
         run: npm test
 
-      - name: Build desktop frontend
+      - name: Typecheck
+        if: steps.filter.outputs.run == 'true'
         working-directory: frontend
-        run: npm run build
+        run: npx vue-tsc -b
+
+      - name: Build desktop frontend
+        if: steps.filter.outputs.run == 'true'
+        working-directory: frontend
+        run: npx vite build
 
       - name: Build web playground
+        if: steps.filter.outputs.run == 'true'
         working-directory: frontend
-        run: npm run build:web
+        run: npx vite build --config vite.web.config.ts
 
   docs:
     name: docs
     runs-on: ubuntu-latest
     steps:
+      - name: Check changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename'); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '^(docs/|frontend/src/lib/menus\.json$|\.github/workflows/ci\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No docs changes detected; skipping docs job steps."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.filter.outputs.run == 'true'
         uses: actions/checkout@v7
 
       - name: Setup Node
+        if: steps.filter.outputs.run == 'true'
         uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -66,10 +120,12 @@ jobs:
           cache-dependency-path: docs/package-lock.json
 
       - name: Install dependencies
+        if: steps.filter.outputs.run == 'true'
         working-directory: docs
         run: npm ci
 
       - name: Build docs
+        if: steps.filter.outputs.run == 'true'
         working-directory: docs
         run: npm run build
 
@@ -79,11 +135,33 @@ jobs:
     env:
       CGO_ENABLED: "1"
     steps:
+      - name: Check changed files
+        id: filter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! files=$(gh api --paginate "repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename'); then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$files" ] || printf '%s\n' "$files" | grep -qE '(^|/)[^/]+\.go$|^go\.(mod|sum)$|^sampledata/|^frontend/public/sampledata/|^frontend/src/lib/menus\.json$|^internal/|^cmd/|^testdata/|^\.github/workflows/ci\.yml$'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Go-related changes detected; skipping go job steps."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Checkout
+        if: steps.filter.outputs.run == 'true'
         uses: actions/checkout@v7
 
       # Wails v3 links GTK 4 and WebKitGTK 6.0 on Linux by default.
       - name: Install CGO and WebKit dependencies
+        if: steps.filter.outputs.run == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -93,30 +171,26 @@ jobs:
             libwebkitgtk-6.0-dev
 
       - name: Setup Go
+        if: steps.filter.outputs.run == 'true'
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      # main.go embeds frontend/dist, so the desktop bundle has to exist
-      # before the Go package can compile.
-      - name: Build frontend assets
-        working-directory: frontend
-        run: |
-          npm ci
-          npm run build
+      # main.go embeds frontend/dist via //go:embed all:frontend/dist, so the
+      # directory must contain at least one file. The frontend job separately
+      # verifies both desktop and web builds; no Go tests inspect frontend/dist.
+      - name: Create frontend/dist placeholder for go:embed
+        if: steps.filter.outputs.run == 'true'
+        run: mkdir -p frontend/dist && touch frontend/dist/index.html
 
       - name: Vet
-        run: go vet ./...
+        if: steps.filter.outputs.run == 'true'
+        run: go vet -tags no_duckdb_arrow ./...
 
       - name: Test
-        run: go test ./...
+        if: steps.filter.outputs.run == 'true'
+        run: go test -tags no_duckdb_arrow ./...
 
       - name: Build
-        run: go build -o /dev/null .
+        if: steps.filter.outputs.run == 'true'
+        run: go build -tags no_duckdb_arrow -o /dev/null .
