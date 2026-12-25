@@ -15,7 +15,7 @@ sqlgarden template check [options] <folder>
 1. Parses `template.json` and `canvas.json` strictly so unknown fields and typos fail validation.
 2. Verifies folder layout: only `template.json`, `canvas.json`, an optional `README.md`, and CSV files referenced by `canvas.json` `tables` or `template.json` `webData` `sample` entries are allowed. Subdirectories, symlinks, `..` path segments, and absolute paths are rejected. Total folder size cannot exceed 5 MB.
 3. Validates node types and references. Allowed node types are `query`, `chart`, `markdown`, `section`, `test`, `exercise`, and `data`; `ingest` and unknown types are rejected.
-4. Loads all local and `webData` sample CSVs into a fresh in-memory DuckDB instance with external access disabled (`SET enable_external_access=false`) and configuration locked (`SET lock_configuration=true`), then runs every query, inline chart SQL, exercise `referenceSql`, and test node. [Query variables](/guide/variables) take their defaults, so each needs one. No network requests are made.
+4. Loads all local and `webData` sample CSVs into a fresh in-memory DuckDB instance with external access and extension installing and loading disabled and configuration locked (`SET lock_configuration=true`), then runs every query, inline chart SQL, exercise `referenceSql`, and test node. [Query variables](/guide/variables) take their defaults, so each needs one. No network requests are made.
 
 To open a template folder in the desktop app, see [Templates](/guide/templates).
 
