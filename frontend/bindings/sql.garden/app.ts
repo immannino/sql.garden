@@ -397,6 +397,13 @@ export function ListLearnTracks(): $CancellablePromise<$models.LearnTrack[] | nu
 }
 
 /**
+ * ListQueryFiles lists the open folder's query files; none without a folder.
+ */
+export function ListQueryFiles(): $CancellablePromise<$models.QueryFileEntry[] | null> {
+    return $Call.ByID(3291967334);
+}
+
+/**
  * ListRecentWorkspaces returns recently opened workspace folders, newest first.
  */
 export function ListRecentWorkspaces(): $CancellablePromise<$models.RecentWorkspace[] | null> {
@@ -594,6 +601,13 @@ export function SaveFileWithDialog(suggestedName: string, content: string): $Can
  */
 export function SaveImageFileWithDialog(suggestedName: string, dataURL: string): $CancellablePromise<string> {
     return $Call.ByID(1465258399, suggestedName, dataURL);
+}
+
+/**
+ * SaveQueryFile writes sql to a query file the app loaded as base.
+ */
+export function SaveQueryFile(path: string, base: string, sql: string): $CancellablePromise<void> {
+    return $Call.ByID(2718464066, path, base, sql);
 }
 
 export function SaveS3Credentials(creds: $models.S3Credentials): $CancellablePromise<void> {

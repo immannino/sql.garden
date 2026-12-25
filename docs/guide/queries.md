@@ -42,6 +42,10 @@ A file with a `canvas` line appears as a query card, showing its path. The file 
 
 New and changed SQL in these files is [shown for review](/guide/workspaces#sql-that-changes-later) like any other card's.
 
+## In Explore
+
+The [Explore tab](/guide/explore#query-files) lists every file, with or without a card, and saves your edits back to it.
+
 ## From the terminal
 
 [`sqlgarden ls`](/cli/ls) lists query files, with or without a card, and [`sqlgarden run`](/cli/run) runs one by name or path:

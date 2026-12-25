@@ -14,6 +14,8 @@ import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import { useTables } from '../../composables/useTables'
 import { IS_DESKTOP } from '../../lib/env'
 import { isReadOnly } from '../../lib/sqlText'
+import { useQueryFiles } from '../../composables/useQueryFiles'
+import { changedOnDisk, showFile, unsaved } from '../../lib/queryFile'
 
 const props = defineProps<{ id: string; readonly?: boolean }>()
 const emit = defineEmits<{ create: [sql: string, connection?: Connection, paramsFrom?: string] }>()
@@ -40,7 +42,35 @@ const completions = computed(() => {
     .map((x) => [t.schema || x.schema === 'public' ? x.table : `${x.schema}.${x.table}`, x.columns.map((c) => c.name)])
   return { ...sqlSchema.value, ...Object.fromEntries(theirs) }
 })
-onMounted(() => { if (IS_DESKTOP) refresh() })
+// A query file opened here: Save writes it, and nothing else does.
+const { files, loaded, refresh: refreshFiles, save } = useQueryFiles()
+const file = computed(() => (IS_DESKTOP ? paneState(props.id).file : undefined))
+const onDisk = computed(() => files.value.find((f) => f.path === file.value))
+const dirty = computed(() => unsaved(paneState(props.id)))
+const stale = computed(() => !!onDisk.value && changedOnDisk(paneState(props.id), onDisk.value))
+const saveError = ref('')
+async function saveFile() {
+  const s = paneState(props.id)
+  if (!file.value || props.readonly || !dirty.value) return
+  const text = s.sql ?? ''
+  saveError.value = ''
+  try {
+    await save(file.value, s.base ?? '', text)
+    s.base = text.trim()
+  } catch (e) {
+    saveError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+function reload() {
+  saveError.value = ''
+  if (onDisk.value) showFile(paneState(props.id), onDisk.value)
+}
+function onSaveKey(e: KeyboardEvent) {
+  if (!file.value || e.code !== 'KeyS' || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  saveFile()
+}
+onMounted(() => { if (IS_DESKTOP) { refresh(); refreshFiles() } })
 
 const result = computed(() => results[props.id])
 const state = computed(() => runs[props.id])
@@ -72,7 +102,17 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 </script>
 
 <template>
-  <div class="query-pane">
+  <div class="query-pane" @keydown="onSaveKey">
+    <div v-if="file && !readonly" class="bar file-bar">
+      <span class="file-path">{{ file }}</span>
+      <span v-if="loaded && !onDisk" class="meta">Not in the folder</span>
+      <span v-else-if="stale" class="meta">Changed on disk</span>
+      <span v-else-if="dirty" class="meta">Not saved</span>
+      <span class="spacer" />
+      <button v-if="stale" class="pane-btn" @click="reload">{{ dirty ? 'Discard mine and reload' : 'Reload' }}</button>
+      <button class="pane-btn" :disabled="!dirty || !onDisk || stale" title="Save to the file (⌘S / Ctrl+S)" @click="saveFile">Save</button>
+    </div>
+    <p v-if="saveError" class="save-error">{{ saveError }}</p>
     <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
     <ParamInputs :sql="sql" :card-id="paneParams(id)" @change="(n, v) => setParamValue(paneParams(id), n, v)" @run="run" />
     <div class="bar">
@@ -113,6 +153,8 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); }
 .meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .spacer { flex: 1; }
+.file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.save-error { margin: 0; padding: 4px 8px; font-size: 11.5px; color: var(--error, #f85149); }
 .app-select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .results { flex: 1; overflow: auto; min-height: 0; }
 .error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }

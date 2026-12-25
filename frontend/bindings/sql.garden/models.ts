@@ -254,6 +254,25 @@ export interface MCPConfigStatus {
     "configured": boolean;
 }
 
+/**
+ * QueryFileEntry is a query file as the app lists it.
+ */
+export interface QueryFileEntry {
+    "path": string;
+    "name": string;
+    "description": string;
+    "dialect": string;
+    "tags": string[] | null;
+    "sql": string;
+
+    /**
+     * Where it runs until the user picks otherwise; an empty catalog means the
+     * workspace's own tables. An empty schema means a Postgres server.
+     */
+    "catalog": string;
+    "schema": string;
+}
+
 export interface QueryResult {
     "columns": string[] | null;
     "columnTypes": string[] | null;

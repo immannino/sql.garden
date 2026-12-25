@@ -5,6 +5,8 @@ package workspace
 // id is the file's path.
 
 import (
+	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path"
@@ -119,6 +121,41 @@ func (q QueryFile) encode() []byte {
 	}
 	b.WriteString(q.SQL + "\n")
 	return []byte(b.String())
+}
+
+// CardConnection is where a file's SQL runs until the user picks otherwise,
+// as the fields of a connection; nil for the workspace's own tables.
+func (q QueryFile) CardConnection() map[string]any { return q.cardConnection() }
+
+// ErrQueryChanged: the file no longer says what the app loaded.
+var ErrQueryChanged = errors.New("the file changed since you opened it")
+
+// SaveQuerySQL writes new SQL to an existing query file, keeping its header.
+// base is the SQL the app loaded; a file that says something else now isn't
+// overwritten. It returns the file's content as it is afterwards.
+func SaveQuerySQL(dir, rel, base, sql string) ([]byte, error) {
+	p := filepath.Join(dir, filepath.FromSlash(rel))
+	if !IsQueryPath(rel) || !inFolder(dir, p) {
+		return nil, fmt.Errorf("%s isn't a query file in this folder", rel)
+	}
+	if info, err := os.Lstat(p); err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%w: %s is gone", ErrQueryChanged, rel)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	q := parseQueryFile(rel, string(b))
+	switch sql = strings.TrimSpace(sql); q.SQL {
+	case sql:
+		return b, nil // saved already, by the file's card perhaps
+	case strings.TrimSpace(base):
+	default:
+		return nil, fmt.Errorf("%w: %s", ErrQueryChanged, rel)
+	}
+	q.SQL = sql
+	b = q.encode()
+	return b, writeFileAtomic(p, b)
 }
 
 // ReadQueries reads every query file, in path order. Links are skipped: a file

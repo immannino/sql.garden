@@ -10,6 +10,15 @@ Pick a pane type from its header menu:
 - **Chart:** A bar, line, scatter, or area chart sourced from a query pane.
 - **Schema:** Lists your tables and columns. Click **Query** on a table to insert a `SELECT` into a query pane. Its **⋯** button, or a right-click, also offers a row count and copying the table or column names. Nothing runs until you press **Run**.
 - **Canvas card:** Displays an existing query or chart node from the active canvas. Edits stay in sync in both places.
+- **Query files** (desktop): Lists the workspace folder's [query files](/guide/queries). See [Query files](#query-files).
+
+## Query files
+
+Click a file in a **Query files** pane to open it in a query pane. Nothing runs until you press **Run**. A `postgres` file is set to run on its first listed connection, and you can pick another.
+
+Press **Save**, or **Cmd+S** (**Ctrl+S** on Windows and Linux), to write your edits back. The header lines are kept, and a card for the same file updates too. If the file changed elsewhere since you opened it, the pane says so and offers to reload instead of overwriting it.
+
+A pane with unsaved text is never replaced: opening another file then adds a pane.
 
 ## Tabs
 
@@ -68,7 +77,7 @@ You can also press **Ctrl+B** (including on macOS), followed by:
 | **x** | Close the active pane |
 | **u** | Reopen the last closed pane |
 | **z** | Toggle pane zoom |
-| **1** **2** **3** **4** | Switch pane to Query, Chart, Schema, or Canvas card |
+| **1** **2** **3** **4** **5** | Switch pane to Query, Chart, Schema, Canvas card, or Query files (desktop) |
 | **d** | Toggle between Explore and Dashboard mode |
 | **c** | New Explore tab |
 | **n** / **p** | Next or previous Explore tab |

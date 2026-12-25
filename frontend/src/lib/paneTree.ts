@@ -1,7 +1,7 @@
 // The Explore tab's tiled layout: a tree of splits with panes at the leaves.
 // Kept free of Vue so the layout rules can be tested on their own.
 
-export type PaneView = 'query' | 'chart' | 'schema' | 'node'
+export type PaneView = 'query' | 'chart' | 'schema' | 'node' | 'files'
 export type SplitDir = 'row' | 'column'
 export type Direction = 'left' | 'right' | 'up' | 'down'
 
@@ -136,6 +136,6 @@ export function isTree(t: unknown): t is Tree {
   if (!t || typeof t !== 'object') return false
   const n = t as Partial<Split> & Partial<Pane>
   if (typeof n.id !== 'string') return false
-  if (n.kind === 'pane') return n.view === 'query' || n.view === 'chart' || n.view === 'schema' || n.view === 'node'
+  if (n.kind === 'pane') return n.view === 'query' || n.view === 'chart' || n.view === 'schema' || n.view === 'node' || n.view === 'files'
   return n.kind === 'split' && (n.dir === 'row' || n.dir === 'column') && typeof n.ratio === 'number' && isTree(n.a) && isTree(n.b)
 }
