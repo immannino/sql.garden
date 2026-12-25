@@ -189,7 +189,10 @@ func targetCanvas(cmd *cli.Command, dir string) (string, error) {
 	return m.Canvases[0], nil
 }
 
-type queryRef struct{ id, name, sql, connection string }
+type queryRef struct {
+	id, name, sql, connection string
+	server                    bool // its SQL is sent to the server as written
+}
 
 // findQuery finds a query node by id, or by name ignoring case.
 func findQuery(st workspace.State, ref string) (queryRef, error) {
@@ -199,7 +202,9 @@ func findQuery(st workspace.State, ref string) (queryRef, error) {
 			if n["kind"] != "query" {
 				continue
 			}
-			q := queryRef{str(n["id"]), str(n["name"]), str(n["sql"]), connectionOf(n)}
+			on, _ := n["connection"].(map[string]any)
+			server := str(on["catalog"]) != "" && str(on["schema"]) == ""
+			q := queryRef{str(n["id"]), str(n["name"]), str(n["sql"]), connectionOf(n), server}
 			if q.id == ref {
 				return q, nil
 			}
@@ -243,7 +248,7 @@ func str(v any) string { s, _ := v.(string); return s }
 func runCommand() *cli.Command {
 	return &cli.Command{
 		Name:      "run",
-		Usage:     "Run a query node, or SQL with -e, against the workspace's tables and views",
+		Usage:     "Run a query node, or SQL with -e, against the workspace's tables or a Postgres server",
 		ArgsUsage: "<query name or id>",
 		// A value may hold commas: one --param is one variable.
 		DisableSliceFlagSeparator: true,
@@ -252,12 +257,14 @@ func runCommand() *cli.Command {
 			&cli.StringFlag{Name: "execute", Aliases: []string{"e"}, Usage: "run this `SQL` instead of a query node"},
 			&cli.StringFlag{Name: "format", Aliases: []string{"f"}, Usage: "table, csv or json", Value: "table"},
 			&cli.IntFlag{Name: "limit", Usage: "print at most this many rows (0: all; the table format defaults to 100)", Value: -1},
+			&cli.StringFlag{Name: "on", Usage: "send the SQL to this saved Postgres `connection`, read-only"},
+			appDirFlag,
 		},
 		Action: runAction,
 	}
 }
 
-func runAction(_ context.Context, cmd *cli.Command) error {
+func runAction(ctx context.Context, cmd *cli.Command) error {
 	sqlText := cmd.String("execute")
 	if (sqlText == "") == (cmd.NArg() != 1) {
 		return exit(exitUsage, "usage: sqlgarden run <query name or id>, or sqlgarden run -e 'SQL'")
@@ -273,27 +280,44 @@ func runAction(_ context.Context, cmd *cli.Command) error {
 			limit = 100
 		}
 	}
-	dir, err := workspaceDir(cmd, "")
-	if err != nil {
-		return err
-	}
-	st, _, _, err := workspace.Read(dir)
-	if err != nil {
-		return exit(exitBroken, "%v", err)
+	on := cmd.String("on")
+	// SQL sent to a server needs no workspace.
+	var dir string
+	var st workspace.State
+	if sqlText == "" || on == "" {
+		var err error
+		if dir, err = workspaceDir(cmd, ""); err != nil {
+			return err
+		}
+		if st, _, _, err = workspace.Read(dir); err != nil {
+			return exit(exitBroken, "%v", err)
+		}
 	}
 	if sqlText == "" {
 		q, err := findQuery(st, cmd.Args().First())
 		if err != nil {
 			return exit(exitUsage, "%v", err)
 		}
-		if q.connection != "" {
-			return exit(exitFailed, "%q runs against the connection %s, which sqlgarden doesn't connect; run it in the app", q.name, q.connection)
+		switch {
+		case q.connection == "" && on != "":
+			return exit(exitUsage, "%q runs on the workspace's own tables; leave out --on", q.name)
+		case q.connection != "" && !q.server:
+			return exit(exitFailed, "%q runs against the connection %s through DuckDB, which sqlgarden doesn't connect; run it in the app", q.name, q.connection)
+		case q.connection != "" && on == "":
+			return exit(exitFailed, "%q runs on a server (%s); choose one of your saved connections with --on", q.name, q.connection)
 		}
 		sqlText = q.sql
 	}
-	sqlText, err = bindArgs(sqlText, cmd.StringSlice("param"))
+	dialect := params.DuckDB
+	if on != "" {
+		dialect = params.Postgres
+	}
+	sqlText, err := bindArgs(sqlText, cmd.StringSlice("param"), dialect)
 	if err != nil {
 		return exit(exitUsage, "%v", err)
+	}
+	if on != "" {
+		return runServer(ctx, cmd, on, sqlText, format, limit)
 	}
 	db, err := sql.Open("duckdb", "")
 	if err != nil {
@@ -312,7 +336,7 @@ func runAction(_ context.Context, cmd *cli.Command) error {
 }
 
 // bindArgs fills in a query's variables from --param name=value.
-func bindArgs(q string, args []string) (string, error) {
+func bindArgs(q string, args []string, dialect params.Dialect) (string, error) {
 	declared := map[string]bool{}
 	for _, p := range params.List(q) {
 		declared[p.Name] = true
@@ -332,7 +356,7 @@ func bindArgs(q string, args []string) (string, error) {
 		}
 		values[name] = value
 	}
-	return params.Bind(q, values, params.DuckDB)
+	return params.Bind(q, values, dialect)
 }
 
 // queryTable runs q and returns its columns and up to limit rows (0: all),

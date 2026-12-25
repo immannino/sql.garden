@@ -47,6 +47,15 @@ sqlgarden ls --kind query
 sqlgarden run "Big orders"
 ```
 
+## Run a saved query on a server
+
+Keep your monitoring queries in the workspace, and pick the database when you run one. The connection is one of [your own](/cli/connection), and the query runs read-only.
+
+```sh
+sqlgarden run "Slow queries" --on prod
+sqlgarden run "Slow queries" --on staging -f csv > slow.csv
+```
+
 ## Run tests in CI
 
 The fastest setup is the `ci` template, which includes a GitHub Actions workflow:
