@@ -70,6 +70,8 @@ func newRoot() *cli.Command {
 		Flags: []cli.Flag{
 			&cli.StringFlag{Name: "canvas", Usage: "only run tests on this canvas `folder`"},
 			&cli.BoolFlag{Name: "json", Usage: "print results as JSON"},
+			&cli.StringFlag{Name: "on", Usage: "run server tests on this saved Postgres `connection`, read-only"},
+			appDirFlag,
 		},
 		Action: testAction,
 	}

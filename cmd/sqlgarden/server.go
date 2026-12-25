@@ -46,31 +46,31 @@ func savedPostgres(cmd *cli.Command, name string) (appstate.Connection, error) {
 	return found, err
 }
 
-// runServer sends one statement to a Postgres server in a read-only
-// transaction and prints its rows.
-func runServer(ctx context.Context, cmd *cli.Command, name, query, format string, limit int) error {
+// connectServer opens one of the user's saved Postgres connections.
+func connectServer(ctx context.Context, cmd *cli.Command, name string) (*pgx.Conn, error) {
 	saved, err := savedPostgres(cmd, name)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	cfg, err := pgx.ParseConfig(saved.DSN)
 	if err != nil {
 		// pgx's message can quote the connection string.
-		return exit(exitFailed, "the connection string of %q couldn't be read", saved.Name)
+		return nil, exit(exitFailed, "the connection string of %q couldn't be read", saved.Name)
 	}
 	pg.Harden(cfg)
-
-	// Ctrl+C stops the query on the server too.
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
-	defer stop()
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return exit(exitFailed, "connecting to %s: %v", saved.Name, err)
+		return nil, exit(exitFailed, "connecting to %s: %v", saved.Name, err)
 	}
-	defer conn.Close(context.Background())
+	return conn, nil
+}
+
+// readServer sends one statement in its own read-only transaction, handing
+// each row to row until it returns false.
+func readServer(ctx context.Context, conn *pgx.Conn, query string, row func([]any) bool) (cols []string, more bool, err error) {
 	tx, err := conn.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	if err != nil {
-		return exit(exitFailed, "%v", err)
+		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback(context.Background()) }()
 
@@ -78,34 +78,50 @@ func runServer(ctx context.Context, cmd *cli.Command, name, query, format string
 	defer cancel()
 	rows, err := tx.Query(queryCtx, query)
 	if err != nil {
-		return exit(exitFailed, "%v", err)
+		return nil, false, err
 	}
 	defer rows.Close()
-	var cols []string
 	for _, f := range rows.FieldDescriptions() {
 		cols = append(cols, f.Name)
 	}
-	var result [][]any
-	more := false
 	for rows.Next() {
-		if limit > 0 && len(result) == limit {
-			more = true
-			break
-		}
 		vals, err := rows.Values()
 		if err != nil {
-			return exit(exitFailed, "%v", err)
+			return nil, false, err
+		}
+		if !row(vals) {
+			cancel() // don't wait for the rest
+			return cols, true, nil
+		}
+	}
+	rows.Close()
+	return cols, false, rows.Err()
+}
+
+// runServer sends one statement to a Postgres server, read-only, and prints
+// its rows.
+func runServer(ctx context.Context, cmd *cli.Command, name, query, format string, limit int) error {
+	// Ctrl+C stops the query on the server too.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	conn, err := connectServer(ctx, cmd, name)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(context.Background())
+	var result [][]any
+	cols, more, err := readServer(ctx, conn, query, func(vals []any) bool {
+		if limit > 0 && len(result) == limit {
+			return false
 		}
 		for i, v := range vals {
 			vals[i] = serverValue(v, format)
 		}
 		result = append(result, vals)
-	}
-	if more {
-		cancel() // don't wait for the rest
-		rows.Close()
-	} else if rows.Close(); rows.Err() != nil {
-		return exit(exitFailed, "%v", rows.Err())
+		return true
+	})
+	if err != nil {
+		return exit(exitFailed, "%v", err)
 	}
 	if err := printRows(out(cmd), errw(cmd), format, cols, result, len(result)); err != nil {
 		return err
