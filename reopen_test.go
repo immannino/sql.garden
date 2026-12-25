@@ -19,7 +19,7 @@ func reopenApp(t *testing.T) *App {
 	}
 	t.Cleanup(p.Close)
 	old := closeSettleDelay
-	closeSettleDelay = 20 * time.Millisecond
+	closeSettleDelay = 10 * time.Millisecond
 	t.Cleanup(func() { closeSettleDelay = old })
 	return &App{persist: p}
 }
@@ -51,7 +51,7 @@ func TestOpenWindowsAreSavedInFocusOrder(t *testing.T) {
 	if got := savedWindows(t, a); !slices.Contains(got, "/ws/ops") {
 		t.Fatalf("close saved before the delay: %v", got)
 	}
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 	if got := savedWindows(t, a); !slices.Equal(got, []string{"app", "/ws/sales"}) {
 		t.Fatalf("after closing ops: %v", got)
 	}
@@ -64,7 +64,7 @@ func TestQuittingKeepsEveryWindow(t *testing.T) {
 	a.quitting.Store(true) // ShouldQuit, before the windows close
 	a.windowClosed(1)
 	a.windowClosed(2)
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 	if got := savedWindows(t, a); !slices.Equal(got, []string{"app", "/ws/sales"}) {
 		t.Fatalf("quitting dropped windows: %v", got)
 	}
@@ -77,7 +77,7 @@ func TestAWindowClosedJustBeforeQuittingStaysClosed(t *testing.T) {
 	a.windowClosed(2) // ⌘W …
 	a.beginQuit()     // … then ⌘Q, within the settle delay
 	a.windowClosed(1)
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 	if got := savedWindows(t, a); !slices.Equal(got, []string{"app"}) {
 		t.Fatalf("got %v", got)
 	}
@@ -88,9 +88,9 @@ func TestClosingTheLastWindowKeepsIt(t *testing.T) {
 	a.bindWindow(1, "window-1", &session{store: appStore{}})
 	a.bindWindow(2, "window-2", folderSession("sales"))
 	a.windowClosed(1)
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 	a.windowClosed(2) // closing the last window quits the app
-	time.Sleep(100 * time.Millisecond)
+	time.Sleep(45 * time.Millisecond)
 	if got := savedWindows(t, a); !slices.Equal(got, []string{"/ws/sales"}) {
 		t.Fatalf("got %v", got)
 	}

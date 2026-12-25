@@ -22,7 +22,7 @@ import (
 // It polls file sizes and modification times (no OS file events): cheap for
 // a workspace's few hundred small files, and the same on every platform.
 
-const watchInterval = 500 * time.Millisecond
+var watchInterval = 500 * time.Millisecond
 
 // FilesChanged is the workspace:files-changed event's payload.
 type FilesChanged struct {
@@ -47,8 +47,10 @@ func watchFingerprint(dir string) fingerprint {
 			if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
 				return nil
 			}
-			rel, _ := filepath.Rel(dir, p)
-			add(filepath.ToSlash(rel))
+			if info, err := d.Info(); err == nil && !info.IsDir() {
+				rel, _ := filepath.Rel(dir, p)
+				fp[filepath.ToSlash(rel)] = [2]int64{info.Size(), info.ModTime().UnixNano()}
+			}
 			return nil
 		})
 	}
@@ -67,6 +69,18 @@ func dataPart(fp fingerprint) fingerprint {
 		}
 	}
 	return out
+}
+
+func fingerprintsEqual(a, b fingerprint) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k, v := range a {
+		if bv, ok := b[k]; !ok || bv != v {
+			return false
+		}
+	}
+	return true
 }
 
 func diffFingerprints(before, after fingerprint) []string {
@@ -135,7 +149,7 @@ func (s *folderStore) watch(stop <-chan struct{}, notify func([]string) bool) {
 		case <-t.C:
 		}
 		fp := watchFingerprint(s.dir)
-		if len(diffFingerprints(last, fp)) > 0 {
+		if !fingerprintsEqual(last, fp) {
 			last, settled = fp, false // still changing: wait for it to settle
 			continue
 		}

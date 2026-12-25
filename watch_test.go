@@ -14,6 +14,10 @@ import (
 // for the next notification (nil if none came).
 func watchFor(t *testing.T, fs *folderStore) func(d time.Duration) []string {
 	t.Helper()
+	oldInterval := watchInterval
+	watchInterval = 20 * time.Millisecond
+	t.Cleanup(func() { watchInterval = oldInterval })
+
 	var mu sync.Mutex
 	var got [][]string
 	stop := make(chan struct{})
@@ -35,7 +39,7 @@ func watchFor(t *testing.T, fs *folderStore) func(d time.Duration) []string {
 				return f
 			}
 			mu.Unlock()
-			time.Sleep(50 * time.Millisecond)
+			time.Sleep(5 * time.Millisecond)
 		}
 		return nil
 	}
@@ -50,7 +54,7 @@ func TestWatchIgnoresTheAppsOwnSaves(t *testing.T) {
 	if err := fs.SaveCanvasState(sampleCanvas); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(2 * time.Second); got != nil {
+	if got := next(150 * time.Millisecond); got != nil {
 		t.Fatalf("the app's own save was reported as an outside change: %v", got)
 	}
 }
@@ -71,11 +75,11 @@ func TestWatchReportsOutsideEditsOnce(t *testing.T) {
 	if err := os.WriteFile(q, []byte(strings.Replace(string(b), "SELECT 1", "SELECT 2", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := next(3 * time.Second)
+	got := next(1 * time.Second)
 	if !slices.Contains(got, "canvases/main/nodes/daily.query.sql (changed)") {
 		t.Fatalf("outside edit not reported: %v", got)
 	}
-	if again := next(1500 * time.Millisecond); again != nil {
+	if again := next(150 * time.Millisecond); again != nil {
 		t.Fatalf("reported twice: %v", again)
 	}
 
@@ -92,7 +96,7 @@ func TestWatchReportsOutsideEditsOnce(t *testing.T) {
 	if err := os.WriteFile(note, []byte("---\nid: m_agent\nname: agent\n---\nhi\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(3 * time.Second); !slices.Contains(got, "canvases/main/nodes/agent.note.md (new)") {
+	if got := next(1 * time.Second); !slices.Contains(got, "canvases/main/nodes/agent.note.md (new)") {
 		t.Fatalf("dropped file not reported: %v", got)
 	}
 }
@@ -115,7 +119,7 @@ func TestWatchData(t *testing.T) {
 	if err := a.SaveTableData(bg, "mine"); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(1500 * time.Millisecond); got != nil {
+	if got := next(150 * time.Millisecond); got != nil {
 		t.Fatalf("the app's table write was reported: %v", got)
 	}
 
@@ -128,7 +132,7 @@ func TestWatchData(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "data", "theirs.parquet"), b, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := next(3 * time.Second); !slices.Contains(got, "data/theirs.parquet (new)") {
+	if got := next(1 * time.Second); !slices.Contains(got, "data/theirs.parquet (new)") {
 		t.Fatalf("dropped parquet not reported: %v", got)
 	}
 
