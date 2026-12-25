@@ -242,6 +242,10 @@ func connectionCommand() *cli.Command {
 							c.ReadOnly, changed = cmd.Bool("read-only"), true
 						}
 						if wantsNewTarget(cmd) {
+							// New S3 flags are merged into the stored settings.
+							if strings.EqualFold(c.Type, "s3") && db.DSNUnreadable(c.ID) {
+								return exit(exitFailed, "couldn't read %s from the credential store, so it was left as it is", c.Name)
+							}
 							dsn, err := connectionTarget(cmd, strings.ToLower(c.Type), c.DSN)
 							if err != nil {
 								return err
@@ -663,6 +667,9 @@ func configCommand() *cli.Command {
 						return err
 					}
 					return withState(cmd, func(db *appstate.DB) error {
+						if db.SettingUnreadable(k.setting, k.field) {
+							return exit(exitFailed, "couldn't reach the credential store, so %s wasn't removed", name)
+						}
 						m, err := loadSetting(db, k.setting)
 						if err != nil {
 							return err

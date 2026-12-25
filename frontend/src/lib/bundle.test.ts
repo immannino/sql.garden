@@ -34,7 +34,7 @@ describe('codeItems', () => {
       { kind: 'chart', name: 'c', sql: 'SELECT 2' },
       { kind: 'chart', name: 'linked', sourceId: 'q', sql: '' },
       { kind: 'ingest', name: 'i', mode: 'generator', sql: 'INSERT INTO t SELECT 3', interval: 5 },
-      { kind: 'ingest', name: 'u', mode: 'url', url: 'https://example.com/a.csv', targetTable: 't' },
+      { kind: 'ingest', name: 'u', mode: 'ingestion', url: 'https://example.com/a.csv', targetTable: 't' },
       { kind: 'test', name: 't', sql: 'SELECT 4', interval: 120 },
       { kind: 'exercise', name: 'e', sql: 'SELECT 5', checks: [{ referenceSql: 'SELECT 6' }, { expression: 'sum(a)' }] },
       { kind: 'data', name: 'd', sourceSql: 'SELECT 7', columnCasts: { a: { type: 'DATE', expr: 'a::DATE' } } },

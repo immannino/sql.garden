@@ -17,7 +17,7 @@ Add `sql-garden` to your Claude Desktop config file:
 }
 ```
 
-You can also open **Settings → MCP** in sql.garden and click **Auto-configure Claude Desktop** to write this automatically.
+You can also open **Settings → MCP** in sql.garden and click **Auto-configure Claude Desktop** to write this automatically. It keeps your other servers, and leaves a file that isn't valid JSON unchanged.
 
 Restart Claude Desktop after saving.
 

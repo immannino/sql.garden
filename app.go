@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/base64"
@@ -903,8 +904,15 @@ func (a *App) WriteMCPToClaudeDesktop() error {
 	}
 
 	var cfg map[string]interface{}
-	if raw, err := os.ReadFile(path); err == nil {
-		_ = json.Unmarshal(raw, &cfg)
+	raw, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	// A config we can't read holds the user's other servers: leave it alone.
+	if len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &cfg); err != nil {
+			return fmt.Errorf("%s isn't valid JSON, so it was left as it is: %w", path, err)
+		}
 	}
 	if cfg == nil {
 		cfg = make(map[string]interface{})
@@ -1538,7 +1546,8 @@ func (a *App) IngestFromUrl(ctx context.Context, rawURL, tableName, conflictMode
 	// Check if the target table already exists.
 	var exists int
 	_ = a.sess(ctx).duck.QueryRowContext(a.ctx,
-		`SELECT COUNT(*) FROM information_schema.tables WHERE table_name = ?`, tableName,
+		`SELECT COUNT(*) FROM information_schema.tables
+		 WHERE table_catalog = current_database() AND table_schema = 'main' AND table_name = ?`, tableName,
 	).Scan(&exists)
 
 	var rowsAdded int64
@@ -1847,7 +1856,7 @@ func (a *App) uniqueTableName(ctx context.Context, base string) (string, error) 
 	name := base
 	for i := 1; i <= 100; i++ {
 		rows, err := a.sess(ctx).duck.QueryContext(a.ctx, fmt.Sprintf(
-			`SELECT 1 FROM information_schema.tables WHERE table_schema = 'main' AND table_name = '%s' LIMIT 1`,
+			`SELECT 1 FROM information_schema.tables WHERE table_catalog = current_database() AND table_schema = 'main' AND table_name = '%s' LIMIT 1`,
 			escapeSingleQuote(name),
 		))
 		if err != nil {

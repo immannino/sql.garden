@@ -343,6 +343,8 @@ Pan and zoom the viewport to center on a node.
 
 ## Import tools
 
+A table that already has the name is replaced only once the new data has loaded, so a failed import leaves it as it was.
+
 ### `import_file`
 Import a local file into DuckDB and add a table node to the canvas.
 

@@ -252,7 +252,10 @@ func (p *DB) SaveConnection(conn Connection) (Connection, error) {
 		conn.CreatedAt = time.Now().Unix()
 	}
 	dsnColumn, inKeyring := p.storeDSN(conn.ID, conn.DSN)
-	if inKeyring == 0 && p.secrets != nil {
+	if conn.DSN == "" && p.DSNUnreadable(conn.ID) {
+		// Empty because it couldn't be read, not because it was cleared.
+		inKeyring = 1
+	} else if inKeyring == 0 && p.secrets != nil {
 		// Empty DSN, or the store failed: make sure no stale secret is left behind.
 		_ = p.secrets.Delete(KeyringAccount(conn.ID))
 	}

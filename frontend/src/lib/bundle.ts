@@ -48,7 +48,7 @@ export function cleanNodes(raw: unknown[]): BundleNode[] {
     // A garbled connection stays one, so the card fails instead of running locally.
     if (node.connection !== undefined && node.connection !== null) {
       const c = node.connection as BundleNode
-      node.connection = { catalog: String(c?.catalog || 'unknown'), schema: String(c?.schema || 'main') }
+      node.connection = { catalog: String(c?.catalog || 'unknown'), schema: typeof c?.schema === 'string' ? c.schema : 'main' }
     }
     if (node.interval !== undefined && !(Number(node.interval) >= 0)) node.interval = 0
     if (node.columnCasts !== undefined) {
@@ -93,7 +93,7 @@ export function codeItems(nodes: BundleNode[]): CodeItem[] {
         add(n.sql, n.file ? 'Runs when you run it' : 'Runs when added', { runsAtOnce: !n.file })
         break
       case 'ingest':
-        if (n.mode === 'url') add(n.url && `${n.url} → ${n.targetTable || '?'}`, every(n.interval), { warnings: ['Uses files or the network', 'Changes data'] })
+        if (n.mode !== 'generator') add(n.url && `${n.url} → ${n.targetTable || '?'}`, every(n.interval), { warnings: ['Uses files or the network', 'Changes data'] })
         else add(n.sql, every(n.interval))
         break
       case 'test':

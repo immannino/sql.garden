@@ -75,7 +75,7 @@ An environment is a named set of variables (such as `dev` and `prod`). Switch th
 
 - The active environment resolves `{ env: NAME }` references in workspace connections. Any unset variable falls back to the app's process environment (note that apps launched from macOS Finder or the Dock inherit very few shell variables).
 - Switching environments reconnects active workspace connections with the new values and reruns the canvas ([Run All](/guide/nodes#run-all)).
-- Secret variables (marked secret, or named with `…PASSWORD`, `…TOKEN`, `…KEY`, etc.) are stored in your [credential store](#where-secrets-are-stored) and never displayed again in the app or CLI.
+- Secret variables (marked secret, or named with `…PASSWORD`, `…TOKEN`, `…KEY`, etc.) are stored in your [credential store](#where-secrets-are-stored) and never displayed again in the app or CLI. To stop keeping one secret, type its value again.
 
 Connections and environments are desktop-only. The [browser sandbox](/guide/installation#browser-sandbox) doesn't include the **Connections** tab; import files or URLs there instead.
 

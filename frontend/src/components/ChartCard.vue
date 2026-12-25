@@ -919,6 +919,9 @@ onMounted(() => {
   window.addEventListener('mousedown', closeExportMenu)
   if (props.node.sourceId) {
     if (queryResults[props.node.sourceId]) return
+    // A query file's card waits for Run, so a chart of it doesn't run it either.
+    const source = schemaStore.nodes.find((n) => n.id === props.node.sourceId)
+    if (source?.kind === 'query' && source.file) return
     if (isAppReady.value) { runLinked(); return }
     const stop = watch(isAppReady, (ready) => { if (ready) { stop(); runLinked() } })
     return
