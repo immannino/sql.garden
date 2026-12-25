@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { Connection } from '../../lib/connection'
 import AppSelect from '../AppSelect.vue'
-// The Explore tab (beta): queries, schema and charts in tiled panes. Ctrl+B
-// then a key splits, moves between, swaps and closes panes, as in tmux.
+// The Explore tab (beta): queries, schema and charts in tiled panes. Panes
+// take Rex's keys (lib/exploreKeys), and Ctrl+B then a key works as in tmux.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
-import { close, layout, neighbor, pane, setRatio, setView, split, type Direction, type Divider, type PaneView, type SplitDir } from '../../lib/paneTree'
+import { close, layout, neighbor, pane, setRatio, setView, split, spotOf, swap, type Direction, type Divider, type PaneView, type SplitDir } from '../../lib/paneTree'
+import { paneChord, type PaneChord } from '../../lib/exploreKeys'
+import { IS_MAC } from '../../lib/menus'
 import { newId, paneState, useExplore } from '../../composables/useExplore'
 import QueryPane from './QueryPane.vue'
 import SchemaPane from './SchemaPane.vue'
@@ -19,9 +21,10 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick } = useExplore()
+const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick, noteClosed, reopenPane } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
+const mod = IS_MAC ? '⌘' : 'Ctrl+'
 const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['schema', 'Schema'], ['node', 'Canvas card']]
 
 const geometry = computed(() => layout(tree.value))
@@ -61,9 +64,18 @@ function closePane(id = current.value.id) {
   const panes = geometry.value.panes
   const index = panes.findIndex((p) => p.id === id)
   cancel(id)
+  const spot = spotOf(tree.value, id)
+  if (spot) noteClosed(spot)
   tree.value = close(tree.value, id)
   focused.value = geometry.value.panes[Math.max(0, index - 1)].id
   zoomed.value = false
+}
+
+function reopen() {
+  const id = reopenPane(current.value.id)
+  if (!id) return
+  zoomed.value = false
+  focusPane(id)
 }
 
 function move(dir: Direction) {
@@ -108,7 +120,46 @@ function disarm() {
   clearTimeout(timer)
 }
 
+/** Does a chord; false leaves the key to whatever else wants it. */
+function act(chord: PaneChord): boolean {
+  switch (chord.do) {
+    case 'focus': move(chord.to); break
+    case 'cycle': {
+      const panes = geometry.value.panes
+      const at = panes.findIndex((p) => p.id === current.value.id)
+      focusPane(panes[(at + chord.by + panes.length) % panes.length].id)
+      zoomed.value = false
+      break
+    }
+    case 'zoom': zoomed.value = !zoomed.value; break
+    case 'new-tab': addTab(); break
+    case 'reopen': if (!dashboard.value) reopen(); break
+    case 'tab': stepTab(chord.by); break
+    case 'split': if (!dashboard.value) splitPane(chord.dir); break
+    case 'close':
+      // With one pane left there's nothing to close.
+      if (dashboard.value || geometry.value.panes.length < 2) return false
+      closePane()
+      focusPane(focused.value)
+      break
+    case 'move': {
+      const next = neighbor(geometry.value.panes, current.value.id, chord.to)
+      if (next && !dashboard.value) {
+        tree.value = swap(tree.value, current.value.id, next)
+        focusPane(current.value.id)
+      }
+    }
+  }
+  return true
+}
+
 function onKey(e: KeyboardEvent) {
+  const chord = paneChord(e, IS_MAC)
+  if (chord) {
+    disarm()
+    if (act(chord)) { e.preventDefault(); e.stopPropagation() }
+    return
+  }
   if (!armed.value) {
     if (e.ctrlKey && !e.metaKey && !e.altKey && e.code === 'KeyB') {
       e.preventDefault(); e.stopPropagation()
@@ -130,6 +181,7 @@ function onKey(e: KeyboardEvent) {
   else if (e.key === '\\' || e.key === '|' || e.key === '%') splitPane('row')
   else if (e.key === '-' || e.key === '"') splitPane('column')
   else if (e.code === 'KeyX') closePane()
+  else if (e.code === 'KeyU') reopen()
   else if (/^[1234]$/.test(e.key)) tree.value = setView(tree.value, current.value.id, VIEWS[Number(e.key) - 1][0])
 }
 
@@ -177,16 +229,16 @@ function drag(d: Divider, e: PointerEvent) {
       >
         <header v-if="dashboard">
           <span class="title">{{ p.view === 'query' ? title(p.id) : p.view === 'node' ? cardName(p.id) : viewName(p.view) }}</span>
-          <button title="Zoom (Ctrl+B z)" aria-label="Zoom pane" @click="focused = p.id; zoomed = !zoomed">⤢</button>
+          <button :title="`Zoom (${mod}Shift+Enter)`" aria-label="Zoom pane" @click="focused = p.id; zoomed = !zoomed">⤢</button>
         </header>
         <header v-else>
           <AppSelect :value="p.view" aria-label="Pane type" @change="tree = setView(tree, p.id, ($event.target as HTMLSelectElement).value as PaneView)">
             <option v-for="[value, label] in VIEWS" :key="value" :value="value">{{ label }}</option>
           </AppSelect>
           <span class="title">{{ title(p.id) }}</span>
-          <button title="Split right (Ctrl+B \)" aria-label="Split right" @click="splitPane('row', p.id)">◫</button>
-          <button title="Split down (Ctrl+B -)" aria-label="Split down" @click="splitPane('column', p.id)">⊟</button>
-          <button title="Close pane (Ctrl+B x)" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
+          <button :title="`Split right (${mod}D)`" aria-label="Split right" @click="splitPane('row', p.id)">◫</button>
+          <button :title="`Split down (${mod}Shift+D)`" aria-label="Split down" @click="splitPane('column', p.id)">⊟</button>
+          <button :title="`Close pane (${mod}W)`" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
         </header>
         <div class="body">
           <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" />
@@ -221,7 +273,7 @@ function drag(d: Divider, e: PointerEvent) {
           <option :value="300">5m</option>
         </AppSelect>
       </label>
-      <span v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>z</kbd> zoom · <kbd>d</kbd> {{ dashboard ? 'explore' : 'dashboard' }} · <kbd>c</kbd> new tab · <kbd>n</kbd>/<kbd>p</kbd> next/previous tab<template v-if="!dashboard"> · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema <kbd>4</kbd> canvas card</template></span>
+      <span v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>z</kbd> zoom · <kbd>d</kbd> {{ dashboard ? 'explore' : 'dashboard' }} · <kbd>c</kbd> new tab · <kbd>n</kbd>/<kbd>p</kbd> next/previous tab<template v-if="!dashboard"> · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>u</kbd> reopen · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema <kbd>4</kbd> canvas card</template></span>
       <span v-else>{{ dashboard ? 'View only' : 'Beta' }} · <kbd>Ctrl+B</kbd> for pane keys</span>
     </footer>
   </div>

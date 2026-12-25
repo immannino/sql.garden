@@ -41,7 +41,24 @@ For Postgres, pick the connection itself (such as **prod (Postgres)**) to [run n
 
 ## Keyboard shortcuts
 
-Press **Ctrl+B** (including on macOS), followed by:
+Panes take the same keys as [Rex](https://www.superlogical.com/rex)'s defaults. Use **Cmd** on macOS and **Ctrl** elsewhere:
+
+| Key | Action |
+|---|---|
+| **Cmd+D** | Split right |
+| **Cmd+Shift+D** | Split down |
+| **Cmd+Option+arrows** | Focus the pane in that direction |
+| **Cmd+]** / **Cmd+[** | Focus the next or previous pane |
+| **Cmd+Option+Shift+arrows** | Move the pane in that direction |
+| **Cmd+Shift+Enter** | Toggle pane zoom |
+| **Cmd+W** | Close the pane (the last one stays) |
+| **Cmd+Shift+T** | Reopen the last closed pane, with what it held |
+| **Cmd+T** | New Explore tab |
+| **Cmd+Shift+]** / **Cmd+Shift+[** | Next or previous Explore tab |
+
+A web browser keeps **Cmd+W**, **Cmd+T** and **Cmd+Shift+T** for itself, so in the web sandbox use the keys below.
+
+You can also press **Ctrl+B** (including on macOS), followed by:
 
 | Key | Action |
 |---|---|
@@ -49,6 +66,7 @@ Press **Ctrl+B** (including on macOS), followed by:
 | **\\** | Split right |
 | **-** | Split down |
 | **x** | Close the active pane |
+| **u** | Reopen the last closed pane |
 | **z** | Toggle pane zoom |
 | **1** **2** **3** **4** | Switch pane to Query, Chart, Schema, or Canvas card |
 | **d** | Toggle between Explore and Dashboard mode |

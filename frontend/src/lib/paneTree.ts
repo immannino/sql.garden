@@ -61,8 +61,46 @@ export function close(tree: Tree, paneId: string): Tree {
   })
 }
 
+/** Where a pane sat: the split it shared, and which node was on the other side. */
+export interface Spot { pane: Pane; split: string; sibling: string; dir: SplitDir; ratio: number; first: boolean }
+
+export function spotOf(tree: Tree, paneId: string): Spot | null {
+  if (tree.kind !== 'split') return null
+  for (const [mine, other, first] of [[tree.a, tree.b, true], [tree.b, tree.a, false]] as const) {
+    if (mine.kind === 'pane' && mine.id === paneId) {
+      return { pane: mine, split: tree.id, sibling: other.id, dir: tree.dir, ratio: tree.ratio, first }
+    }
+  }
+  return spotOf(tree.a, paneId) ?? spotOf(tree.b, paneId)
+}
+
+/** Puts a closed pane back where it was, or null when that place is gone. */
+export function restore(tree: Tree, spot: Spot): Tree | null {
+  let found = false
+  const out = map(tree, (t) => {
+    if (found || t.id !== spot.sibling) return t
+    found = true
+    const [a, b] = spot.first ? [spot.pane, t] : [t, spot.pane]
+    return { kind: 'split', id: spot.split, dir: spot.dir, ratio: spot.ratio, a, b }
+  })
+  return found ? out : null
+}
+
 export function setView(tree: Tree, paneId: string, view: PaneView): Tree {
   return map(tree, (t) => (t.kind === 'pane' && t.id === paneId ? { ...t, view } : t))
+}
+
+/** Trades two panes' places; each keeps what it shows. */
+export function swap(tree: Tree, one: string, other: string): Tree {
+  const panes = layout(tree).panes
+  const a = panes.find((p) => p.id === one)
+  const b = panes.find((p) => p.id === other)
+  if (!a || !b) return tree
+  return map(tree, (t) => {
+    if (t.kind !== 'pane') return t
+    if (t.id === one) return pane(b.id, b.view)
+    return t.id === other ? pane(a.id, a.view) : t
+  })
 }
 
 export function setRatio(tree: Tree, splitId: string, ratio: number): Tree {

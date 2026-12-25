@@ -6,7 +6,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
 import { useDuckDB, type QueryResult } from './useDuckDB'
-import { isTree, pane, split, type Tree } from '../lib/paneTree'
+import { isTree, pane, restore, split, type Spot, type Tree } from '../lib/paneTree'
 
 export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string }
 
@@ -146,6 +146,21 @@ function addTab() {
   activeId.value = tab.id
 }
 
+// Panes closed from each tab, newest last. Their SQL and results stay in
+// states and results, so reopening one brings them back.
+const closed: Record<string, Spot[]> = {}
+function noteClosed(spot: Spot) {
+  (closed[activeId.value] ??= []).push(spot)
+}
+
+/** Puts the tab's last closed pane back, beside `beside` if its place is gone. */
+function reopenPane(beside: string): string | undefined {
+  const spot = closed[activeId.value]?.pop()
+  if (!spot) return
+  tree.value = restore(tree.value, spot) ?? split(tree.value, beside, 'row', spot.pane, newId('split'))
+  return spot.pane.id
+}
+
 /** Closes a tab, stopping its queries. The last one stays. */
 function closeTab(id: string) {
   const i = tabs.value.findIndex((t) => t.id === id)
@@ -155,6 +170,7 @@ function closeTab(id: string) {
     delete states[p]; delete results[p]; delete runs[p]; delete every[p]
   }
   delete tabTimers[id]
+  delete closed[id]
   const wasActive = activeId.value === id
   tabs.value.splice(i, 1)
   if (wasActive) activeId.value = tabs.value[Math.max(0, i - 1)].id
@@ -184,6 +200,7 @@ function load(workspaceKey: string) {
   const key = `explore:v1:${workspaceKey}`
   if (key === storageKey) return
   storageKey = key
+  for (const id of Object.keys(closed)) delete closed[id]
   for (const id of Object.keys(states)) delete states[id]
   for (const id of Object.keys(results)) delete results[id]
   for (const id of Object.keys(runs)) { cancel(id); delete runs[id] }
@@ -218,5 +235,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, every, tabEvery, tick }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, every, tabEvery, tick, noteClosed, reopenPane }
 }
