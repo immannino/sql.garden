@@ -259,6 +259,19 @@ describe('drag', () => {
   })
 })
 
+describe('undo history', () => {
+  it('a click that moves nothing keeps undo and redo', async () => {
+    seed(); await mountCanvas()
+    store.removeNode('m1')
+    store.undo()
+    const undoBefore = store.canUndo
+    await cardDown('q2', 0, 0)
+    winMouse('mouseup', 0, 0)
+    expect(store.canRedo).toBe(true)
+    expect(store.canUndo).toBe(undoBefore)
+  })
+})
+
 // ── Pan / zoom ────────────────────────────────────────────────────────────────
 describe('pan & zoom', () => {
   it('middle-button drag on empty canvas pans', async () => {

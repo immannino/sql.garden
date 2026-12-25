@@ -10,11 +10,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -1916,9 +1918,32 @@ func normalizeValue(v any) any {
 	case duckdb.Decimal:
 		// Otherwise it reaches the frontend as {Width, Scale, Value}.
 		return val.Float64()
+	case float32:
+		return finite(float64(val), val)
+	case float64:
+		return finite(val, val)
+	case []any:
+		for i := range val {
+			val[i] = normalizeValue(val[i])
+		}
+		return val
+	case map[string]any:
+		for k := range val {
+			val[k] = normalizeValue(val[k])
+		}
+		return val
 	default:
 		return val
 	}
+}
+
+// finite returns v, or f as text when it's NaN or infinite: JSON has no number
+// for those, so one would fail the whole result.
+func finite(f float64, v any) any {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return strconv.FormatFloat(f, 'g', -1, 64)
+	}
+	return v
 }
 
 func isCsvPath(path string) bool {

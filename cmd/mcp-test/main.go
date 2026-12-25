@@ -920,6 +920,17 @@ func (r *runner) runAll() {
 		return nil
 	})
 
+	r.run("run_query: NaN and infinity come back as text", func() error {
+		resp, _, err := r.call("run_query", map[string]any{"sql": "SELECT 'nan'::DOUBLE AS a, 'inf'::DOUBLE AS b"})
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(resp, `"NaN"`) || !strings.Contains(resp, `"+Inf"`) {
+			return fmt.Errorf("want NaN and +Inf in the rows, got %q", resp)
+		}
+		return nil
+	})
+
 	r.run("a failed import leaves the table of that name alone", func() error {
 		if _, _, err := r.call("import_csv_data", map[string]any{"csv_text": "x\n7\n", "table_name": "mcp_keep"}); err != nil {
 			return err

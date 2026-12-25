@@ -174,8 +174,11 @@ async function processFileItem(item: FileImportItem) {
 async function runQueue() {
   if (isProcessing.value) return
   isProcessing.value = true
-  for (const item of items.value.filter((i) => i.status === 'queued')) {
-    if (item.kind === 'db' && !item.ready) continue
+  // Looked up each time round, so files added while this runs are imported too.
+  const seen = new Set<string>()
+  const next = () => items.value.find((i) => i.status === 'queued' && !seen.has(i.key) && (i.kind !== 'db' || i.ready))
+  for (let item = next(); item; item = next()) {
+    seen.add(item.key)
     if (item.kind === 'path') await processPathItem(item)
     else if (item.kind === 'url') await processUrlItem(item)
     else if (item.kind === 'file') await processFileItem(item)
@@ -189,23 +192,23 @@ function startDbImport(item: DbImportItem) { item.ready = true; runQueue() }
 async function enqueuePaths(paths: string[]) {
   const DROPPABLE = /\.(csv|tsv|txt|parquet|json|jsonl|sqlite|db|duckdb)$/i
   const filtered = paths.filter((p) => DROPPABLE.test(p))
-  const newItems: ImportItem[] = filtered.map((filePath) => {
+  // Pushed one at a time, so each name is taken before the next is chosen.
+  for (const filePath of filtered) {
     const name = basename(filePath)
-    if (/\.(sqlite|db|duckdb)$/i.test(name)) {
-      return { kind: 'db' as const, key: `${filePath}-${Date.now()}`, filePath, displayName: name, prefix: '', ready: false, status: 'queued' as DbStatus, tables: [], tablesImported: 0 }
-    }
-    return { kind: 'path' as const, key: `${filePath}-${Date.now()}`, filePath, displayName: name, tableName: uniqueName(sanitize(name)), status: 'queued' as Status }
-  })
-  items.value.push(...newItems); runQueue()
+    const key = `${filePath}-${Date.now()}-${items.value.length}`
+    items.value.push(/\.(sqlite|db|duckdb)$/i.test(name)
+      ? { kind: 'db', key, filePath, displayName: name, prefix: '', ready: false, status: 'queued', tables: [], tablesImported: 0 }
+      : { kind: 'path', key, filePath, displayName: name, tableName: uniqueName(sanitize(name)), status: 'queued' })
+  }
+  runQueue()
 }
 
 function enqueueFiles(files: File[]) {
   const ACCEPTED = /\.(csv|tsv|txt|parquet|json|jsonl)$/i
-  const newItems: FileImportItem[] = files.filter((f) => ACCEPTED.test(f.name)).map((file) => ({
-    kind: 'file' as const, key: `file-${Date.now()}-${file.name}`, file,
-    tableName: uniqueName(sanitize(file.name)), status: 'queued' as Status,
-  }))
-  items.value.push(...newItems); runQueue()
+  for (const file of files.filter((f) => ACCEPTED.test(f.name))) {
+    items.value.push({ kind: 'file', key: `file-${Date.now()}-${items.value.length}-${file.name}`, file, tableName: uniqueName(sanitize(file.name)), status: 'queued' })
+  }
+  runQueue()
 }
 
 async function openNativeDialog() {

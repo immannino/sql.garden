@@ -1051,7 +1051,10 @@ func (a *App) toolRunQuery(ctx context.Context, sql string) string {
 	if truncated {
 		out["note"] = fmt.Sprintf("showing first %d of %d rows", maxRows, result.RowCount)
 	}
-	b, _ := json.Marshal(out)
+	b, err := json.Marshal(out)
+	if err != nil {
+		return "error: the result can't be written as JSON: " + err.Error()
+	}
 	return string(b)
 }
 
