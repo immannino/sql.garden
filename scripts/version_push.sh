@@ -3,7 +3,7 @@
 # the tag (which triggers the Release workflow).
 set -euo pipefail
 
-VERSION=v0.7.0   # git tag and in-app version (app.go appVersion)
+VERSION=v0.8.0   # git tag and in-app version (app.go appVersion)
 NUM=${VERSION#v} # numeric form required by macOS/Windows metadata
 
 sed -i '' "s/const appVersion = \".*\"/const appVersion = \"$VERSION\"/" app.go
