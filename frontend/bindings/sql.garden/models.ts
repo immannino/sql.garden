@@ -365,6 +365,26 @@ export interface SchemaInfo {
     "name": string;
 }
 
+/**
+ * SharedChanges is what a sync would do.
+ */
+export interface SharedChanges {
+    /**
+     * the repository's commit this describes
+     */
+    "commit": string;
+
+    /**
+     * files that would be updated
+     */
+    "incoming": string[] | null;
+
+    /**
+     * files changed here and there
+     */
+    "conflicts": string[] | null;
+}
+
 export interface TableInfo {
     "name": string;
 

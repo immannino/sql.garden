@@ -29,6 +29,7 @@ export type {
     S3Object,
     SampleDataset,
     SchemaInfo,
+    SharedChanges,
     TableInfo,
     UpdateInfo,
     WorkspaceConnection,

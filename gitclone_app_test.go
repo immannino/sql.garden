@@ -119,3 +119,81 @@ func TestCloneWorkspace(t *testing.T) {
 		t.Fatal("it was left behind")
 	}
 }
+
+func TestSyncKeepsYourEdits(t *testing.T) {
+	repo := repoWith(t, map[string]string{"theirs.sql": "1", "both.sql": "1", "mine.sql": "1", "gone.sql": "1", "kept.sql": "1", "same.sql": "1", ".gitignore": "local.sql\n"})
+	defer func(old string) { gitProtocols = old }(gitProtocols)
+	gitProtocols = "file"
+	dir := filepath.Join(t.TempDir(), "clone")
+	if err := gitClone(bg, repo, dir); err != nil {
+		t.Fatal(err)
+	}
+	write := func(root, name, body string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func() {
+		for _, args := range [][]string{{"add", "-A"}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "y"}} {
+			if _, err := git(bg, repo, args...); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// Upstream changes five files and adds one; here, four change and one is new.
+	for _, f := range []string{"theirs.sql", "both.sql", "kept.sql", "same.sql", "new.sql"} {
+		write(repo, f, "2")
+	}
+	os.Remove(filepath.Join(repo, "gone.sql"))
+	// Upstream starts tracking a file that is ignored, and present, here.
+	write(repo, "local.sql", "2")
+	if _, err := git(bg, repo, "add", "-f", "local.sql"); err != nil {
+		t.Fatal(err)
+	}
+	commit()
+	write(dir, "local.sql", "mine")
+	write(dir, "both.sql", "mine")
+	write(dir, "kept.sql", "mine")
+	write(dir, "same.sql", "2")
+	write(dir, "mine.sql", "mine")
+	write(dir, "draft.sql", "mine")
+
+	if _, err := git(bg, dir, "fetch", "--quiet"); err != nil {
+		t.Fatal(err)
+	}
+	head, err := git(bg, dir, "rev-parse", "@{upstream}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	head = strings.TrimSpace(head)
+	changes, _, err := sharedChanges(bg, dir, head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"gone.sql", "new.sql", "theirs.sql"}; !slices.Equal(changes.Incoming, want) {
+		t.Fatalf("incoming %v", changes.Incoming)
+	}
+	if want := []string{"both.sql", "kept.sql", "local.sql"}; !slices.Equal(changes.Conflicts, want) {
+		t.Fatalf("conflicts %v", changes.Conflicts)
+	}
+	if err := applyShared(bg, dir, head, []string{"both.sql"}, nil); err == nil {
+		t.Fatal("replaced a file the user wasn't asked about")
+	}
+	if err := applyShared(bg, dir, head, changes.Conflicts, []string{"kept.sql", "local.sql"}); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"theirs.sql": "2", "both.sql": "2", "new.sql": "2", "same.sql": "2", "kept.sql": "mine", "local.sql": "mine", "mine.sql": "mine", "draft.sql": "mine", "gone.sql": ""} {
+		got, _ := os.ReadFile(filepath.Join(dir, name))
+		if string(got) != want {
+			t.Errorf("%s = %q, want %q", name, got, want)
+		}
+	}
+	// What's left as edits is exactly the user's own work.
+	status, _ := git(bg, dir, "status", "--porcelain")
+	if status != " M kept.sql\n M local.sql\n M mine.sql\n?? draft.sql\n" {
+		t.Errorf("status %q", status)
+	}
+	if after, _ := git(bg, dir, "rev-parse", "HEAD"); strings.TrimSpace(after) != head {
+		t.Error("not at their commit")
+	}
+}

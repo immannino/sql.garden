@@ -22,6 +22,7 @@ import TestsPanel from './components/TestsPanel.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import DatasetPickerModal from './components/DatasetPickerModal.vue'
 import CloneModal from './components/CloneModal.vue'
+import SyncModal from './components/SyncModal.vue'
 import ChartPropertiesPanel from './components/ChartPropertiesPanel.vue'
 import ChartPreviewModal from './components/ChartPreviewModal.vue'
 import ImportReviewModal from './components/ImportReviewModal.vue'
@@ -92,6 +93,25 @@ const showSettings = ref(false)
 const settingsInitialTab = ref<'appearance' | 'mcp' | 'updates' | undefined>(undefined)
 const showDatasetPicker = ref(false)
 const showCloneModal = ref(false)
+const showSyncModal = ref(false)
+// The folder has to hold what's on screen before it's compared, and nothing
+// may write to it while a sync is being chosen.
+async function openSync() {
+  if (showSyncModal.value) return
+  try {
+    await saveAndStopAutoSave()
+  } catch (e) {
+    startAutoSave()
+    window.alert(`The canvas couldn't be saved, so the workspace wasn't checked.\n\n${e}`)
+    return
+  }
+  showSyncModal.value = true
+}
+function closeSync() {
+  showSyncModal.value = false
+  startAutoSave()
+}
+const reloadWindow = () => window.location.reload()
 // Cloning first means autosave only stops for the switch itself.
 function openClonedWorkspace(path: string) {
   showCloneModal.value = false
@@ -1827,6 +1847,7 @@ onMounted(async () => {
     const ws = await import('../bindings/sql.garden/app')
     commands['workspace-open'] = () => { switchWorkspace(() => ws.OpenWorkspaceFolder()) }
     commands['workspace-open-git'] = () => { showCloneModal.value = true }
+    commands['workspace-sync'] = () => { openSync() }
     commands['workspace-save-as'] = () => { saveAsWorkspace() }
     commands['workspace-close'] = () => { switchWorkspace(() => ws.CloseWorkspaceFolder()) }
     openRecentWorkspace = (path) => { if (path) switchWorkspace(() => ws.OpenWorkspacePath(path)) }
@@ -2333,6 +2354,7 @@ onUnmounted(async () => {
     />
 
     <!-- Dataset picker modal -->
+    <SyncModal v-if="showSyncModal" @close="closeSync" @synced="reloadWindow" />
     <CloneModal v-if="showCloneModal" @close="showCloneModal = false" @cloned="openClonedWorkspace" />
     <DatasetPickerModal
       v-if="showDatasetPicker"
