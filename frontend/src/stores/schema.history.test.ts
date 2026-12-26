@@ -31,3 +31,15 @@ describe('duplicate', () => {
     expect(new Set(ids).size).toBe(3)
   })
 })
+
+describe('removing several', () => {
+  it('is one undo step, and nothing to remove is none', () => {
+    const s = useSchemaStore()
+    s.addMarkdownNode(note('one'))
+    s.addMarkdownNode(note('two'))
+    s.removeNodes(['one', 'two'])
+    s.removeNode('one')
+    s.undo()
+    expect(s.nodes.map((n) => n.id)).toEqual(['one', 'two'])
+  })
+})

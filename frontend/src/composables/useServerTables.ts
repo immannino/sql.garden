@@ -21,8 +21,11 @@ export function readsTable(sql: string, name: string): boolean {
   const code = sql.replace(/--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g, ' ')
   const n = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const quoted = `"${n.replace(/"/g, '""')}"`
-  const bare = /^[A-Za-z_]\w*$/.test(name) ? `|${n}(?![\\w"])` : ''
-  return new RegExp(`(?:\\b(?:from|join|table|describe|summarize|pivot|unpivot)\\s+|,\\s*)(?:${quoted}${bare})`, 'i').test(code)
+  const bare = /^[A-Za-z_]\w*$/.test(name) ? `|${n}(?![\\w".])` : ''
+  // What may come before it in a FROM list: tables or functions, maybe aliased.
+  // A comma anywhere else separates columns or values.
+  const item = `(?:"(?:[^"]|"")*"|[\\w.]+)(?:\\s*\\([^()]*\\))?(?:\\s+(?:as\\s+)?(?!(?:where|group|order|having|limit|join|on|union|window|qualify)\\b)\\w+)?`
+  return new RegExp(`\\b(?:from|join|table|describe|summarize|pivot|unpivot)\\s+(?:${item}\\s*,\\s*)*(?:${quoted}${bare})`, 'i').test(code)
 }
 
 /** Fills a card's table from its server; refresh pulls it again. */

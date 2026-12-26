@@ -328,10 +328,11 @@ async function syncConnections() {
   await loadConnections()
   const now = new Map(connections.value.map((c) => [c.id, c]))
   for (const id of [...connectedIds.value]) {
-    if (!now.has(id)) await disconnect(id, before.get(id))
+    // 'ws:' entries are the folder's, not saved ones: they aren't gone.
+    if (!id.startsWith('ws:') && !now.has(id)) await disconnect(id, before.get(id))
   }
   for (const id of Object.keys(connectErrors)) {
-    if (!now.has(id)) delete connectErrors[id]
+    if (!id.startsWith('ws:') && !now.has(id)) delete connectErrors[id]
   }
   for (const c of connections.value) {
     const old = before.get(c.id)

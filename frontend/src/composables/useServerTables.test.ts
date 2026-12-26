@@ -14,4 +14,13 @@ describe('readsTable', () => {
       expect(readsTable(sql, 'recent'), sql).toBe(false)
     }
   })
+
+  it('takes a comma as a table list only after FROM', () => {
+    for (const sql of ['select * from a, recent', 'select * from a x, b as y, recent', "from read_csv('a.csv'), recent", 'select * from "a b", recent r where 1']) {
+      expect(readsTable(sql, 'recent'), sql).toBe(true)
+    }
+    for (const sql of ['select name, recent from a', 'select * from a order by x, recent', 'select coalesce(x, recent) from a', 'select * from a where id in (1, recent)', 'select * from recent.other']) {
+      expect(readsTable(sql, 'recent'), sql).toBe(false)
+    }
+  })
 })

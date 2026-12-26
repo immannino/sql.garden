@@ -2,6 +2,7 @@
 import { useQueryFiles } from './composables/useQueryFiles'
 import { boundSql, copyParamValues, loadParams } from './composables/useParams'
 import { runAll } from './composables/useRunAll'
+import { useQueryBridge } from './composables/useQueryBridge'
 import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
@@ -558,6 +559,9 @@ const queryPanelRef = ref<InstanceType<typeof QueryPanel> | null>(null)
 const importModalRef = ref<InstanceType<typeof ImportModal> | null>(null)
 const webFileInputRef = ref<HTMLInputElement | null>(null)
 const showQuery = ref(true)
+// A card sending a query opens the panel to show it.
+const { pendingQuery } = useQueryBridge()
+watch(pendingQuery, (q) => { if (q !== null) showQuery.value = true })
 const showSidebar = ref(true)
 const showAssertions = ref(false)
 const showTests = ref(false)

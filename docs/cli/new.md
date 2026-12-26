@@ -52,7 +52,7 @@ Shared across all node subcommands:
 
 | Option | Description | Default |
 |---|---|---|
-| `--source <query>` | Source query node name or ID (required) | |
+| `--source <query>` | Source query node name or ID, on the same canvas as the chart (required) | |
 | `--type <type>` | Chart type (`barY`, `barX`, `lineY`, `areaY`, `dot`, `pie`, `table`, etc.) | `barY` |
 | `-x <column>` | X-axis column | |
 | `-y <column>` | Y-axis column | |
@@ -86,7 +86,7 @@ sqlgarden new test "Every trade has a fill" --canvas recon --sql "
 
 ## Exit status
 
-`0` on success; `2` for a missing name or option, unknown canvas, or a chart `--source` that doesn't match exactly one query.
+`0` on success; `2` for a missing name or option, unknown canvas, or a chart `--source` that doesn't match exactly one query on its canvas.
 
 ## See also
 

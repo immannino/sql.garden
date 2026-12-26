@@ -166,6 +166,13 @@ func AddCanvas(dir, name string) (string, error) {
 		list = &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
 		root.Content = append(root.Content, scalar("canvases"), list)
 	}
+	switch {
+	case list.Kind == yaml.SequenceNode:
+	case list.Tag == "!!null": // "canvases:" with nothing under it
+		*list = yaml.Node{Kind: yaml.SequenceNode}
+	default:
+		return "", fmt.Errorf("garden.yml: canvases must be a list")
+	}
 	used := map[string]bool{}
 	for _, f := range list.Content {
 		used[f.Value] = true

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeItems, parseBundle, sqlWarnings } from './bundle'
+import { codeItems, parseBundle, sqlWarnings, cleanNodes } from './bundle'
 
 const bundle = (...nodes: unknown[]) => parseBundle(JSON.stringify({ version: 1, nodes }))
 
@@ -67,4 +67,18 @@ describe('sqlWarnings', () => {
     ['SELECT a FROM orders -- COPY, DROP', []],
     ['SELECT region, sum(amount) FROM "orders" GROUP BY 1', []],
   ])('%s', (sql, want) => expect(sqlWarnings(sql)).toEqual(want))
+})
+
+describe('data cards', () => {
+  it('say which connection a refresh runs against', () => {
+    const nodes = cleanNodes([{ kind: 'data', name: 'd', sourceSql: 'SELECT 1', sourceConnection: { catalog: 'prod', schema: '' } }])
+    expect(codeItems(nodes)[0].warnings[0]).toMatch(/Runs against .*prod/)
+  })
+})
+
+describe('server connections', () => {
+  it('keep their empty schema through cleaning', () => {
+    const [n] = cleanNodes([{ kind: 'query', name: 'q', sql: 'SELECT 1', connection: { catalog: 'prod', schema: '' } }])
+    expect(n.connection).toEqual({ catalog: 'prod', schema: '' })
+  })
 })
