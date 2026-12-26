@@ -28,6 +28,8 @@ Execute a SQL query and return the results.
 |-----------|------|----------|-------------|
 | `sql` | string | ✓ | SQL to execute |
 
+`NaN` and infinite numbers are returned as the text `NaN`, `+Inf` and `-Inf`.
+
 Mutations on saved tables (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE`, etc.) are persisted. `DROP TABLE` also removes the table's saved data file.
 
 ---
