@@ -118,7 +118,7 @@ watch(isFullscreen, (v) => {
 
 const schemaStore = useSchemaStore()
 const { query, exec, getTableInfo, queryPreview } = useDuckDB()
-const { sqlSchema } = useSchemaCompletions()
+const { sqlSchema, onServer } = useSchemaCompletions(() => props.node.connection)
 const { results: queryResults, setResult } = useQueryResults()
 const { isAppReady } = useAppReady()
 
@@ -664,6 +664,7 @@ onUnmounted(() => {
         :model-value="localSql"
         :height="node.h ?? 84"
         :schema="sqlSchema"
+        :postgres="onServer"
         @update:model-value="onSqlChange"
         @run="run()"
       />
@@ -883,6 +884,7 @@ onUnmounted(() => {
             <SqlEditor
               :model-value="localSql"
               :schema="sqlSchema"
+              :postgres="onServer"
               @update:model-value="onSqlChange"
               @run="run()"
             />

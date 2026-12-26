@@ -22,7 +22,6 @@ const emit = defineEmits<{ create: [sql: string, connection?: Connection, params
 
 const { isReady } = useDuckDB()
 const { results, runs, run: start, cancel, every, tabEvery } = useExplore()
-const { sqlSchema } = useSchemaCompletions()
 
 const sql = computed({
   get: () => paneState(props.id).sql ?? '',
@@ -30,18 +29,9 @@ const sql = computed({
 })
 // Run against a connected database: its tables need no prefix. Connections are
 // desktop only.
-const { tables, refresh } = useTables()
 const target = computed(() => (IS_DESKTOP ? paneState(props.id).target : undefined))
-const same = (a?: { catalog: string; schema: string }, b?: { catalog: string; schema: string }) =>
-  a?.catalog === b?.catalog && a?.schema === b?.schema
-const completions = computed(() => {
-  const t = target.value
-  if (!t) return sqlSchema.value
-  const theirs = tables.value
-    .filter((x) => (t.schema ? same(x, t) : x.catalog === t.catalog))
-    .map((x) => [t.schema || x.schema === 'public' ? x.table : `${x.schema}.${x.table}`, x.columns.map((c) => c.name)])
-  return { ...sqlSchema.value, ...Object.fromEntries(theirs) }
-})
+const { sqlSchema, onServer } = useSchemaCompletions(() => target.value)
+const { refresh } = useTables()
 // A query file opened here: Save writes it, and nothing else does.
 const { files, loaded, folder, refresh: refreshFiles, save, create } = useQueryFiles()
 const file = computed(() => (IS_DESKTOP ? paneState(props.id).file : undefined))
@@ -146,7 +136,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <button type="button" class="pane-btn" @click="naming = false">Cancel</button>
     </form>
     <p v-if="saveError" class="save-error">{{ saveError }}</p>
-    <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="completions" @run="run" @selection="hasSelection = $event" /></div>
+    <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="sqlSchema" :postgres="onServer" @run="run" @selection="hasSelection = $event" /></div>
     <ParamInputs :sql="sql" :card-id="paneParams(id)" @change="(n, v) => setParamValue(paneParams(id), n, v)" @run="run" />
     <div class="bar">
       <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>

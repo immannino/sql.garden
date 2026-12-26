@@ -28,7 +28,6 @@ const { openPreview } = useChartPanel()
 const { setChartResult } = useChartResults()
 const { isAppReady } = useAppReady()
 const { every, tabEvery } = useExplore()
-const { sqlSchema } = useSchemaCompletions()
 
 const choices = computed(() => schemaStore.nodes.filter((n): n is QueryNode | ChartNode => n.kind === 'query' || n.kind === 'chart'))
 const nodeId = computed(() => paneState(props.id).nodeId)
@@ -39,6 +38,7 @@ const elsewhere = computed(() =>
 // ── Query cards ─────────────────────────────────────────────────────────────
 const query = computed(() => (node.value?.kind === 'query' ? node.value : undefined))
 const result = computed(() => (query.value ? results[query.value.id] : undefined))
+const { sqlSchema, onServer } = useSchemaCompletions(() => query.value?.connection)
 const sql = computed({
   get: () => query.value?.sql ?? '',
   set: (v: string) => { if (query.value) schemaStore.updateQuerySql(query.value.id, v) },
@@ -147,7 +147,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     <p v-else-if="!node" class="hint">{{ choices.length ? 'Choose a query or chart card from this canvas.' : 'This canvas has no query or chart cards yet.' }}</p>
 
     <template v-else-if="query">
-      <div v-if="!readonly" class="editor"><SqlEditor :key="query.id" v-model="sql" :schema="sqlSchema" @run="runQuery" /></div>
+      <div v-if="!readonly" class="editor"><SqlEditor :key="query.id" v-model="sql" :schema="sqlSchema" :postgres="onServer" @run="runQuery" /></div>
       <div class="results">
         <pre v-if="result?.error" class="error">{{ result.error }}</pre>
         <p v-else-if="result?.isRunning" class="hint">Running…</p>
