@@ -203,16 +203,18 @@ async function runAndValidate() {
 
   // Run student query and collect results locally
   runError.value = null
+  isValidating.value = true // before the first await, so a second run can't start
   try {
     const result = await runQuery(sqlDraft.value)
     studentRows.value = result.rows ?? []
     studentCols.value = result.columns ?? []
   } catch (e) {
     runError.value = e instanceof Error ? e.message : String(e)
+    checkResults.value = new Map() // the last verdict was about other SQL
+    isValidating.value = false
     return
   }
 
-  isValidating.value = true
   attemptCount.value++
 
   const studentSql = sqlDraft.value.trim()

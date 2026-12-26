@@ -596,6 +596,9 @@ func configCommand() *cli.Command {
 				Usage:     "Print one setting (secrets print as (set) or (not set))",
 				ArgsUsage: "<setting>",
 				Action: func(_ context.Context, cmd *cli.Command) error {
+					if cmd.NArg() > 1 {
+						return exit(exitUsage, "usage: sqlgarden config get <setting>")
+					}
 					k, _, err := keyArg(cmd, "sqlgarden config get <setting>")
 					if err != nil {
 						return err
@@ -670,6 +673,9 @@ func configCommand() *cli.Command {
 				Usage:     "Put a setting back to its default (removes a stored secret)",
 				ArgsUsage: "<setting>",
 				Action: func(_ context.Context, cmd *cli.Command) error {
+					if cmd.NArg() > 1 {
+						return exit(exitUsage, "usage: sqlgarden config unset <setting>")
+					}
 					k, name, err := keyArg(cmd, "sqlgarden config unset <setting>")
 					if err != nil {
 						return err

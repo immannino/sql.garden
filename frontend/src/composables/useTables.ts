@@ -67,6 +67,9 @@ async function read() {
   }
 }
 
+/** Reads again after a change, even if a read that missed it is under way. */
+const invalidate = () => (pending ? pending.then(refresh) : refresh())
+
 export function useTables() {
-  return { tables, targets, error, refresh }
+  return { tables, targets, error, refresh, invalidate }
 }

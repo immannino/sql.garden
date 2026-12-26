@@ -90,6 +90,7 @@ interface MarqueeState {
   startX: number; startY: number
   currentX: number; currentY: number
   additive: boolean
+  base: ReadonlySet<string> // selected when the drag began
 }
 const marquee = ref<MarqueeState | null>(null)
 
@@ -122,7 +123,8 @@ function sameSet(a: ReadonlySet<string> | null, b: ReadonlySet<string> | null): 
 function updateMarqueeSelection() {
   const r = marqueeRect.value
   if (!r || (r.w < 2 && r.h < 2)) return
-  const next = marquee.value!.additive ? new Set(selectedIds.value) : new Set<string>()
+  // From what was selected when the drag began, so shrinking the box lets go.
+  const next = marquee.value!.additive ? new Set(marquee.value!.base) : new Set<string>()
   for (const node of schemaStore.nodes) {
     if (rectsIntersect(r, nodeViewportBounds(node))) next.add(node.id)
   }
@@ -341,7 +343,7 @@ function onMouseDown(e: MouseEvent) {
   const rect = viewportRect()
   const vx = e.clientX - rect.left
   const vy = e.clientY - rect.top
-  marquee.value = { startX: vx, startY: vy, currentX: vx, currentY: vy, additive: e.shiftKey }
+  marquee.value = { startX: vx, startY: vy, currentX: vx, currentY: vy, additive: e.shiftKey, base: new Set(selectedIds.value) }
   setGesturing(true)
 }
 
@@ -514,7 +516,8 @@ function onKeyDown(e: KeyboardEvent) {
   }
 
   if (e.key === ' ' && !e.repeat) {
-    if (inInput) return
+    // Space presses a button reached with the keyboard.
+    if (inInput || document.activeElement?.matches('button:focus-visible, a:focus-visible, select:focus-visible')) return
     e.preventDefault()
     spaceDown.value = true
   }
@@ -525,6 +528,12 @@ function onKeyUp(e: KeyboardEvent) {
     spaceDown.value = false
     if (isPanning.value) isPanning.value = false
   }
+}
+
+// Space let go in another window never arrives.
+function releaseSpace() {
+  spaceDown.value = false
+  isPanning.value = false
 }
 
 function fitView() {
@@ -615,6 +624,7 @@ onMounted(() => {
   window.addEventListener('mouseup', onMouseUp)
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', onKeyUp)
+  window.addEventListener('blur', releaseSpace)
   window.addEventListener('resize', measureViewport)
   viewportRef.value?.addEventListener('mouseenter', invalidateViewportRect)
   viewportRef.value?.addEventListener('mousedown', onMouseDownCapture, { capture: true })
@@ -633,6 +643,7 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onMouseUp)
   window.removeEventListener('keydown', onKeyDown)
   window.removeEventListener('keyup', onKeyUp)
+  window.removeEventListener('blur', releaseSpace)
   window.removeEventListener('resize', measureViewport)
   document.removeEventListener('focusin', syncFocus)
   document.removeEventListener('focusout', onFocusOut)

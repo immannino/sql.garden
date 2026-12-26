@@ -70,27 +70,30 @@ function onTypeChange() {
 
 async function applyEdit() {
   const colName = editingCol.value
-  if (!colName || !node.value) return
+  // Held: the panel can move to another node while this runs.
+  const target = node.value
+  if (!colName || !target) return
   editError.value = null
   isApplying.value = true
-  const safe = node.value.name.replace(/"/g, '""')
+  const safe = target.name.replace(/"/g, '""')
   const safeCol = colName.replace(/"/g, '""')
   const alterSQL = editExpr.value.trim()
     ? `ALTER TABLE "${safe}" ALTER COLUMN "${safeCol}" TYPE ${editType.value} USING (${editExpr.value.trim()})`
     : `ALTER TABLE "${safe}" ALTER COLUMN "${safeCol}" TYPE ${editType.value}`
   try {
     await exec(alterSQL)
-    const columns = await getTableInfo(node.value.name)
-    const newCasts = { ...(node.value.columnCasts ?? {}), [colName]: { type: editType.value, expr: editExpr.value.trim() } }
-    if (node.value.kind === 'data') {
-      schemaStore.updateDataNode(node.value.id, { columns, columnCasts: newCasts })
+    const columns = await getTableInfo(target.name)
+    const newCasts = { ...(target.columnCasts ?? {}), [colName]: { type: editType.value, expr: editExpr.value.trim() } }
+    if (target.kind === 'data') {
+      schemaStore.updateDataNode(target.id, { columns, columnCasts: newCasts })
     } else {
-      schemaStore.updateTableNode(node.value.id, { columns, columnCasts: newCasts })
+      schemaStore.updateTableNode(target.id, { columns, columnCasts: newCasts })
     }
-    editingCol.value = null
+    setResult(target.id, { columns: [], rows: [], error: null, isRunning: false })
+    if (node.value?.id === target.id) editingCol.value = null
     if (IS_DESKTOP) {
       const { SaveTableData } = await import('../../bindings/sql.garden/app')
-      await SaveTableData(node.value.name).catch(console.warn)
+      await SaveTableData(target.name).catch(console.warn)
     }
   } catch (err) {
     editError.value = err instanceof Error ? err.message : String(err)
@@ -142,7 +145,7 @@ async function removeCast(colName: string) {
     }
   }
 
-  editingCol.value = null
+  if (!editError.value) editingCol.value = null // keep the form to show why
   isRemoving.value = false
 }
 

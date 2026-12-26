@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { inferSqlType, isBlank } from '../lib/pasteTypes'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useDuckDB } from '../composables/useDuckDB'
 import { useSchemaStore } from '../stores/schema'
@@ -153,22 +154,24 @@ async function processDbItem(item: DbImportItem) {
 }
 async function processFileItem(item: FileImportItem) {
   item.status = 'processing'
+  let registered = ''
   try {
     const buffer = new Uint8Array(await item.file.arrayBuffer())
     const ext = item.file.name.split('.').pop()?.toLowerCase() ?? 'csv'
     const fname = `__imp_${Date.now()}.${ext}`
     await registerFile(fname, buffer)
+    registered = fname
     const safeTable = item.tableName.replace(/"/g, '""')
     const readFn = ext === 'parquet' ? `read_parquet('${fname}')` :
                    (ext === 'json' || ext === 'jsonl') ? `read_json_auto('${fname}')` :
                    `read_csv_auto('${fname}', header=true, sample_size=-1)`
     await exec(`DROP TABLE IF EXISTS "${safeTable}"`)
     await exec(`CREATE TABLE "${safeTable}" AS SELECT * FROM ${readFn}`)
-    await dropFile(fname)
     item.rowCount = await addTableToCanvas(item.tableName)
     item.status = 'done'
     pushHistory({ fileName: item.file.name, tableName: item.tableName, rowCount: item.rowCount })
   } catch (e) { item.status = 'error'; item.error = e instanceof Error ? e.message : String(e) }
+  finally { if (registered) await dropFile(registered).catch(console.warn) }
 }
 
 async function runQueue() {
@@ -315,18 +318,6 @@ const parsedPaste = computed<{ columns: string[]; rows: Record<string, unknown>[
 
 const previewRows = computed(() => parsedPaste.value?.rows.slice(0, 10) ?? [])
 
-function inferSqlType(col: string, rows: Record<string, unknown>[]): string {
-  const vals = rows.map(r => r[col]).filter(v => v !== null && v !== undefined && v !== '')
-  if (vals.length === 0) return 'VARCHAR'
-  if (vals.every(v => typeof v === 'boolean')) return 'BOOLEAN'
-  if (vals.every(v => typeof v === 'number'))
-    return vals.every(v => Number.isInteger(v as number)) ? 'BIGINT' : 'DOUBLE'
-  const asNums = vals.map(v => Number(String(v)))
-  if (asNums.every(n => !isNaN(n)))
-    return asNums.every(n => Number.isInteger(n)) ? 'BIGINT' : 'DOUBLE'
-  return 'VARCHAR'
-}
-
 async function onPasteSubmit() {
   if (!parsedPaste.value?.columns.length || !pasteTableName.value.trim()) return
   pasteIsCreating.value = true; pasteError.value = null; pasteSuccess.value = null
@@ -339,9 +330,11 @@ async function onPasteSubmit() {
   const types: Record<string, string> = {}
   for (const col of columns) types[col] = inferSqlType(col, rows)
 
+  let created = false
   try {
     const colDefs = columns.map(c => `${q(c)} ${types[c]}`).join(', ')
     await exec(`CREATE TABLE ${q(name)} (${colDefs})`)
+    created = true
 
     const BATCH = 200
     for (let i = 0; i < rows.length; i += BATCH) {
@@ -349,7 +342,7 @@ async function onPasteSubmit() {
       const values = batch.map(row => {
         const vals = columns.map(col => {
           const v = row[col]
-          if (v === null || v === undefined || v === '') return 'NULL'
+          if (isBlank(v) && (types[col] !== 'VARCHAR' || v === '' || v == null)) return 'NULL'
           if (types[col] === 'BOOLEAN') return String(v) === 'true' ? 'TRUE' : 'FALSE'
           if (types[col] === 'VARCHAR') return s(String(v))
           const n = Number(v); return isNaN(n) ? 'NULL' : String(n)
@@ -358,6 +351,7 @@ async function onPasteSubmit() {
       }).join(', ')
       await exec(`INSERT INTO ${q(name)} VALUES ${values}`)
     }
+    created = false // complete: a failure past here keeps it
 
     const rowCount = await addTableToCanvas(name)
     pasteSuccess.value = `"${name}" created · ${rowCount.toLocaleString()} rows`
@@ -366,6 +360,7 @@ async function onPasteSubmit() {
     emit('created', name)
   } catch (e) {
     pasteError.value = e instanceof Error ? e.message : String(e)
+    if (created) await exec(`DROP TABLE IF EXISTS ${q(name)}`).catch(console.warn) // half a table
   } finally {
     pasteIsCreating.value = false
   }

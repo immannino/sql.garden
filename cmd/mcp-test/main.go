@@ -143,7 +143,7 @@ func subscribeSSE(buf *actionBuffer) (cancel func(), err error) {
 		}
 		_ = sc.Err()
 	}()
-	return func() { close(done) }, nil
+	return func() { close(done); resp.Body.Close() }, nil
 }
 
 // ── MCP JSON-RPC helpers ──────────────────────────────────────────────────────
@@ -213,7 +213,9 @@ func toolsList() ([]string, error) {
 			} `json:"tools"`
 		} `json:"result"`
 	}
-	json.NewDecoder(resp.Body).Decode(&r) //nolint:errcheck
+	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
+		return nil, fmt.Errorf("tools/list: %w", err)
+	}
 	var names []string
 	toolsWithoutWorkspace = nil
 	for _, t := range r.Result.Tools {

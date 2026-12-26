@@ -136,7 +136,7 @@ const connectedIds = ref(new Set<string>())
 const connectedAliases = reactive<Record<string, string>>({})
 const explorer = reactive<Record<string, ExplorerState>>({})
 const s3Explorer = reactive<Record<string, S3ExplorerState>>({})
-const connectingId = ref<string | null>(null)
+const connecting = reactive(new Set<string>()) // several can be in flight
 const connectErrors = reactive<Record<string, string>>({})
 const showForm = ref(false)
 const formError = ref('')
@@ -270,7 +270,7 @@ async function removeConnection(id: string) {
 }
 
 // The card pickers list what's attached, so reread it when that changes.
-watch(() => connectedIds.value.size, () => useTables().refresh())
+watch(() => connectedIds.value.size, () => useTables().invalidate())
 
 function forget(id: string) {
   connectedIds.value.delete(id)
@@ -307,7 +307,7 @@ async function disconnect(id: string, as?: main.ConnectionRecord) {
 }
 
 async function toggleConnect(conn: main.ConnectionRecord) {
-  connectingId.value = conn.id
+  connecting.add(conn.id)
   try {
     if (connectedIds.value.has(conn.id)) {
       delete connectErrors[conn.id]
@@ -316,7 +316,7 @@ async function toggleConnect(conn: main.ConnectionRecord) {
       await connect(conn)
     }
   } finally {
-    connectingId.value = null
+    connecting.delete(conn.id)
   }
 }
 
@@ -401,7 +401,7 @@ async function disconnectWs(alias: string, type: string) {
 
 async function toggleWs(c: main.WorkspaceConnection) {
   const key = wsKey(c.alias)
-  connectingId.value = key
+  connecting.add(key)
   try {
     if (connectedIds.value.has(key)) {
       delete connectErrors[key]
@@ -410,7 +410,7 @@ async function toggleWs(c: main.WorkspaceConnection) {
       await connectWs(c)
     }
   } finally {
-    connectingId.value = null
+    connecting.delete(key)
   }
 }
 
@@ -500,7 +500,7 @@ function formatDate(unix: number): string {
 function openS3File(conn: main.ConnectionRecord, file: main.S3Object) {
   let cfg: { bucket: string } = { bucket: '' }
   try { cfg = JSON.parse(conn.dsn) } catch { /* use empty bucket */ }
-  const url = `s3://${cfg.bucket}/${file.key}`
+  const url = `s3://${cfg.bucket}/${file.key}`.replace(/'/g, "''")
   const readFn = file.ext === '.parquet'
     ? `read_parquet('${url}')`
     : (file.ext === '.json' || file.ext === '.jsonl' || file.ext === '.ndjson')
@@ -538,7 +538,8 @@ async function toggleTable(connId: string, schemaName: string, table: ExplorerTa
 
 function createQueryFromTable(connId: string, schemaName: string, tableName: string) {
   const alias = connectedAliases[connId]
-  const sql = `SELECT * FROM "${alias}"."${schemaName}"."${tableName}" LIMIT 1000`
+  const q = (s: string) => `"${s.replace(/"/g, '""')}"`
+  const sql = `SELECT * FROM ${q(alias)}.${q(schemaName)}.${q(tableName)} LIMIT 1000`
   const name = tableName
   emit('createQuery', { name, sql })
 }
@@ -729,13 +730,13 @@ onMounted(async () => {
           <button
             class="conn-btn"
             :class="{ 'conn-btn-active': connectedIds.has(conn.id) }"
-            :disabled="connectingId === conn.id || (!!conn.ws && !connectedIds.has(conn.id) && (!!conn.ws.error || (conn.ws.missing?.length ?? 0) > 0))"
+            :disabled="connecting.has(conn.id) || (!!conn.ws && !connectedIds.has(conn.id) && (!!conn.ws.error || (conn.ws.missing?.length ?? 0) > 0))"
             :title="conn.ws && !connectedIds.has(conn.id) && conn.ws.variables?.length ? `Uses ${conn.ws.variables.join(', ')}` : undefined"
             @click="toggleListed(conn)"
           >
-            {{ connectingId === conn.id ? '…' : connectedIds.has(conn.id) ? 'Disconnect' : 'Connect' }}
+            {{ connecting.has(conn.id) ? '…' : connectedIds.has(conn.id) ? 'Disconnect' : 'Connect' }}
           </button>
-          <button v-if="!conn.ws" class="conn-delete" :disabled="connectingId === conn.id" @click="removeConnection(conn.id)">✕</button>
+          <button v-if="!conn.ws" class="conn-delete" :disabled="connecting.has(conn.id)" @click="removeConnection(conn.id)">✕</button>
         </div>
         <div v-if="connectErrors[conn.id]" class="conn-error">{{ connectErrors[conn.id] }}</div>
 

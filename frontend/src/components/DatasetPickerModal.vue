@@ -82,6 +82,8 @@ async function openTemplate(tpl: CommunityTemplate) {
 }
 
 onMounted(async () => {
+  // First: closing while the lists load must still remove it.
+  window.addEventListener('keydown', onKey)
   try {
     const { ListSampleDatasets, ListLearnTracks } = await import('../../bindings/sql.garden/app')
     datasets.value = (await ListSampleDatasets()) ?? []
@@ -97,7 +99,6 @@ onMounted(async () => {
       learnTracks.value = WEB_LEARN_TRACKS as unknown as main.LearnTrack[]
     } catch { /* ignore */ }
   }
-  window.addEventListener('keydown', onKey)
 })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 

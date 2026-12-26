@@ -31,7 +31,7 @@ var (
 	executable  = os.Executable
 )
 
-const maxDownload = release.MaxDownload
+var maxDownload int64 = release.MaxDownload
 
 func releases() release.Client {
 	return release.Client{API: releasesAPI, HTTP: httpClient, UserAgent: "sqlgarden/" + version}
@@ -174,7 +174,7 @@ func extractBinary(name string, archive []byte) ([]byte, error) {
 					return nil, err
 				}
 				defer rc.Close()
-				return io.ReadAll(io.LimitReader(rc, maxDownload))
+				return readBinary(want, rc)
 			}
 		}
 	} else {
@@ -192,11 +192,20 @@ func extractBinary(name string, archive []byte) ([]byte, error) {
 				return nil, fmt.Errorf("opening %s: %w", name, err)
 			}
 			if filepath.Base(h.Name) == want && h.Typeflag == tar.TypeReg {
-				return io.ReadAll(io.LimitReader(tr, maxDownload))
+				return readBinary(want, tr)
 			}
 		}
 	}
 	return nil, fmt.Errorf("%s has no %s in it", name, want)
+}
+
+// readBinary reads a whole binary, or fails: half of one must not be installed.
+func readBinary(name string, r io.Reader) ([]byte, error) {
+	b, err := io.ReadAll(io.LimitReader(r, maxDownload+1))
+	if err == nil && int64(len(b)) > maxDownload {
+		return nil, fmt.Errorf("%s is larger than %d MB", name, maxDownload>>20)
+	}
+	return b, err
 }
 
 // replaceExecutable writes the new binary next to the old one and renames it

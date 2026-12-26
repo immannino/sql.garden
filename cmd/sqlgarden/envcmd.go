@@ -97,6 +97,9 @@ func envCommand() *cli.Command {
 				ArgsUsage: "[environment]",
 				Flags:     []cli.Flag{&cli.BoolFlag{Name: "json", Usage: "print as JSON"}},
 				Action: func(_ context.Context, cmd *cli.Command) error {
+					if cmd.NArg() > 1 {
+						return exit(exitUsage, "usage: sqlgarden env show [environment]")
+					}
 					return withState(cmd, func(db *appstate.DB) error {
 						name := cmd.Args().First()
 						if name == "" {
@@ -138,6 +141,9 @@ func envCommand() *cli.Command {
 				ArgsUsage: "<environment>",
 				Flags:     []cli.Flag{&cli.BoolFlag{Name: "none", Usage: "make no environment active"}},
 				Action: func(_ context.Context, cmd *cli.Command) error {
+					if cmd.NArg() > 1 || (cmd.Bool("none") && cmd.NArg() > 0) {
+						return exit(exitUsage, "usage: sqlgarden env use <environment> (or --none)")
+					}
 					if cmd.Bool("none") {
 						return withState(cmd, func(db *appstate.DB) error {
 							if err := db.SetActiveEnvironment(""); err != nil {
@@ -165,6 +171,9 @@ func envCommand() *cli.Command {
 				Usage:     "Add an empty environment (set also creates one)",
 				ArgsUsage: "<environment>",
 				Action: func(_ context.Context, cmd *cli.Command) error {
+					if cmd.NArg() > 1 {
+						return exit(exitUsage, "usage: sqlgarden env create <environment>")
+					}
 					name, err := envArg(cmd, "sqlgarden env create <environment>")
 					if err != nil {
 						return err
@@ -269,6 +278,9 @@ func envCommand() *cli.Command {
 				Usage:     "Remove an environment, its variables and their stored secrets",
 				ArgsUsage: "<environment>",
 				Action: func(_ context.Context, cmd *cli.Command) error {
+					if cmd.NArg() > 1 {
+						return exit(exitUsage, "usage: sqlgarden env rm <environment>")
+					}
 					name, err := envArg(cmd, "sqlgarden env rm <environment>")
 					if err != nil {
 						return err
