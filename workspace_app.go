@@ -79,6 +79,16 @@ func pickWorkspaceFolder(title string) (string, error) {
 		PromptForSingleSelection()
 }
 
+func pickCloneParent() (string, error) {
+	return application.Get().Dialog.OpenFile().
+		SetTitle("Choose Where to Clone").
+		SetMessage("The repository is cloned into a new folder here").
+		CanChooseDirectories(true).
+		CanChooseFiles(false).
+		CanCreateDirectories(true).
+		PromptForSingleSelection()
+}
+
 // confirmMakeWorkspace asks before turning a folder with other files in it
 // into a workspace. Workspaces and empty folders need no question.
 func confirmMakeWorkspace(dir string) bool {
