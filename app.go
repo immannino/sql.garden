@@ -792,7 +792,7 @@ func (a *App) SaveS3Credentials(creds S3Credentials) error {
 	return a.persist.SetSecretSetting(appstate.S3CredentialsKey, string(raw))
 }
 
-const appVersion = "v0.8.1"
+const appVersion = "v0.8.2"
 
 // GetAppVersion returns the current application version string.
 func (a *App) GetAppVersion() string { return appVersion }
