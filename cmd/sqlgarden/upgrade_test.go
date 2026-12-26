@@ -37,7 +37,12 @@ func fakeReleases(t *testing.T, tag string, newBinary []byte, corrupt bool) {
 		f.Write(newBinary)
 		zw.Close()
 	} else {
-		t.Skip("tar.gz path covered by TestExtractBinaryTarGz")
+		gz := gzip.NewWriter(&archive)
+		tw := tar.NewWriter(gz)
+		tw.WriteHeader(&tar.Header{Name: "sqlgarden", Mode: 0o755, Size: int64(len(newBinary)), Typeflag: tar.TypeReg})
+		tw.Write(newBinary)
+		tw.Close()
+		gz.Close()
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	hexsum := hex.EncodeToString(sum[:])

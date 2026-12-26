@@ -556,7 +556,10 @@ function showChartError(el: HTMLElement, message: string) {
   el.replaceChildren(p)
 }
 
+// Renders finish out of order; only the latest one may draw.
+let mermaidRender = 0
 async function renderMermaid(code: string, el: HTMLDivElement) {
+  const turn = ++mermaidRender
   if (!code.trim()) { el.innerHTML = '<p class="chart-placeholder-msg">Enter a diagram in the properties panel</p>'; return }
   try {
     if (!_mermaidReady) {
@@ -565,10 +568,11 @@ async function renderMermaid(code: string, el: HTMLDivElement) {
       _mermaidReady = true
     }
     const { default: mermaid } = await import('mermaid')
-    const safeId = `mm_${props.node.id.replace(/[^a-z0-9]/gi, '_')}`
+    const safeId = `mm_${props.node.id.replace(/[^a-z0-9]/gi, '_')}_${turn}`
     const { svg } = await mermaid.render(safeId, code)
-    el.innerHTML = svg
+    if (turn === mermaidRender) el.innerHTML = svg
   } catch (err) {
+    if (turn !== mermaidRender) return
     showChartError(el, err instanceof Error ? err.message.split('\n')[0] : String(err))
   }
 }
@@ -585,13 +589,16 @@ watch(
 // ── Sankey rendering ──────────────────────────────────────────────────────────
 const sankeyContainer = ref<HTMLDivElement | null>(null)
 
+let sankeyRender = 0
 async function renderSankey(el: HTMLDivElement) {
+  const turn = ++sankeyRender
   const data = effectiveData.value
   const { xColumn, yColumn, colorColumn } = props.node
   if (!data || !xColumn || !yColumn) { el.innerHTML = ''; return }
 
   try {
     const { sankey } = await import('d3-sankey')
+    if (turn !== sankeyRender) return
 
     const nodeIndex = new Map<string, number>()
     const rawNodes: Array<{ name: string }> = []

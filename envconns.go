@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"sql.garden/internal/appstate"
@@ -187,7 +188,7 @@ func (a *App) WorkspaceConnections(ctx context.Context) ([]WorkspaceConnection, 
 		} else {
 			wc.Target = res.Target
 			if res.DSN != "" {
-				sum := sha256.Sum256([]byte(e.Type + "\x00" + res.DSN))
+				sum := sha256.Sum256([]byte(e.Type + "\x00" + strconv.FormatBool(e.ReadOnly) + "\x00" + res.DSN))
 				wc.Fingerprint = hex.EncodeToString(sum[:6])
 			}
 			if res.Variables != nil {

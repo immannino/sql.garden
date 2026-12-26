@@ -214,6 +214,7 @@ function startRename(e: MouseEvent) {
 }
 
 async function commitRename() {
+  if (!isRenaming.value) return // the blur after Enter or Escape
   const newName = renameValue.value.trim()
   isRenaming.value = false
   if (!newName || newName === props.node.name) return
@@ -451,7 +452,8 @@ function restoreHistory(entry: SqlHistoryEntry) {
 }
 
 // Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
-watch(() => isStale(props.node.id), (s) => { if (s && takeStale(props.node.id)) run() }, { immediate: true })
+// Marked while running, it runs again after: the mark stays until then.
+watch([() => isStale(props.node.id), isRunning], ([s, busy]) => { if (s && !busy && takeStale(props.node.id)) run() }, { immediate: true })
 
 
 onMounted(() => {
@@ -480,6 +482,7 @@ function startMaterialize(e: MouseEvent) {
 }
 
 async function commitMaterialize() {
+  if (!isMaterializing.value) return // the blur after Enter or Escape
   const name = materializeName.value.trim()
   isMaterializing.value = false
   if (!name || !localSql.value.trim()) return

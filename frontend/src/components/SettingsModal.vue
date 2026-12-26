@@ -202,7 +202,8 @@ async function loadEnvironments() {
   const info = await ListEnvironments()
   envInfo.value = { names: info.names ?? [], active: info.active }
   if (!envInfo.value.names.includes(envEditing.value)) {
-    envEditing.value = envInfo.value.active || envInfo.value.names[0] || ''
+    const next = envInfo.value.active || envInfo.value.names[0] || ''
+    if (next !== envEditing.value) { envEditing.value = next; return } // the watch loads it
   }
   await loadEnvVars()
 }
@@ -261,20 +262,19 @@ async function removeVar(name: string) {
 
 watch(envEditing, () => { loadEnvVars() })
 
-watch(activeTab, (tab) => {
-  if (tab === 'environments') loadEnvironments()
+function loadTab(tab: Tab) {
+  if (tab === 'environments' && IS_DESKTOP) loadEnvironments()
   if (tab === 'updates' && !updateInfo.value && !checkingUpdate.value) checkForUpdates()
   if (tab === 'mcp' && !mcpConfigStatus.value) loadMCPStatus()
   if (tab === 's3' && !s3Creds.value.key && !s3Creds.value.secret) loadS3Creds()
   if (tab === 'changelog') loadChangelog()
-})
+}
+watch(activeTab, loadTab)
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  if (activeTab.value === 'mcp') loadMCPStatus()
-  if (activeTab.value === 'changelog') loadChangelog()
-  if (IS_DESKTOP && activeTab.value === 'environments') loadEnvironments()
+  loadTab(activeTab.value) // it may open on any tab
 })
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 

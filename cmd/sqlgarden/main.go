@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -431,7 +432,9 @@ func readStateDB(path string) (workspace.State, map[string]string, []workspace.S
 	if err != nil {
 		return workspace.State{}, nil, nil, err
 	}
-	db, err := sql.Open("sqlite", "file:"+abs+"?mode=ro")
+	// Escaped, so a "?" or "#" in the path stays part of it.
+	uri := url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filepath.ToSlash(abs), "/"), RawQuery: "mode=ro"}
+	db, err := sql.Open("sqlite", uri.String())
 	if err != nil {
 		return workspace.State{}, nil, nil, err
 	}

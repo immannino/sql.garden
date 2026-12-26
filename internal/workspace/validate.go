@@ -1,7 +1,9 @@
 package workspace
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -96,8 +98,11 @@ var secretKeys = map[string]bool{
 func checkConnections(dir string) []Problem {
 	const path = "connections.yml"
 	b, err := os.ReadFile(filepath.Join(dir, path))
-	if err != nil {
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil // optional file
+	}
+	if err != nil {
+		return []Problem{{Error, path, err.Error()}}
 	}
 	var f struct {
 		Connections []map[string]any `yaml:"connections"`
@@ -122,8 +127,8 @@ func checkConnections(dir string) []Problem {
 				continue
 			}
 			ref, ok := v.(map[string]any)
-			_, kc := ref["keychain"]
-			_, env := ref["env"]
+			_, kc := ref["keychain"].(string)
+			_, env := ref["env"].(string)
 			if !ok || len(ref) != 1 || !(kc || env) {
 				probs = append(probs, Problem{Error, path, fmt.Sprintf("connection %s: %s must be a reference like { keychain: ... } or { env: ... }, never a value", name, k)})
 			}

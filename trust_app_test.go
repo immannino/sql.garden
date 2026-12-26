@@ -103,3 +103,23 @@ func TestEmptyFolderNeedsNoReview(t *testing.T) {
 		t.Fatalf("%+v, %v", info, err)
 	}
 }
+
+func TestApprovingAFolderEmptiedSinceReviewOpensIt(t *testing.T) {
+	a := trustTestApp(t)
+	dir := someoneElses(t, "SELECT 1")
+	a.OpenWorkspacePath(bg, dir) //nolint:errcheck
+	r := a.TakeWorkspaceReview()
+
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	empty := workspace.State{Version: 2, ActiveCanvasID: "main", Canvases: []workspace.Canvas{{ID: "main", Name: "Main"}}}
+	if err := workspace.Write(dir, empty, workspace.WriteOptions{Name: "theirs"}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := a.ApproveWorkspaceReview(bg, r.ID)
+	if err != nil || info.Kind == "" || !a.isTrusted(r.Path) {
+		t.Fatalf("not opened: %+v, %v", info, err)
+	}
+}
+

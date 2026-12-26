@@ -152,11 +152,14 @@ func (a *App) ApproveWorkspaceReview(ctx context.Context, id string) (WorkspaceI
 		return WorkspaceInfo{}, err
 	}
 	if sha256.Sum256([]byte(state)) != r.digest {
-		_, err := a.admit(ctx, fs, r.newWindow)
-		return WorkspaceInfo{}, err
+		// Up for review again, unless nothing is left that could run.
+		if ok, err := a.admit(ctx, fs, r.newWindow); !ok || err != nil {
+			return WorkspaceInfo{}, err
+		}
+	} else {
+		a.trustWorkspace(fs.dir)
+		a.approveSQL(fs.dir, state, false)
 	}
-	a.trustWorkspace(fs.dir)
-	a.approveSQL(fs.dir, state, false)
 	if focusWindowShowing(a, storeKey(fs)) {
 		return WorkspaceInfo{}, nil
 	}

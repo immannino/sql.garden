@@ -34,6 +34,9 @@ const node = computed(() => {
 
 const { sqlSchema, onServer } = useSchemaCompletions(() => node.value?.connection)
 
+// An error belongs to the chart that caused it.
+watch(() => node.value?.id, () => { runError.value = null })
+
 // Close if chart node is deleted
 watch(node, (n) => { if (!n && !props.embedded) closePanel() })
 
@@ -143,19 +146,21 @@ const isRunning = ref(false)
 const runError = ref<string | null>(null)
 
 async function runInline() {
-  if (!node.value) return
+  // Held: the panel can move to another chart while the query runs.
+  const chart = node.value
+  if (!chart) return
   const sql = localSql.value.trim()
   if (!sql || isRunning.value) return
   isRunning.value = true
   runError.value = null
-  setChartResult(node.value.id, { columns: [], rows: [], error: null, isRunning: true })
+  setChartResult(chart.id, { columns: [], rows: [], error: null, isRunning: true })
   try {
-    const result = await queryPreview(boundSql(node.value, sql), undefined, node.value.connection)
-    setChartResult(node.value.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(node.value.connection)}\n${sql}` })
+    const result = await queryPreview(boundSql(chart, sql), undefined, chart.connection)
+    setChartResult(chart.id, { columns: result.columns, rows: result.rows, totalRows: result.rowCount, more: result.more, durationMs: result.durationMs, truncated: result.truncated, error: null, isRunning: false, sql: `${connectionKey(chart.connection)}\n${sql}` })
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
-    runError.value = msg
-    setChartResult(node.value.id, { columns: [], rows: [], error: msg, isRunning: false })
+    if (node.value?.id === chart.id) runError.value = msg
+    setChartResult(chart.id, { columns: [], rows: [], error: msg, isRunning: false })
   } finally {
     isRunning.value = false
   }
