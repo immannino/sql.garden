@@ -650,7 +650,8 @@ export function SetActiveEnvironment(name: string): $CancellablePromise<void> {
 
 /**
  * SetEnvironmentVariable sets one variable. The window never sees secret
- * values, so saving a secret with an empty value keeps the stored one.
+ * values, so saving a secret with an empty value keeps the stored one, and a
+ * secret can only be made plain by typing its value again.
  */
 export function SetEnvironmentVariable(env: string, v: appstate$0.Variable): $CancellablePromise<void> {
     return $Call.ByID(4035582012, env, v);

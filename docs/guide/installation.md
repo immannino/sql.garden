@@ -42,7 +42,7 @@ Your canvases and their tables are kept in that browser, so they're still there 
 
 ```bash
 # Prerequisites: Go 1.26+, Node 22+, Wails v3
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
 git clone https://github.com/immannino/sql.garden
 cd sql.garden
