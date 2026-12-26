@@ -25,7 +25,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 </script>
 
 <template>
-  <div class="review-backdrop" @mousedown.self="purpose !== 'changed' && emit('cancel')" @keydown.stop @keydown.esc.stop="emit('cancel')">
+  <div class="review-backdrop" tabindex="-1" @mousedown.self="purpose !== 'changed' && emit('cancel')" @keydown.stop @keydown.esc.stop="emit('cancel')">
     <div class="review-dialog" role="dialog" aria-modal="true" :aria-label="purpose ? 'Review workspace' : 'Review import'">
       <h3>{{ purpose === 'save' ? 'Review before saving as a workspace' : purpose === 'open' ? 'Review before opening this workspace' : purpose === 'changed' ? 'New SQL in this workspace' : 'Review before importing' }}</h3>
       <code class="review-source">{{ source }}</code>

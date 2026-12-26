@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { gridToSvg, largestSvg } from '../lib/chartExport'
 import { boundSql } from '../composables/useParams'
 import { rowCountLabel } from '../lib/rows'
 import { formatDuration } from '../lib/duration'
@@ -370,6 +371,8 @@ function polarXY(cx: number, cy: number, r: number, angle: number): [number, num
 }
 
 function arcPath(cx: number, cy: number, outerR: number, innerR: number, startAngle: number, endAngle: number): string {
+  // An arc whose ends meet draws nothing, so a full circle stops just short.
+  endAngle = Math.min(endAngle, startAngle + 2 * Math.PI - 1e-4)
   const [ox1, oy1] = polarXY(cx, cy, outerR, startAngle)
   const [ox2, oy2] = polarXY(cx, cy, outerR, endAngle)
   const large = endAngle - startAngle > Math.PI ? 1 : 0
@@ -810,20 +813,14 @@ function prepareSvgForExport(svgEl: SVGSVGElement, palette?: SvgPalette): SVGSVG
 }
 
 function getExportSvg(): SVGSVGElement | null {
-  return (chartContainer.value?.querySelector('svg') ?? sankeyContainer.value?.querySelector('svg')) as SVGSVGElement | null
+  if (isScatterMatrix.value) {
+    const grid = matrixContainer.value?.firstElementChild
+    return grid ? gridToSvg(grid as HTMLElement) : null
+  }
+  return largestSvg(chartContainer.value ?? sankeyContainer.value)
 }
 
 // ── Report capture ────────────────────────────────────────────────────────────
-/** The chart itself: the largest SVG (Plot legends add small swatch SVGs). */
-function largestSvg(el: Element | null | undefined): SVGSVGElement | null {
-  let best: SVGSVGElement | null = null, area = -1
-  for (const svg of Array.from(el?.querySelectorAll('svg') ?? []) as SVGSVGElement[]) {
-    const r = svg.getBoundingClientRect(), a = r.width * r.height
-    if (a > area) { best = svg; area = a }
-  }
-  return best
-}
-
 function svgString(svg: SVGSVGElement): string {
   return new XMLSerializer().serializeToString(svg)
 }
@@ -881,7 +878,9 @@ async function downloadPng() {
   showExportMenu.value = false
   const svgEl = getExportSvg()
   if (!svgEl) return
-  const { width, height } = svgEl.getBoundingClientRect()
+  const box = svgEl.getBoundingClientRect() // zero for a composed matrix
+  const width = box.width || Number(svgEl.getAttribute('width'))
+  const height = box.height || Number(svgEl.getAttribute('height'))
   if (!width || !height) return
   const prepared = prepareSvgForExport(svgEl)
   const svgStr = new XMLSerializer().serializeToString(prepared)

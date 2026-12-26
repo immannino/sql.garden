@@ -46,9 +46,10 @@ export function cleanNodes(raw: unknown[]): BundleNode[] {
       })
     }
     // A garbled connection stays one, so the card fails instead of running locally.
-    if (node.connection !== undefined && node.connection !== null) {
-      const c = node.connection as BundleNode
-      node.connection = { catalog: String(c?.catalog || 'unknown'), schema: typeof c?.schema === 'string' ? c.schema : 'main' }
+    for (const f of ['connection', 'sourceConnection']) {
+      if (node[f] === undefined || node[f] === null) continue
+      const c = node[f] as BundleNode
+      node[f] = { catalog: String(c?.catalog || 'unknown'), schema: typeof c?.schema === 'string' ? c.schema : 'main' }
     }
     if (node.interval !== undefined && !(Number(node.interval) >= 0)) node.interval = 0
     if (node.columnCasts !== undefined) {
@@ -83,7 +84,8 @@ export function codeItems(nodes: BundleNode[]): CodeItem[] {
   const items: CodeItem[] = []
   for (const n of nodes) {
     const add = (code: string | undefined, runs: string, more: Partial<CodeItem> = {}) => {
-      const on = n.connection ? [`Runs against ${connectionLabel(n.connection)}`] : []
+      const at = n.connection ?? n.sourceConnection
+      const on = at ? [`Runs against ${connectionLabel(at)}`] : []
       if (code?.trim()) items.push({ name: String(n.name ?? 'Untitled'), kind: String(n.kind), code: code.trim(), runs, runsAtOnce: false, warnings: [...on, ...sqlWarnings(code)], ...more })
     }
     switch (n.kind) {

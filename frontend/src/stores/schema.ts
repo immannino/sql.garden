@@ -519,8 +519,15 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   function removeNode(id: string) {
+    removeNodes([id])
+  }
+
+  /** Removes several as one undo step. Ids that aren't here are ignored. */
+  function removeNodes(ids: Iterable<string>) {
+    const gone = new Set(ids)
+    if (!nodes.value.some((n) => gone.has(n.id))) return
     snapshot()
-    nodes.value = nodes.value.filter((n) => n.id !== id)
+    nodes.value = nodes.value.filter((n) => !gone.has(n.id))
   }
 
   function moveNodeToIndex(id: string, toStoreIndex: number) {
@@ -724,7 +731,7 @@ export const useSchemaStore = defineStore('schema', () => {
     canvases, activeCanvasId,
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
-    updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, renameNode,
+    updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
     moveNodeToIndex, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,

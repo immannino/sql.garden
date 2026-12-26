@@ -38,6 +38,7 @@ type CanvasAction struct {
 	ColorColumn      string           `json:"colorColumn,omitempty"`
 	LabelColumn      string           `json:"labelColumn,omitempty"`
 	MatrixColumns    []string         `json:"matrixColumns,omitempty"`
+	MermaidCode      string           `json:"mermaidCode,omitempty"`
 	Columns          []CanvasColumn   `json:"columns,omitempty"`
 	RowCount         int64            `json:"rowCount,omitempty"`
 	HasPosition      bool             `json:"hasPosition,omitempty"`
@@ -260,6 +261,9 @@ func NodesFromActions(actions []CanvasAction) []Node {
 			}
 			if a.LabelColumn != "" {
 				n["labelColumn"] = a.LabelColumn
+			}
+			if a.MermaidCode != "" {
+				n["mermaidCode"] = a.MermaidCode
 			}
 			if len(a.MatrixColumns) > 0 {
 				n["matrixColumns"] = append([]string(nil), a.MatrixColumns...)

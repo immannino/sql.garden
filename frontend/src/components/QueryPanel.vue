@@ -22,15 +22,6 @@ const { sqlSchema } = useSchemaCompletions()
 const { pendingQuery } = useQueryBridge()
 const { dropTable } = useTableOps()
 
-// Consume queries pushed from canvas cards
-watch(pendingQuery, (val) => {
-  if (val !== null) {
-    sql.value = val
-    activeTab.value = 'query'
-    pendingQuery.value = null
-  }
-})
-
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 type Tab = 'query' | 'schema'
 const activeTab = ref<Tab>('query')
@@ -38,6 +29,15 @@ const activeTab = ref<Tab>('query')
 // ── Query tab state ───────────────────────────────────────────────────────────
 const sql = ref('SELECT * FROM users LIMIT 20;')
 const result = ref<QueryResult | null>(null)
+
+// Consume queries pushed from canvas cards, including one that opened the panel.
+watch(pendingQuery, (val) => {
+  if (val !== null) {
+    sql.value = val
+    activeTab.value = 'query'
+    pendingQuery.value = null
+  }
+}, { immediate: true })
 const queryError = ref<string | null>(null)
 const isRunning = ref(false)
 

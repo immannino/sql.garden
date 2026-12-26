@@ -578,11 +578,10 @@ function resetZoom() { zoom.value = 1 }
 /** Delete the selected nodes (Backspace, or Edit → Delete). A table node drops its table. */
 function deleteSelection() {
   const map = nodeMap.value
-  for (const id of selectedIds.value) {
-    const node = map.get(id)
-    if (node?.kind === 'table') dropTable(id, node.name)
-    else schemaStore.removeNode(id)
-  }
+  const ids = [...selectedIds.value]
+  const tables = ids.map((id) => map.get(id)).filter((n) => n?.kind === 'table')
+  schemaStore.removeNodes(ids)
+  for (const t of tables) dropTable(t!.id, t!.name)
   clearSelection()
 }
 

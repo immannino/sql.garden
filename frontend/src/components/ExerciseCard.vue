@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { matchesValue } from '../lib/exerciseCheck'
 import AppSelect from './AppSelect.vue'
 import { ref, computed, watch } from 'vue'
 import { renderMarkdown } from '../lib/markdown'
@@ -297,13 +298,7 @@ async function runAndValidate() {
           catch (e) { result = { passed: false, message: `Expression error: ${e instanceof Error ? e.message : String(e)}` }; break }
           const actual = valRows[0]?.['_val']
           const expected = chk.expectedValue
-          let passed = false
-          if (typeof expected === 'number') {
-            const tol = chk.tolerance ?? 0.001
-            passed = Math.abs(Number(actual) - expected) <= tol
-          } else {
-            passed = String(actual) === String(expected)
-          }
+          const passed = matchesValue(actual, expected, chk.tolerance)
           result = {
             passed,
             message: passed

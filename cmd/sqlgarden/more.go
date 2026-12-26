@@ -112,12 +112,24 @@ func newCommand() *cli.Command {
 				&cli.StringFlag{Name: "y", Usage: "the y `column`"},
 			}, func(cmd *cli.Command, name string) (workspace.Node, error) {
 				dir, _ := workspaceDir(cmd, "")
-				st, _, _, err := workspace.Read(dir)
+				st, m, _, err := workspace.Read(dir)
 				if err != nil {
 					return nil, err
 				}
-				src, err := findQuery(st, cmd.String("source"), nil)
+				canvas, err := targetCanvas(cmd, dir)
 				if err != nil {
+					return nil, err
+				}
+				// A chart only reads a query on its own canvas.
+				here := st
+				if i := slices.Index(m.Canvases, canvas); i >= 0 && i < len(st.Canvases) {
+					here.Canvases = st.Canvases[i : i+1]
+				}
+				src, err := findQuery(here, cmd.String("source"), nil)
+				if err != nil {
+					if _, elsewhere := findQuery(st, cmd.String("source"), nil); elsewhere == nil {
+						return nil, fmt.Errorf("%q is on another canvas than %s; add the chart there with --canvas", cmd.String("source"), canvas)
+					}
 					return nil, err
 				}
 				n := workspace.Node{"kind": "chart", "name": name, "sourceId": src.id, "chartType": cmd.String("type")}
