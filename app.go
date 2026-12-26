@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sql.garden/internal/tunnel"
 	"strconv"
 	"strings"
 	"sync"
@@ -317,6 +318,7 @@ type ConnectionRecord struct {
 	DSN       string `json:"dsn"`
 	ReadOnly  bool   `json:"readOnly"`
 	CreatedAt int64  `json:"createdAt"` // Unix seconds
+	SSHHost   string `json:"sshHost"`
 }
 
 // SaveConnection creates or updates a saved connection profile.
@@ -454,6 +456,28 @@ func (a *App) connect(ctx context.Context, conn appstate.Connection) (string, er
 	// Best-effort detach before re-attaching. Ignore "not found" and "already
 	// exists" — AttachDatabase handles the latter if DETACH couldn't run.
 	_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DETACH "%s"`, escapeDoubleQuote(alias)))
+	a.sess(ctx).pg.remove(alias)
+
+	// Through SSH, both DuckDB and server queries use a local port.
+	var via *tunnel.Tunnel
+	if conn.SSHHost != "" {
+		if !strings.EqualFold(conn.Type, "postgres") {
+			return "", fmt.Errorf("only Postgres connections can use an SSH tunnel")
+		}
+		host, port, err := tunnel.Target(conn.DSN)
+		if err != nil {
+			return "", err
+		}
+		if via, err = tunnel.Open(conn.SSHHost, host, port); err != nil {
+			return "", err
+		}
+		keywords, err := via.Keywords(conn.DSN)
+		if err != nil {
+			via.Close()
+			return "", err
+		}
+		dsn += keywords // later keywords win
+	}
 
 	if err := a.AttachDatabase(ctx, AttachOptions{
 		Alias:    alias,
@@ -461,10 +485,11 @@ func (a *App) connect(ctx context.Context, conn appstate.Connection) (string, er
 		Type:     dbType,
 		ReadOnly: conn.ReadOnly,
 	}); err != nil {
+		via.Close()
 		return "", err
 	}
 	if strings.EqualFold(conn.Type, "postgres") {
-		a.sess(ctx).pg.set(alias, conn.DSN, conn.ReadOnly)
+		a.sess(ctx).pg.set(alias, conn.DSN, conn.ReadOnly, via)
 	}
 	return alias, nil
 }
@@ -491,8 +516,9 @@ func (a *App) DisconnectNamed(ctx context.Context, name, typ string) error {
 		_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", sanitizeAlias(secretName)))
 		return nil
 	}
-	a.sess(ctx).pg.remove(sanitizeAlias(name))
-	return a.DetachDatabase(ctx, sanitizeAlias(name))
+	err := a.DetachDatabase(ctx, sanitizeAlias(name))
+	a.sess(ctx).pg.remove(sanitizeAlias(name)) // after: detaching may use the tunnel
+	return err
 }
 
 // ── Schema explorer ───────────────────────────────────────────────────────────

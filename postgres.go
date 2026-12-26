@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sql.garden/internal/tunnel"
 	"strings"
 	"sync"
 	"time"
@@ -23,6 +24,7 @@ import (
 type pgServer struct {
 	dsn      string
 	readOnly bool
+	tunnel   *tunnel.Tunnel // nil: connect directly
 
 	mu   sync.Mutex
 	pool *pgxpool.Pool
@@ -34,14 +36,14 @@ type pgServers struct {
 	byAlias map[string]*pgServer
 }
 
-func (p *pgServers) set(alias, dsn string, readOnly bool) {
+func (p *pgServers) set(alias, dsn string, readOnly bool, via *tunnel.Tunnel) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.byAlias == nil {
 		p.byAlias = map[string]*pgServer{}
 	}
 	p.byAlias[alias].close()
-	p.byAlias[alias] = &pgServer{dsn: dsn, readOnly: readOnly}
+	p.byAlias[alias] = &pgServer{dsn: dsn, readOnly: readOnly, tunnel: via}
 }
 
 func (p *pgServers) remove(alias string) {
@@ -80,6 +82,8 @@ func (s *pgServer) close() {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// ssh goes first and at once: quitting mustn't leave it running.
+	s.tunnel.Close()
 	if s.pool != nil {
 		// Close waits for queries in flight; don't hold the caller up for them.
 		go s.pool.Close()
@@ -99,6 +103,9 @@ func (s *pgServer) open() (*pgxpool.Pool, error) {
 		return nil, fmt.Errorf("the connection string couldn't be read")
 	}
 	cfg.MaxConns = 4
+	if s.tunnel != nil {
+		s.tunnel.Apply(cfg.ConnConfig)
+	}
 	pg.Harden(cfg.ConnConfig)
 	pool, err := pgxpool.NewWithConfig(context.Background(), cfg)
 	if err != nil {

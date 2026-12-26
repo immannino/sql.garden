@@ -152,10 +152,11 @@ func connectionCommand() *cli.Command {
 							Type     string `json:"type"`
 							ReadOnly bool   `json:"readOnly"`
 							Target   string `json:"target"`
+							SSHHost  string `json:"sshHost,omitempty"`
 						}
 						rows := []row{}
 						for _, c := range conns {
-							rows = append(rows, row{c.ID, c.Name, workspace.Alias(c.Name), c.Type, c.ReadOnly, redact(c)})
+							rows = append(rows, row{c.ID, c.Name, workspace.Alias(c.Name), c.Type, c.ReadOnly, redact(c), c.SSHHost})
 						}
 						if cmd.Bool("json") {
 							return printJSON(cmd, rows)
@@ -171,7 +172,11 @@ func connectionCommand() *cli.Command {
 							if r.ReadOnly {
 								access = "read-only"
 							}
-							fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Alias, r.Type, access, r.Target)
+							target := r.Target
+							if r.SSHHost != "" {
+								target += " (via " + r.SSHHost + ")"
+							}
+							fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", r.Name, r.Alias, r.Type, access, target)
 						}
 						return tw.Flush()
 					})
@@ -184,6 +189,7 @@ func connectionCommand() *cli.Command {
 				Flags: append(append([]cli.Flag{
 					&cli.StringFlag{Name: "type", Aliases: []string{"t"}, Usage: strings.Join(connectionTypes, ", "), Required: true},
 					&cli.BoolFlag{Name: "read-write", Usage: "allow writes (connections are read-only by default)"},
+					&cli.StringFlag{Name: "ssh-host", Usage: "reach a Postgres server through this SSH `host` (from ~/.ssh/config, or user@host)"},
 				}, dsnFlags...), s3Flags...),
 				Action: func(_ context.Context, cmd *cli.Command) error {
 					if cmd.NArg() != 1 {
@@ -208,6 +214,7 @@ func connectionCommand() *cli.Command {
 						}
 						c, err := db.SaveConnection(appstate.Connection{
 							ID: workspace.NewID("conn"), Name: name, Type: typ, DSN: dsn, ReadOnly: !cmd.Bool("read-write"),
+							SSHHost: cmd.String("ssh-host"),
 						})
 						if err != nil {
 							return exit(exitFailed, "%v", err)
@@ -225,6 +232,7 @@ func connectionCommand() *cli.Command {
 					&cli.StringFlag{Name: "rename", Usage: "new `name`"},
 					&cli.BoolFlag{Name: "read-only", Usage: "make it read-only"},
 					&cli.BoolFlag{Name: "read-write", Usage: "allow writes"},
+					&cli.StringFlag{Name: "ssh-host", Usage: "reach a Postgres server through this SSH `host` (from ~/.ssh/config, or user@host); \"\" for none"},
 					&cli.BoolFlag{Name: "dsn", Usage: "replace the connection string (prompted, or from --from-env / --stdin)"},
 				}, dsnFlags...), s3Flags...),
 				Action: func(_ context.Context, cmd *cli.Command) error {
@@ -248,6 +256,9 @@ func connectionCommand() *cli.Command {
 						}
 						if cmd.Bool("read-only") || cmd.Bool("read-write") {
 							c.ReadOnly, changed = cmd.Bool("read-only"), true
+						}
+						if cmd.IsSet("ssh-host") {
+							c.SSHHost, changed = cmd.String("ssh-host"), true
 						}
 						if wantsNewTarget(cmd) {
 							// New S3 flags are merged into the stored settings.

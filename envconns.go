@@ -153,6 +153,27 @@ func (a *App) resolver() workspace.Resolver {
 	}
 }
 
+// resolveEntry resolves a connections.yml entry. A workspace can't name an SSH
+// host; one referring to a saved connection goes the way that connection does.
+func (a *App) resolveEntry(e workspace.ConnectionEntry) (workspace.Resolved, string, error) {
+	r := a.resolver()
+	var sshHost string
+	lookup := r.Keychain
+	r.Keychain = func(account string) (string, error) {
+		dsn, err := lookup(account)
+		if id, ok := strings.CutPrefix(account, "connection:"); ok && err == nil {
+			c, err := a.persist.GetConnection(id)
+			if err != nil {
+				return "", err
+			}
+			sshHost = c.SSHHost
+		}
+		return dsn, err
+	}
+	res, err := e.Resolve(r)
+	return res, sshHost, err
+}
+
 // workspaceEntries reads the connections.yml of the window's workspace.
 func (a *App) workspaceEntries(ctx context.Context) ([]workspace.ConnectionEntry, error) {
 	fs, ok := a.sess(ctx).store.(*folderStore)
@@ -178,17 +199,16 @@ func (a *App) WorkspaceConnections(ctx context.Context) ([]WorkspaceConnection, 
 			}
 		}
 	}
-	r := a.resolver()
 	for _, e := range entries {
 		wc := WorkspaceConnection{Alias: e.Alias, Name: e.Name, Type: e.Type, ReadOnly: e.ReadOnly, Saved: saved[e.Alias],
 			Variables: []string{}, Missing: []string{}}
-		res, err := e.Resolve(r)
+		res, sshHost, err := a.resolveEntry(e)
 		if err != nil {
 			wc.Error = err.Error()
 		} else {
 			wc.Target = res.Target
 			if res.DSN != "" {
-				sum := sha256.Sum256([]byte(e.Type + "\x00" + strconv.FormatBool(e.ReadOnly) + "\x00" + res.DSN))
+				sum := sha256.Sum256([]byte(e.Type + "\x00" + strconv.FormatBool(e.ReadOnly) + "\x00" + sshHost + "\x00" + res.DSN))
 				wc.Fingerprint = hex.EncodeToString(sum[:6])
 			}
 			if res.Variables != nil {
@@ -216,14 +236,14 @@ func (a *App) ConnectWorkspaceConnection(ctx context.Context, alias string) (str
 		if e.Alias != alias {
 			continue
 		}
-		res, err := e.Resolve(a.resolver())
+		res, sshHost, err := a.resolveEntry(e)
 		if err != nil {
 			return "", err
 		}
 		if len(res.Missing) > 0 {
 			return "", fmt.Errorf("set %s in the active environment first", strings.Join(res.Missing, ", "))
 		}
-		return a.connect(ctx, appstate.Connection{Name: e.Alias, Type: e.Type, DSN: res.DSN, ReadOnly: e.ReadOnly})
+		return a.connect(ctx, appstate.Connection{Name: e.Alias, Type: e.Type, DSN: res.DSN, ReadOnly: e.ReadOnly, SSHHost: sshHost})
 	}
 	return "", fmt.Errorf("%s isn't in this workspace's %s", alias, workspace.ConnectionsFile)
 }
