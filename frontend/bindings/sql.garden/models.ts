@@ -219,6 +219,7 @@ export interface ConnectionRecord {
      * Unix seconds
      */
     "createdAt": number;
+    "sshHost": string;
 }
 
 /**

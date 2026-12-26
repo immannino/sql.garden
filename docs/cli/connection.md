@@ -49,6 +49,7 @@ Add a new saved connection. Connections default to read-only unless `--read-writ
 |---|---|
 | `-t`, `--type <type>` | `postgres`, `mysql`, `sqlite`, `duckdb`, or `s3` (required) |
 | `--read-write` | Allow write queries |
+| `--ssh-host <host>` | Reach a Postgres server through an [SSH tunnel](/guide/connections#ssh-tunnels) |
 | `--from-env <variable>` | Read the connection string from an environment variable |
 | `--stdin` | Read the connection string from `stdin` |
 | `--path <file>` | Database file path (`sqlite` and `duckdb`) |
@@ -63,6 +64,7 @@ Update an existing connection. Omitted flags keep their current values.
 |---|---|
 | `--rename <name>` | New display name (also updates the alias) |
 | `--read-only`, `--read-write` | Change access mode |
+| `--ssh-host <host>` | Set the SSH host; `""` removes it |
 | `--dsn` | Replace the connection string (via prompt, `--from-env`, or `--stdin`) |
 | `--path <file>` | New database file path (`sqlite` and `duckdb`) |
 | S3 options | Same flags as `add`; omitted fields stay unchanged |
@@ -82,6 +84,7 @@ Remove a saved connection and delete its stored credentials. Alias: `remove`.
 ```sh
 sqlgarden connection add Warehouse --type postgres --from-env WAREHOUSE_URL
 sqlgarden connection add Local --type duckdb --path ~/data/local.duckdb --read-write
+sqlgarden connection add Analytics --type postgres --ssh-host bastion --from-env ANALYTICS_URL
 sqlgarden connection add Lake --type s3 --bucket my-lake --prefix raw/ --region eu-west-1
 ```
 

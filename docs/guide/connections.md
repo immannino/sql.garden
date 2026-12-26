@@ -28,6 +28,21 @@ sqlgarden connection add Warehouse --type postgres --from-env WAREHOUSE_URL
 
 If the desktop app is open, it picks up the change within a second.
 
+## SSH tunnels
+
+For a Postgres server you can only reach through another machine, such as a bastion, enter that machine in **SSH host** when adding the connection. Use a host from `~/.ssh/config` or `user@host`. The connection string names the database as that machine sees it.
+
+```sh
+sqlgarden connection add Warehouse --type postgres --ssh-host bastion --from-env WAREHOUSE_URL
+```
+
+sql.garden runs your system's `ssh`, so your SSH config, agent, jump hosts and `known_hosts` apply, and it stores no keys. Both ways of querying use the tunnel, as does `sqlgarden run --on`. TLS checks the database's own host name.
+
+- `ssh` can't prompt for anything. Load a key that has a passphrase into your agent (`ssh-add`), and connect to a new host once in a terminal to accept its key.
+- The tunnel is a port on `127.0.0.1` that stays open while you're connected. Other users of the same computer can reach it, and the database still asks them to sign in.
+- If the SSH connection drops, disconnect and connect again.
+- Workspace files can't name an SSH host. An entry that refers to one of your saved connections uses that connection's.
+
 ## S3 / object storage
 
 S3 credentials are configured separately under **Settings → S3 Storage**:

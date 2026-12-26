@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"sql.garden/internal/tunnel"
 	"strings"
 	"time"
 
@@ -47,22 +48,38 @@ func savedPostgres(cmd *cli.Command, name string) (appstate.Connection, error) {
 }
 
 // connectServer opens one of the user's saved Postgres connections.
-func connectServer(ctx context.Context, cmd *cli.Command, name string) (*pgx.Conn, error) {
+// The returned func closes the connection and any SSH tunnel under it.
+func connectServer(ctx context.Context, cmd *cli.Command, name string) (*pgx.Conn, func(), error) {
 	saved, err := savedPostgres(cmd, name)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	cfg, err := pgx.ParseConfig(saved.DSN)
 	if err != nil {
 		// pgx's message can quote the connection string.
-		return nil, exit(exitFailed, "the connection string of %q couldn't be read", saved.Name)
+		return nil, nil, exit(exitFailed, "the connection string of %q couldn't be read", saved.Name)
 	}
 	pg.Harden(cfg)
+	var via *tunnel.Tunnel
+	if saved.SSHHost != "" {
+		host, port, err := tunnel.Target(saved.DSN)
+		if err != nil {
+			return nil, nil, exit(exitFailed, "%s: %v", saved.Name, err)
+		}
+		if via, err = tunnel.Open(saved.SSHHost, host, port); err != nil {
+			return nil, nil, exit(exitFailed, "%s: %v", saved.Name, err)
+		}
+		via.Apply(cfg)
+	}
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, exit(exitFailed, "connecting to %s: %v", saved.Name, err)
+		via.Close()
+		return nil, nil, exit(exitFailed, "connecting to %s: %v", saved.Name, err)
 	}
-	return conn, nil
+	return conn, func() {
+		conn.Close(context.Background())
+		via.Close()
+	}, nil
 }
 
 // readServer sends one statement in its own read-only transaction, handing
@@ -104,11 +121,11 @@ func runServer(ctx context.Context, cmd *cli.Command, name, query, format string
 	// Ctrl+C stops the query on the server too.
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
-	conn, err := connectServer(ctx, cmd, name)
+	conn, closeServer, err := connectServer(ctx, cmd, name)
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer closeServer()
 	var result [][]any
 	cols, more, err := readServer(ctx, conn, query, func(vals []any) bool {
 		if limit > 0 && len(result) == limit {

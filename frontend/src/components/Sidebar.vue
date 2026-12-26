@@ -141,8 +141,8 @@ const connectErrors = reactive<Record<string, string>>({})
 const showForm = ref(false)
 const formError = ref('')
 
-const emptyForm = (): { name: string; type: ConnType; dsn: string; readOnly: boolean } => ({
-  name: '', type: 'postgres', dsn: '', readOnly: true,
+const emptyForm = (): { name: string; type: ConnType; dsn: string; readOnly: boolean; sshHost: string } => ({
+  name: '', type: 'postgres', dsn: '', readOnly: true, sshHost: '',
 })
 const form = ref(emptyForm())
 const emptyS3Config = (): S3FormConfig => ({
@@ -248,6 +248,7 @@ async function submitForm() {
   try {
     const saved = await SaveConnection({
       id: '', name, type: form.value.type, dsn, readOnly: form.value.readOnly, createdAt: 0,
+      sshHost: form.value.type === 'postgres' ? form.value.sshHost.trim() : '',
     } as main.ConnectionRecord)
     connections.value.push(saved)
     showForm.value = false
@@ -338,7 +339,7 @@ async function syncConnections() {
     const old = before.get(c.id)
     if (!old) {
       await connect(c)
-    } else if (old.name !== c.name || old.type !== c.type || old.dsn !== c.dsn || old.readOnly !== c.readOnly) {
+    } else if (old.name !== c.name || old.type !== c.type || old.dsn !== c.dsn || old.readOnly !== c.readOnly || old.sshHost !== c.sshHost) {
       // Reconnect only what was connected (or failing); leave a disconnected one alone.
       const wasOn = connectedIds.value.has(c.id) || c.id in connectErrors
       if (connectedIds.value.has(c.id)) await disconnect(c.id, old)
@@ -361,7 +362,7 @@ const wsKey = (alias: string) => 'ws:' + alias
 const wsVisible = computed(() => wsConns.value.filter((c) => !c.saved))
 const listedConns = computed<ListedConn[]>(() => [
   ...connections.value,
-  ...wsVisible.value.map((c) => ({ id: wsKey(c.alias), name: c.name, type: c.type, dsn: '', readOnly: c.readOnly, createdAt: 0, ws: c })),
+  ...wsVisible.value.map((c) => ({ id: wsKey(c.alias), name: c.name, type: c.type, dsn: '', readOnly: c.readOnly, createdAt: 0, sshHost: '', ws: c })),
 ])
 const firstWsId = computed(() => (wsVisible.value.length ? wsKey(wsVisible.value[0].alias) : ''))
 const wsLive = new Map<string, string>() // key → fingerprint it was connected with
@@ -688,6 +689,10 @@ onMounted(async () => {
               <button class="browse-btn" title="Browse…" @click="browseFile">…</button>
             </div>
             <textarea v-else v-model="form.dsn" class="form-input form-textarea" :placeholder="DSN_PLACEHOLDER[form.type]" rows="2" @input="onDsnInput" />
+          </div>
+          <div v-if="form.type === 'postgres'" class="form-row">
+            <label class="form-label">SSH host</label>
+            <input v-model="form.sshHost" class="form-input" placeholder="optional: bastion or user@host" spellcheck="false" autocapitalize="off" @keydown.enter="submitForm" />
           </div>
           <label class="form-checkbox">
             <input v-model="form.readOnly" type="checkbox" />

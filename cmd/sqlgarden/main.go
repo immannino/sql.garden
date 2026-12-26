@@ -114,10 +114,11 @@ func testAction(ctx context.Context, cmd *cli.Command) error {
 		var stop context.CancelFunc
 		ctx, stop = signal.NotifyContext(ctx, os.Interrupt)
 		defer stop()
-		if server, err = connectServer(ctx, cmd, on); err != nil {
+		var closeServer func()
+		if server, closeServer, err = connectServer(ctx, cmd, on); err != nil {
 			return err
 		}
-		defer server.Close(context.Background())
+		defer closeServer()
 		if len(named) == 0 {
 			fmt.Fprintln(stderr, "warning: no test is set to run on a server, so --on isn't used")
 		}

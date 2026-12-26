@@ -122,4 +122,3 @@ func TestApprovingAFolderEmptiedSinceReviewOpensIt(t *testing.T) {
 		t.Fatalf("not opened: %+v, %v", info, err)
 	}
 }
-

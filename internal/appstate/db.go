@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"sql.garden/internal/tunnel"
 	"strings"
 	"time"
 
@@ -123,6 +124,9 @@ func migrateSchema(db *sql.DB) error {
 		return err
 	}
 	if err := addColumnIfMissing(db, "saved_connections", "dsn_in_keyring", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := addColumnIfMissing(db, "saved_connections", "ssh_host", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	return migrateEnvironments(db)
@@ -242,6 +246,7 @@ type Connection struct {
 	DSN       string `json:"dsn"`
 	ReadOnly  bool   `json:"readOnly"`
 	CreatedAt int64  `json:"createdAt"` // Unix seconds
+	SSHHost   string `json:"sshHost"`   // reach a Postgres server through this SSH host
 }
 
 func (p *DB) SaveConnection(conn Connection) (Connection, error) {
@@ -250,6 +255,14 @@ func (p *DB) SaveConnection(conn Connection) (Connection, error) {
 	}
 	if conn.CreatedAt == 0 {
 		conn.CreatedAt = time.Now().Unix()
+	}
+	if conn.SSHHost != "" {
+		if !strings.EqualFold(conn.Type, "postgres") {
+			return conn, fmt.Errorf("only Postgres connections can use an SSH tunnel")
+		}
+		if err := tunnel.CheckHost(conn.SSHHost); err != nil {
+			return conn, err
+		}
 	}
 	dsnColumn, inKeyring := p.storeDSN(conn.ID, conn.DSN)
 	if conn.DSN == "" && p.DSNUnreadable(conn.ID) {
@@ -260,9 +273,9 @@ func (p *DB) SaveConnection(conn Connection) (Connection, error) {
 		_ = p.secrets.Delete(KeyringAccount(conn.ID))
 	}
 	_, err := p.db.Exec(
-		`INSERT OR REPLACE INTO saved_connections (id, name, type, dsn, dsn_in_keyring, read_only, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		conn.ID, conn.Name, conn.Type, dsnColumn, inKeyring, boolToInt(conn.ReadOnly), conn.CreatedAt,
+		`INSERT OR REPLACE INTO saved_connections (id, name, type, dsn, dsn_in_keyring, read_only, created_at, ssh_host)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		conn.ID, conn.Name, conn.Type, dsnColumn, inKeyring, boolToInt(conn.ReadOnly), conn.CreatedAt, conn.SSHHost,
 	)
 	return conn, err
 }
@@ -276,7 +289,7 @@ func boolToInt(b bool) int {
 
 func (p *DB) ListConnections() ([]Connection, error) {
 	rows, err := p.db.Query(
-		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at
+		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at, ssh_host
 		 FROM saved_connections ORDER BY created_at`,
 	)
 	if err != nil {
@@ -288,7 +301,7 @@ func (p *DB) ListConnections() ([]Connection, error) {
 	for rows.Next() {
 		var c Connection
 		var readOnly, inKeyring int
-		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt, &c.SSHHost); err != nil {
 			return nil, err
 		}
 		c.ReadOnly = readOnly != 0
@@ -302,9 +315,9 @@ func (p *DB) GetConnection(id string) (Connection, error) {
 	var c Connection
 	var readOnly, inKeyring int
 	err := p.db.QueryRow(
-		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at
+		`SELECT id, name, type, COALESCE(dsn, ''), dsn_in_keyring, read_only, created_at, ssh_host
 		 FROM saved_connections WHERE id = ?`, id,
-	).Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt)
+	).Scan(&c.ID, &c.Name, &c.Type, &c.DSN, &inKeyring, &readOnly, &c.CreatedAt, &c.SSHHost)
 	if err == sql.ErrNoRows {
 		return Connection{}, fmt.Errorf("connection %q not found", id)
 	}
