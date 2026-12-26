@@ -18,7 +18,6 @@ import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 const { isReady, query, queryPreview, getTableInfo } = useDuckDB()
 const { saveTable } = usePersistence()
 const schemaStore = useSchemaStore()
-const { sqlSchema } = useSchemaCompletions()
 const { pendingQuery } = useQueryBridge()
 const { dropTable } = useTableOps()
 
@@ -95,6 +94,7 @@ const hasSelection = ref(false)
 
 /** Where the panel's query runs; not saved. */
 const connection = ref<Connection>()
+const { sqlSchema, onServer } = useSchemaCompletions(() => connection.value)
 
 // Runs the highlighted text when there is some, otherwise the whole query.
 async function runQuery() {
@@ -240,6 +240,7 @@ defineExpose({ refreshStats })
           v-model="sql"
           :height="160"
           :schema="sqlSchema"
+          :postgres="onServer"
           ref="editor"
           @selection="hasSelection = $event"
           @run="runQuery"

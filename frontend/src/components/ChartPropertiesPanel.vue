@@ -19,7 +19,6 @@ import { useDuckDB } from '../composables/useDuckDB'
 const props = defineProps<{ draft?: ChartNode | null; embedded?: boolean }>()
 
 const schemaStore = useSchemaStore()
-const { sqlSchema } = useSchemaCompletions()
 const { panelChartId, closePanel, openPreview } = useChartPanel()
 const { chartResults, setChartResult } = useChartResults()
 const { results: queryResults, setResult } = useQueryResults()
@@ -32,6 +31,8 @@ const node = computed(() => {
   const n = schemaStore.nodes.find((n) => n.id === panelChartId.value)
   return n?.kind === 'chart' ? n : null
 })
+
+const { sqlSchema, onServer } = useSchemaCompletions(() => node.value?.connection)
 
 // Close if chart node is deleted
 watch(node, (n) => { if (!n && !props.embedded) closePanel() })
@@ -410,6 +411,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               :model-value="localSql"
               :height="embedded ? 260 : 120"
               :schema="sqlSchema"
+              :postgres="onServer"
               @update:model-value="onSqlChange"
               @run="runInline"
             />

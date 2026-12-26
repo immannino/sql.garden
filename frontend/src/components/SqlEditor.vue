@@ -9,11 +9,15 @@ import { sql, PostgreSQL } from '@codemirror/lang-sql'
 
 import { IS_DESKTOP } from '../lib/env'
 import { DUCKDB_FUNCTIONS } from '../lib/duckdbFunctions'
+import { POSTGRES_FUNCTIONS } from '../lib/postgresFunctions'
+import type { CompletionSource } from '@codemirror/autocomplete'
 
 const props = defineProps<{
   modelValue: string
   height?: number
   schema?: Record<string, readonly string[]>
+  /** The SQL runs on a Postgres server, so suggest its functions. */
+  postgres?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -30,7 +34,10 @@ let view: EditorView | null = null
 const sqlCompartment = new Compartment()
 
 function makeSqlExt(schema?: Record<string, readonly string[]>) {
-  return sql({ dialect: PostgreSQL, schema: schema ?? {} })
+  return [
+    sql({ dialect: PostgreSQL, schema: schema ?? {} }),
+    PostgreSQL.language.data.of({ autocomplete: props.postgres ? postgresFunctions : duckdbFunctions }),
+  ]
 }
 
 const theme = EditorView.theme({
@@ -93,20 +100,18 @@ const theme = EditorView.theme({
   '.cm-completionIcon': { paddingRight: '4px' },
 }, { dark: true })
 
-// DuckDB function completions — require 2+ chars so they don't drown out
+// Function completions — require 2+ chars so they don't drown out
 // context-sensitive schema completions; boost -1 keeps them below schema results.
-function duckdbCompletionSource(context: import('@codemirror/autocomplete').CompletionContext) {
-  const word = context.matchBefore(/\w+/)
-  if (!word || word.to - word.from < 2) return null
-  return {
-    from: word.from,
-    options: DUCKDB_FUNCTIONS.map((f) => ({ label: f, type: 'function', detail: 'DuckDB', boost: -1 })),
-    filter: true,
+function functionSource(names: readonly string[], detail: string): CompletionSource {
+  const options = names.map((label) => ({ label, type: 'function', detail, boost: -1 }))
+  return (context) => {
+    const word = context.matchBefore(/\w+/)
+    if (!word || word.to - word.from < 2) return null
+    return { from: word.from, options, filter: true }
   }
 }
-const duckdbFunctionCompletions = PostgreSQL.language.data.of({
-  autocomplete: duckdbCompletionSource,
-})
+const duckdbFunctions = functionSource(DUCKDB_FUNCTIONS, 'DuckDB')
+const postgresFunctions = functionSource(POSTGRES_FUNCTIONS, 'Postgres')
 
 const sqlHighlight = Prec.highest(
   syntaxHighlighting(
@@ -212,7 +217,6 @@ function createView(parent: HTMLElement) {
     extensions: [
       basicSetup,
       sqlCompartment.of(makeSqlExt(props.schema)),
-      duckdbFunctionCompletions,
       theme,
       sqlHighlight,
       clipboardKeymap,
@@ -240,7 +244,7 @@ onUnmounted(() => {
 })
 
 // Live schema updates — reconfigure the sql() extension in-place
-watch(() => props.schema, (newSchema) => {
+watch([() => props.schema, () => props.postgres], ([newSchema]) => {
   view?.dispatch({ effects: sqlCompartment.reconfigure(makeSqlExt(newSchema)) })
 })
 
