@@ -4,6 +4,8 @@ import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useTheme, type Theme } from '../composables/useTheme'
 import { usePrefs } from '../composables/usePrefs'
 import { IS_DESKTOP } from '../lib/env'
+import { useSchemaStore } from '../stores/schema'
+import { webTables } from '../composables/useWebTables'
 import { IS_MAC } from '../lib/menus'
 import { useUpdater } from '../composables/useUpdater'
 import type * as main from '../../bindings/sql.garden/models'
@@ -12,6 +14,16 @@ const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3'
 const emit = defineEmits<{ close: []; 'environments-changed': [] }>()
 
 const { theme, setTheme } = useTheme()
+
+// ── Web: kept table data ──────────────────────────────────────────────────────
+const schemaStore = useSchemaStore()
+const tablesCleared = ref(false)
+async function clearTables() {
+  const names = schemaStore.canvases.flatMap((c) => c.nodes)
+    .filter((n) => n.kind === 'table' || n.kind === 'data').map((n) => n.name)
+  await webTables.clear(names).catch(console.warn)
+  tablesCleared.value = true
+}
 const { showGrid, exploreBeta } = usePrefs()
 
 type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' | 'beta'
@@ -407,6 +419,14 @@ function onBackdrop(e: MouseEvent) {
               </div>
             </div>
 
+            <div v-if="!IS_DESKTOP" class="field-group">
+              <label class="field-label">Table data</label>
+              <p class="field-hint">Tables on your canvases are kept in this browser, so they're still here after a reload.</p>
+              <button class="clear-data-btn" :disabled="tablesCleared" @click="clearTables">
+                {{ tablesCleared ? 'Cleared' : 'Clear saved table data' }}
+              </button>
+            </div>
+
             <div class="field-group">
               <label class="field-label">Canvas grid</label>
               <label class="toggle-row">
@@ -655,6 +675,8 @@ function onBackdrop(e: MouseEvent) {
 </template>
 
 <style scoped>
+.clear-data-btn { align-self: flex-start; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: inherit; cursor: pointer; font-size: 12px; }
+.clear-data-btn:disabled { opacity: 0.6; cursor: default; }
 .modal-backdrop {
   position: fixed;
   inset: 0;

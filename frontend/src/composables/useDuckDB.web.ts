@@ -3,6 +3,7 @@ import duckdb_eh_wasm from '@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url'
 import duckdb_eh_worker_url from '@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url'
 import type { Column } from '../stores/schema'
 import type { QueryResult } from './useDuckDB'
+import { noteSql } from '../lib/webTables'
 
 let _db: duckdb.AsyncDuckDB | null = null
 let _initPromise: Promise<void> | null = null
@@ -59,6 +60,7 @@ export async function wasmQuery(sql: string, maxRows?: number): Promise<QueryRes
   const conn = await db.connect()
   try {
     const table = await conn.query(sql)
+    noteSql(sql)
     const columns = table.schema.fields.map((f) => f.name)
     const columnTypes = table.schema.fields.map((f) => f.type.toString())
     const total = table.numRows
@@ -88,7 +90,22 @@ export async function wasmQuery(sql: string, maxRows?: number): Promise<QueryRes
 export async function wasmExec(sql: string): Promise<void> {
   const db = await ensureDB()
   const conn = await db.connect()
-  try { await conn.query(sql) } finally { await conn.close() }
+  try { await conn.query(sql); noteSql(sql) } finally { await conn.close() }
+}
+
+/** A query's result as Parquet bytes. */
+export async function wasmExportParquet(select: string): Promise<Uint8Array> {
+  const db = await ensureDB()
+  const file = `__out_${Date.now()}_${Math.random().toString(36).slice(2)}.parquet`
+  const conn = await db.connect()
+  try {
+    // Not through wasmExec: saving a table isn't a change to it.
+    await conn.query(`COPY (${select}) TO '${file}' (FORMAT parquet)`)
+    return await db.copyFileToBuffer(file)
+  } finally {
+    await conn.close()
+    await db.dropFile(file)
+  }
 }
 
 export async function wasmGetTableInfo(tableName: string): Promise<Column[]> {

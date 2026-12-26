@@ -26,7 +26,7 @@ Created when you import a file, URL, S3 object, or pasted data. Displays the tab
 
 Created when you materialize a query's results with **→ Data** in a query node's footer (or via the `materialize_query` MCP tool). It shows the materialized table's schema and row count, marks itself **stale** if the source query changes, and lets you refresh it in place.
 
-Both imported and materialized tables are persisted with your canvas and reload automatically. SQL mutations (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE`, etc.) from query nodes, ingest nodes, or MCP tools are saved as well. `DROP TABLE` deletes the saved copy too (in a workspace folder, the file under `data/`). Note that running `BEGIN`, `DROP TABLE`, and `COMMIT` as separate statements leaves the saved copy intact. In the web sandbox, tables persist only until you close the browser tab.
+Both imported and materialized tables are persisted with your canvas and reload automatically. SQL mutations (`INSERT`, `UPDATE`, `DELETE`, `ALTER TABLE`, etc.) from query nodes, ingest nodes, or MCP tools are saved as well. `DROP TABLE` deletes the saved copy too (in a workspace folder, the file under `data/`). Note that running `BEGIN`, `DROP TABLE`, and `COMMIT` as separate statements leaves the saved copy intact. The web sandbox keeps them in the browser; see [Browser sandbox](/guide/installation#browser-sandbox).
 
 ## Chart node
 

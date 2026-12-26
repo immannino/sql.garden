@@ -1,17 +1,28 @@
 import { toRaw } from 'vue'
 import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
 import { useSchemaStore } from '../stores/schema'
-import type { CanvasNode, ChartNode, MarkdownNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
+import { storageNotice } from '../lib/webTables'
+import { webTables } from './useWebTables'
+import { useDuckDB } from './useDuckDB'
+import type { CanvasNode, ChartNode, MarkdownNode, IngestNode, ExerciseNode, TestNode, Column } from '../stores/schema'
 
 const WEB_CANVAS_KEY = 'sql-garden:canvas:v3'
 
+/** A kept table, loaded again. Empty when it couldn't be. */
+interface RestoredTable { columns?: Column[]; rowCount?: number }
+
 export function usePersistenceWeb() {
   const schemaStore = useSchemaStore()
+  const { query, getTableInfo } = useDuckDB()
 
   function serializeNode(node: CanvasNode): Record<string, unknown> {
-    if (node.kind === 'table' || node.kind === 'data') {
-      const { kind, id, name, x, y, color, w, h, viewMode, autoSize } = node
-      return { kind, id, name, x, y, color, w, h, viewMode, autoSize }
+    if (node.kind === 'table') {
+      const { kind, id, name, x, y, color, columns, columnCasts, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, columns, columnCasts, w, h, viewMode, autoSize }
+    }
+    if (node.kind === 'data') {
+      const { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, w, h, viewMode, autoSize }
     }
     if (node.kind === 'ingest') {
       const { kind, id, name, x, y, color, mode, sql, url, targetTable, conflictMode, interval, w, h, viewMode, autoSize } = node
@@ -72,12 +83,23 @@ export function usePersistenceWeb() {
 
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  function restoreNodeEntries(entries: any[]) {
+  function restoreNodeEntries(entries: any[], tables: Map<string, RestoredTable>) {
     for (const entry of entries) {
       const kind: string = entry.kind ?? 'table'
-      if (kind === 'table' || kind === 'data') continue // materialized data is gone after reload
+      const table = tables.get(entry.name)
+      if ((kind === 'table' || kind === 'data') && !table) continue // its data wasn't kept
       try {
-        if (kind === 'query') {
+        if (kind === 'table' || kind === 'data') {
+          const shared = {
+            id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color,
+            columns: table!.columns ?? entry.columns ?? [], columnCasts: entry.columnCasts,
+            w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode,
+          }
+          if (kind === 'table') schemaStore.addTable(shared)
+          else schemaStore.addDataNode({ ...shared, rowCount: table!.rowCount ?? entry.rowCount, sourceId: entry.sourceId, sourceSql: entry.sourceSql, sourceConnection: entry.sourceConnection })
+          const rows = table!.rowCount ?? entry.rowCount
+          if (rows !== undefined) schemaStore.setRowCount(entry.id, rows)
+        } else if (kind === 'query') {
           schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, asTable: entry.asTable === true || undefined, file: typeof entry.file === 'string' ? entry.file : undefined, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
         } else if (kind === 'markdown') {
           const m: Omit<MarkdownNode, 'kind' | 'color'> & { color?: string } = {
@@ -133,6 +155,26 @@ export function usePersistenceWeb() {
     }
   }
 
+  // Puts kept tables back into DuckDB, before anything queries them.
+  async function restoreTables(entries: any[]): Promise<Map<string, RestoredTable>> {
+    const out = new Map<string, RestoredTable>()
+    for (const entry of entries) {
+      const kind: string = entry.kind ?? 'table'
+      if ((kind !== 'table' && kind !== 'data') || out.has(entry.name)) continue
+      try {
+        if (!(await webTables.restore(entry.name))) continue
+        const safe = String(entry.name).replace(/"/g, '""')
+        const count = await query(`SELECT COUNT(*) AS n FROM "${safe}"`)
+        out.set(entry.name, { columns: await getTableInfo(entry.name), rowCount: Number(count.rows[0]?.n ?? 0) })
+      } catch (e) {
+        // The node stays, and so does what was saved, for another try.
+        out.set(entry.name, {})
+        storageNotice.value = `Couldn't load "${entry.name}": ${e instanceof Error ? e.message : e}`
+      }
+    }
+    return out
+  }
+
   async function loadAll(): Promise<boolean> {
     const raw = localStorage.getItem(WEB_CANVAS_KEY)
     if (!raw) return false
@@ -146,11 +188,12 @@ export function usePersistenceWeb() {
       const tabs: Array<{ id: string; name: string; nodes: unknown[] }> = saved.canvases ?? []
       if (!tabs.length) return false
       schemaStore.loadCanvases(tabs.map(t => ({ id: t.id, name: t.name })), saved.activeCanvasId ?? tabs[0].id)
+      const tables = await restoreTables(tabs.flatMap(t => (Array.isArray(t.nodes) ? t.nodes : [])))
       let total = 0
       for (const tab of tabs) {
         schemaStore.switchCanvas(tab.id)
         const entries = Array.isArray(tab.nodes) ? tab.nodes : []
-        restoreNodeEntries(entries)
+        restoreNodeEntries(entries, tables)
         total += entries.length
       }
       schemaStore.switchCanvas(saved.activeCanvasId ?? tabs[0].id)
@@ -161,8 +204,9 @@ export function usePersistenceWeb() {
 
     // Legacy flat-array format
     if (Array.isArray(saved) && saved.length > 0) {
+      const tables = await restoreTables(saved)
       schemaStore.clear()
-      restoreNodeEntries(saved)
+      restoreNodeEntries(saved, tables)
       schemaStore.setColorCursor(saved.length)
       return saved.length > 0
     }
@@ -175,9 +219,20 @@ export function usePersistenceWeb() {
 
   let _autosave: AutoSaver | null = null
 
+  const tableNames = () => toRaw(schemaStore.canvases)
+    .flatMap((tab) => tab.nodes)
+    .filter((n) => n.kind === 'table' || n.kind === 'data')
+    .map((n) => n.name)
+
+  let _tableSync: ReturnType<typeof setInterval> | null = null
+  const stopTableSync = () => { if (_tableSync) clearInterval(_tableSync); _tableSync = null }
+
   function startAutoSave(): void {
     _autosave?.stop()
     _autosave = startDirtyCheckAutosave(serializeCanvases, writeCanvas, 1000)
+    stopTableSync()
+    // Storage can be blocked (private windows): then nothing is kept, quietly.
+    _tableSync = setInterval(() => { webTables.sync(tableNames()).catch(console.warn) }, 1000)
   }
 
   // Workspace folders are desktop-only; these keep the API the same as desktop.
@@ -185,10 +240,12 @@ export function usePersistenceWeb() {
     _autosave?.flush()
     _autosave?.stop()
     _autosave = null
+    stopTableSync()
   }
   function stopAutoSave(): void {
     _autosave?.stop()
     _autosave = null
+    stopTableSync()
   }
 
   // Folders aren't watched in the browser; kept so the API matches desktop.

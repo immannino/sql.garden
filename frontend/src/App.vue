@@ -3,6 +3,7 @@ import { useQueryFiles } from './composables/useQueryFiles'
 import { boundSql, copyParamValues, loadParams } from './composables/useParams'
 import { runAll } from './composables/useRunAll'
 import { useQueryBridge } from './composables/useQueryBridge'
+import { storageNotice } from './lib/webTables'
 import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
@@ -562,6 +563,12 @@ const showQuery = ref(true)
 // A card sending a query opens the panel to show it.
 const { pendingQuery } = useQueryBridge()
 watch(pendingQuery, (q) => { if (q !== null) showQuery.value = true })
+// Web: a table that couldn't be kept or loaded, shown for a while.
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+watch(storageNotice, (notice) => {
+  clearTimeout(noticeTimer)
+  if (notice) noticeTimer = setTimeout(() => { storageNotice.value = null }, 8000)
+})
 const showSidebar = ref(true)
 const showAssertions = ref(false)
 const showTests = ref(false)
@@ -2406,8 +2413,8 @@ onUnmounted(async () => {
 
     <!-- Dataset load error toast -->
     <Transition name="toast">
-      <div v-if="loadError" class="load-error-toast">
-        <span>⚠ {{ loadError }}</span>
+      <div v-if="loadError || storageNotice" class="load-error-toast">
+        <span>⚠ {{ loadError || storageNotice }}</span>
       </div>
     </Transition>
 
