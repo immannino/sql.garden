@@ -18,7 +18,7 @@ Thanks for your interest in contributing. sql.garden is a Wails v3 desktop app (
 |------|---------|-------|
 | Go | 1.26+ | `brew install go` |
 | Node.js | 22+ | `brew install node` |
-| Wails CLI | v3.1 | `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0` |
+| Wails CLI | v3.2 | `go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0` |
 | npm | bundled with Node | — |
 
 On macOS, Xcode Command Line Tools are also required (`xcode-select --install`).

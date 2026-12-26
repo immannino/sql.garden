@@ -58,7 +58,7 @@ See the [MCP tool reference](https://sql.garden/docs/mcp/tools) for all 20 avail
 **Prerequisites:** Go 1.26+, Node 22+, [Wails v3](https://wails.io)
 
 ```bash
-go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
 git clone https://github.com/immannino/sql.garden
 cd sql.garden

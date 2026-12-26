@@ -85,12 +85,12 @@ jobs:
           path: |
             ~/go/bin/wails3
             ~/go/bin/wails3.exe
-          key: wails3-${{ runner.os }}-${{ runner.arch }}-v3.1.0
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-v3.2.0
 
       # Keep in step with the github.com/wailsapp/wails/v3 version in go.mod.
       - name: Install Wails CLI
         if: steps.cache-wails.outputs.cache-hit != 'true'
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Install frontend dependencies
         working-directory: frontend
@@ -280,12 +280,12 @@ jobs:
           path: |
             ~/go/bin/wails3
             ~/go/bin/wails3.exe
-          key: wails3-${{ runner.os }}-${{ runner.arch }}-v3.1.0
+          key: wails3-${{ runner.os }}-${{ runner.arch }}-v3.2.0
 
       # Keep in step with the github.com/wailsapp/wails/v3 version in go.mod.
       - name: Install Wails CLI
         if: steps.cache-wails.outputs.cache-hit != 'true'
-        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Install frontend dependencies
         working-directory: frontend
