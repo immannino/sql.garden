@@ -35,6 +35,13 @@ describe('columnSource', () => {
     expect(await at('SELECT * FROM users u WHERE EXISTS (SELECT 1 FROM orders o WHERE o.|)')).toEqual(['user_id', 'total_cents', '"createdAt"'])
   })
 
+  it("knows a CTE's columns", async () => {
+    expect(await at('WITH big AS (SELECT * FROM orders) SELECT b.| FROM big b')).toEqual(['user_id', 'total_cents', '"createdAt"'])
+    expect(await at('WITH t AS (SELECT u.id AS uid, count(*) n, lower(email) FROM users u GROUP BY 1) SELECT | FROM t', true)).toEqual(['uid', 'n'])
+    expect(await at('WITH a(x, y) AS (SELECT 1, 2), b AS (SELECT * FROM a) SELECT b.| FROM b')).toEqual(['x', 'y'])
+    expect(await at('WITH recent AS (SELECT id FROM users) SELECT * FROM rec|')).toContain('recent')
+  })
+
   it('offers tables outside the search path where a table goes', async () => {
     expect(await at('SELECT * FROM inv|')).toEqual(['billing.invoices'])
   })
