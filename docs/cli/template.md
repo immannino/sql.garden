@@ -88,7 +88,7 @@ Each `webData` entry specifies:
 ]
 ```
 
-Templates with `explore` need a version of sql.garden newer than 0.9.0.
+Templates with `explore` need sql.garden 0.10.0 or later.
 
 During validation, every `query` node's `sql`, every inline `chart` node's `sql`, and every `exercise` check's `referenceSql` must execute cleanly, and every `test` node must pass (`no_rows`, `row_count`, or `scalar_equals`).
 
