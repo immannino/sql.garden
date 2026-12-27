@@ -1,5 +1,6 @@
 import { toRaw } from 'vue'
 import { boundSql } from './useParams'
+import { sameCards } from '../lib/sameCards'
 import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
 import { useDuckDB } from './useDuckDB'
 import { useSchemaStore } from '../stores/schema'
@@ -425,6 +426,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     const before = serializeCanvases()
     const activeId = schemaStore.activeCanvasId
     const activeNodes = schemaStore.serializeNodes()
+    const activeCards = schemaStore.nodes.map(serializeNode)
     const views = new Map(schemaStore.canvases.map(c => [c.id, schemaStore.getViewport(c.id)]))
     await KeepUnsavedCanvas(before).catch(console.warn)
 
@@ -436,7 +438,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
       if (schemaStore.canvases.some(c => c.id === activeId)) {
         schemaStore.switchCanvas(activeId)
         schemaStore.resetHistory()
-        if (schemaStore.serializeNodes() !== activeNodes) {
+        if (!sameCards(activeCards, schemaStore.nodes.map(serializeNode))) {
           schemaStore.pushUndoState(activeNodes)
           undoable = true
         }

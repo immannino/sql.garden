@@ -178,3 +178,23 @@ func TestClosingASessionStopsItsWatcher(t *testing.T) {
 		t.Fatal("app storage shouldn't be watched")
 	}
 }
+
+func TestWatchFingerprintFollowsLinkedFiles(t *testing.T) {
+	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "q.sql")
+	if err := os.WriteFile(target, []byte("SELECT 1"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "canvases", "main"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(dir, "canvases", "main", "q.sql")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	before := watchFingerprint(dir)
+	if err := os.WriteFile(target, []byte("SELECT 1234"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if fingerprintsEqual(before, watchFingerprint(dir)) {
+		t.Fatal("an edit to the linked file wasn't noticed")
+	}
+}

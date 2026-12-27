@@ -47,7 +47,12 @@ func watchFingerprint(dir string) fingerprint {
 			if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
 				return nil
 			}
-			if info, err := d.Info(); err == nil && !info.IsDir() {
+			info, err := d.Info()
+			// A linked file changes where it points, not where the link is.
+			if d.Type()&fs.ModeSymlink != 0 {
+				info, err = os.Stat(p)
+			}
+			if err == nil && !info.IsDir() {
 				rel, _ := filepath.Rel(dir, p)
 				fp[filepath.ToSlash(rel)] = [2]int64{info.Size(), info.ModTime().UnixNano()}
 			}
