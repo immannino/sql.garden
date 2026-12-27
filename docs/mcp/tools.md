@@ -85,7 +85,7 @@ _No parameters._
 ---
 
 ### `list_canvas_nodes`
-Return query and data nodes with their kind, ID, name, canvas ID, and (when targeting a database connection) `connection` and `connection_schema`.
+Return the cards on the canvases with their kind, ID, name, canvas ID, and (when targeting a database connection) `connection` and `connection_schema`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
@@ -304,6 +304,38 @@ Replace an existing query node's SQL and optionally rename it in place.
 | `node_id` | string | ✓ | ID from `list_canvas_nodes` |
 | `sql` | string | ✓ | New SQL query |
 | `name` | string | | New display name (omit to keep current) |
+
+---
+
+### `update_chart_node`
+Change an existing chart. Only the parameters you give change.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `node_id` | string | ✓ | ID from `list_canvas_nodes` |
+| any of `add_chart_node`'s settings | | | `name`, `chart_type`, `sql` or `source_id`, the column parameters, `connection`, `connection_schema` and the display settings. Give at least one |
+
+---
+
+### `update_markdown_node`
+Change a note's text or label.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `node_id` | string | ✓ | ID from `list_canvas_nodes` |
+| `content` | string | | New markdown, replacing the old |
+| `name` | string | | New label. Give `content`, `name` or both |
+
+---
+
+### `remove_node`
+Remove one card. Table and data cards hold data and can't be removed this way.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `node_id` | string | ✓ | ID from `list_canvas_nodes` |
+
+**⌘Z** brings the card back if it was on the canvas on screen. A card removed from another canvas can't be undone.
 
 ---
 

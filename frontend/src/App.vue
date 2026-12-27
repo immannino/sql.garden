@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useQueryFiles } from './composables/useQueryFiles'
 import { boundSql, copyParamValues, loadParams } from './composables/useParams'
-import { runAll } from './composables/useRunAll'
+import { markStale, runAll } from './composables/useRunAll'
 import { useQueryBridge } from './composables/useQueryBridge'
 import { storageNotice } from './lib/webTables'
 import { setServerTableSource } from './composables/useServerTables'
@@ -25,6 +25,7 @@ import CloneModal from './components/CloneModal.vue'
 import SyncModal from './components/SyncModal.vue'
 import ChartPropertiesPanel from './components/ChartPropertiesPanel.vue'
 import type { ChartDisplay } from './lib/chartConfig'
+import { chartPatch } from './lib/chartPatch'
 import ChartPreviewModal from './components/ChartPreviewModal.vue'
 import ImportReviewModal from './components/ImportReviewModal.vue'
 import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
@@ -1161,6 +1162,22 @@ async function exportNodeData(nodeId: string, fmt: ExportFormat) {
   if (columns.length) exportData(fmt, columns, rows, node.name)
 }
 
+function applyNodeEdit(id: string, action: main.CanvasAction) {
+  if (action.type === 'set_color') { schemaStore.setNodeColor(id, action.name); return }
+  if (action.type === 'remove_node') { schemaStore.removeNode(id); return }
+  schemaStore.snapshot()
+  const node = schemaStore.nodes.find((n) => n.id === id)
+  if (!node) return
+  if (action.name) node.name = action.name
+  if (action.type === 'update_query') schemaStore.updateQuerySql(id, action.sql ?? '')
+  else if (action.type === 'update_markdown') { if (action.content) schemaStore.updateMarkdownContent(id, action.content) }
+  else {
+    schemaStore.updateChartConfig(id, chartPatch(action))
+    // The card keeps its last result until told to run the new SQL.
+    if (action.sql || action.connection) markStale([id])
+  }
+}
+
 function handleCanvasAction(action: main.CanvasAction) {
   // ── Canvas tab lifecycle ────────────────────────────────────────────────────
   if (action.type === 'add_canvas') {
@@ -1233,18 +1250,10 @@ function handleCanvasAction(action: main.CanvasAction) {
     }
     return
   }
-  if (action.type === 'update_query') {
-    if (action.nodeId) {
-      schemaStore.updateQuerySql(action.nodeId, action.sql ?? '')
-      if (action.name) {
-        const node = schemaStore.nodes.find(n => n.id === action.nodeId)
-        if (node) node.name = action.name
-      }
-    }
-    return
-  }
-  if (action.type === 'set_color') {
-    if (action.nodeId) schemaStore.setNodeColor(action.nodeId, action.name)
+  // Edits go to whichever canvas holds the card.
+  if (['update_query', 'update_chart', 'update_markdown', 'remove_node', 'set_color'].includes(action.type)) {
+    const id = action.nodeId
+    if (id) schemaStore.onNodeCanvas(id, () => applyNodeEdit(id, action))
     return
   }
 

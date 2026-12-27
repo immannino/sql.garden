@@ -329,6 +329,13 @@ export const useSchemaStore = defineStore('schema', () => {
     }
   }
 
+  /** Runs fn on the canvas that holds the node; false if none does. */
+  function onNodeCanvas(nodeId: string, fn: () => void): boolean {
+    const canvas = _canvases.value.find((c) => c.nodes.some((n) => n.id === nodeId))
+    if (canvas) addNodeToCanvas(canvas.id, fn)
+    return !!canvas
+  }
+
   function removeCanvas(id: string) {
     if (_canvases.value.length <= 1) return
     const idx = _canvases.value.findIndex(c => c.id === id)
@@ -730,7 +737,7 @@ export const useSchemaStore = defineStore('schema', () => {
     nodes,
     canvases, activeCanvasId,
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
-    addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
+    onNodeCanvas, addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
     moveNodeToIndex, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
