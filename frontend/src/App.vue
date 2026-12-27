@@ -18,6 +18,7 @@ import QueryPanel from './components/QueryPanel.vue'
 import ImportModal from './components/ImportModal.vue'
 import Sidebar from './components/Sidebar.vue'
 import ExercisesPanel from './components/ExercisesPanel.vue'
+import PracticeView from './components/practice/PracticeView.vue'
 import TestsPanel from './components/TestsPanel.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import DatasetPickerModal from './components/DatasetPickerModal.vue'
@@ -510,6 +511,18 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connecti
 const { showExplore } = usePrefs()
 const exploreOpen = ref(false)
 const exploring = computed(() => showExplore.value && exploreOpen.value)
+// Practice: the canvas's exercises, one to a page, in place of the canvas.
+const practiceOpen = ref(false)
+const practicing = computed(() => practiceOpen.value && !exploring.value)
+const canvasHidden = computed(() => exploring.value || practicing.value)
+function openPractice() {
+  if (!schemaStore.nodes.some((n) => n.kind === 'exercise')) { showAssertions.value = true; return }
+  closeContextMenu()
+  closePanel()
+  selectedIds.value = new Set()
+  exploreOpen.value = false
+  practiceOpen.value = true
+}
 const exploreKey = computed(() => workspace.value?.path || 'app')
 watch(exploreKey, useExerciseResults().loadProgress, { immediate: true })
 const explore = useExplore()
@@ -522,13 +535,14 @@ function openExplore(id?: string) {
   closeContextMenu()
   closePanel()
   selectedIds.value = new Set()
+  practiceOpen.value = false
   exploreOpen.value = true
 }
 
-// Commands that act on the canvas, which is out of sight while exploring.
+// Commands that act on the canvas, which is out of sight while exploring or practicing.
 const CANVAS_ONLY = /^(add-|zoom-|toggle-|export-)|^(duplicate|wrap-section|find-node|run-all|fit-view|mosaic)$/
 function hiddenCanvasCommand(id: string): boolean {
-  if (!exploring.value) return false
+  if (!canvasHidden.value) return false
   if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
   return CANVAS_ONLY.test(id)
 }
@@ -553,6 +567,7 @@ function onExploreQuery(sql: string, connection?: Connection, paramsFrom?: strin
 // ── Canvas tab management ─────────────────────────────────────────────────────
 function onTabSwitch(id: string) {
   exploreOpen.value = false
+  practiceOpen.value = false
   if (id === schemaStore.activeCanvasId) return
   // Save current viewport before switching
   if (canvasRef.value) schemaStore.saveViewport(schemaStore.activeCanvasId, canvasRef.value.getViewport())
@@ -1734,6 +1749,7 @@ const commands: Record<string, () => void> = {
   'toggle-layers':   () => { showSidebar.value = !showSidebar.value },
   'toggle-query':    () => { showQuery.value = !showQuery.value },
   'toggle-exercises': () => { showAssertions.value = !showAssertions.value },
+  'practice':        () => { openPractice() },
   'toggle-tests':    () => { showTests.value = !showTests.value },
   'shortcuts':       () => { showHelp.value = !showHelp.value },
   'mcp-setup':       () => { showHelp.value = false; settingsInitialTab.value = 'mcp'; showSettings.value = true },
@@ -1746,7 +1762,7 @@ for (const item of menuCommands()) {
 /** Run a menu command by id; the web menu bar calls this. */
 function runCommand(id: string) {
   if (hiddenCanvasCommand(id)) return
-  if (id === 'new-tab' || id === 'samples') exploreOpen.value = false
+  if (id === 'new-tab' || id === 'samples') exploreOpen.value = practiceOpen.value = false
   commands[id]?.()
 }
 
@@ -1812,7 +1828,7 @@ function onGlobalKey(e: KeyboardEvent) {
     return
   }
 
-  if (exploring.value) {
+  if (canvasHidden.value) {
     // No canvas keys here; the app's shortcuts still work.
     const item = (e.metaKey || e.ctrlKey) ? accelItem(e) : undefined
     if (item) { e.preventDefault(); runCommand(item.id!) }
@@ -2192,7 +2208,8 @@ onUnmounted(async () => {
     <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-chart="onExploreChart" />
 
     <!-- Main content -->
-    <div v-show="!exploring" class="main-area">
+    <PracticeView v-if="practicing" @close="practiceOpen = false" />
+    <div v-show="!canvasHidden" class="main-area">
       <!-- Left rail: sits below macOS traffic lights, contains Layers toggle -->
       <nav class="left-rail">
         <button
@@ -2269,7 +2286,7 @@ onUnmounted(async () => {
       </nav>
 
       <Sidebar v-if="showSidebar" ref="sidebarRef" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
-      <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" />
+      <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas ref="canvasRef" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
