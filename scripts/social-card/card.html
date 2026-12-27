@@ -1,0 +1,34 @@
+<!doctype html>
+<!-- The preview image shown when sql.garden is linked. Render with ./render.sh -->
+<meta charset="utf-8">
+<style>
+  * { margin: 0; box-sizing: border-box; }
+  html, body { width: 100vw; height: 100vh; overflow: hidden; }
+  body {
+    background: #0c0e14 radial-gradient(circle, rgba(255,255,255,.07) 1.5px, transparent 1.6px) 0 0 / 28px 28px;
+    color: #f2f4f8; font-family: -apple-system, "Segoe UI", Inter, sans-serif; position: relative;
+  }
+  .glow { position: absolute; left: -200px; top: -240px; width: 800px; height: 700px; background: radial-gradient(closest-side, rgba(24,181,105,.22), transparent); }
+  .text { position: absolute; left: 64px; top: 0; bottom: 0; width: 520px; display: flex; flex-direction: column; justify-content: center; }
+  .brand { display: flex; align-items: center; gap: 14px; font-size: 36px; font-weight: 700; }
+  .brand img { width: 52px; height: 52px; }
+  h1 { font-size: 76px; line-height: 1.04; letter-spacing: -.025em; margin: 30px 0 26px; }
+  h1 span { color: #2fd381; }
+  p { font-size: 25px; line-height: 1.45; color: #a9b1c2; }
+  /* Two cards cut out of the canvas screenshot (2361px wide, scaled). */
+  .card {
+    position: absolute; width: 430px; border-radius: 9px; box-shadow: 0 24px 60px rgba(0,0,0,.65);
+    background: url(../../docs/public/screenshots/canvas-dark.webp) no-repeat;
+    background-size: 1791px;
+  }
+  .income { left: 650px; top: 24px; height: 331px; background-position: -1064px -183px; }
+  .spending { left: 720px; top: 312px; height: 329px; background-position: -1064px -731px; }
+</style>
+<div class="glow"></div>
+<div class="card income"></div>
+<div class="card spending"></div>
+<div class="text">
+  <div class="brand"><img src="../../docs/public/seedling.png" alt="">sql.garden</div>
+  <h1>An infinite<br>canvas for<br><span>your data</span></h1>
+  <p>SQL, charts and notes side by side, powered by DuckDB on your own machine.</p>
+</div>
