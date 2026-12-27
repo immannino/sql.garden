@@ -6,6 +6,20 @@ Drop any supported file directly onto the canvas. sql.garden detects the format 
 
 **Supported formats:** CSV, TSV, Parquet, JSON, JSONL (plus SQLite `.sqlite`/`.db` and DuckDB `.duckdb` files on desktop).
 
+## Find public datasets
+
+**Import → Find data** searches several public catalogs at once. Switch sources on or off, then search; your words are sent only to the sources left on.
+
+| Source | What you can import |
+|---|---|
+| Hugging Face | Its Parquet copy of a dataset, file by file |
+| Our World in Data | A chart's data as CSV |
+| Socrata portals (many city, state and agency sites) | A dataset as CSV, up to 500,000 rows |
+| Zenodo | The CSV files of a record |
+| Kaggle | Search only: **Page** opens the dataset on Kaggle, to download and import |
+
+**Files** lists what a result holds, with sizes where the source gives them, and **Import** adds one as a table. Files over 500 MB are left for you to download. Each result shows its license as the source states it; check it before you share what you make.
+
 ## Import File
 
 Click **Import** in the toolbar (or **File → Import Data…**), then click the drop zone in the **Files** tab to pick a file. The data is copied into DuckDB once, so the original file isn't needed afterward.
