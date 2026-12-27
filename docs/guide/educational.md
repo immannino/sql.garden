@@ -38,6 +38,12 @@ Open the **Checks** section in Edit mode. Each check has a kind and optional par
 
 You can attach multiple checks to a node. All of them must pass to complete the exercise.
 
+## Practice view
+
+**View → Practice Exercises**, or **Practice one at a time** in the Exercises panel, shows the canvas's exercises one to a page: the prompt, a larger editor, the checks and result, and the first rows of the tables the exercise uses. Move with **Previous** and **Next**, or pick from the list, which marks what you've solved. **Esc** goes back to the canvas.
+
+It works on the same exercise nodes, so SQL you write here is in the node too. Exercises linked with **Next lesson** appear in that order, others from top to bottom.
+
 ## Chaining exercises
 
 Link exercises into a sequence using **Next lesson**. Once a student passes an exercise, a **Next →** button appears in the footer and scrolls the canvas to the next node.

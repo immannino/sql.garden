@@ -87,6 +87,7 @@
         { "id": "toggle-layers", "label": "Layers Panel", "accel": "CmdOrCtrl+Shift+L", "hint": "L" },
         { "id": "toggle-query", "label": "Query Panel", "accel": "CmdOrCtrl+Shift+P", "hint": "/" },
         { "id": "toggle-exercises", "label": "Exercises Panel", "accel": "CmdOrCtrl+Shift+E" },
+        { "id": "practice", "label": "Practice Exercises" },
         { "id": "toggle-tests", "label": "Tests Panel", "accel": "CmdOrCtrl+Shift+T" }
       ]
     },

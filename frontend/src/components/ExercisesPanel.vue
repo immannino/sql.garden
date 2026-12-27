@@ -3,36 +3,19 @@ import { computed, watch, ref } from 'vue'
 import confetti from 'canvas-confetti'
 import { useSchemaStore } from '../stores/schema'
 import { useExerciseResults } from '../composables/useExerciseResults'
+import { orderedExercises } from '../lib/exerciseOrder'
 import type { ExerciseNode } from '../stores/schema'
 
 const emit = defineEmits<{
   focusNode: [id: string]
+  practice: []
 }>()
 
 const schemaStore = useSchemaStore()
 const { getResult, resetResult } = useExerciseResults()
 const resetProgress = () => exerciseNodes.value.forEach(n => resetResult(n.id))
 
-// Order by nextId chain first, then fall back to canvas position for unlinked nodes
-const exerciseNodes = computed(() => {
-  const all = schemaStore.nodes.filter(n => n.kind === 'exercise') as ExerciseNode[]
-  const byId = new Map(all.map(n => [n.id, n]))
-  const hasIncoming = new Set(all.map(n => n.nextId).filter(Boolean) as string[])
-  // Chain heads: nodes nothing else points to
-  const heads = all.filter(n => !hasIncoming.has(n.id))
-    .sort((a, b) => a.y !== b.y ? a.y - b.y : a.x - b.x)
-  const ordered: ExerciseNode[] = []
-  const visited = new Set<string>()
-  function follow(node: ExerciseNode) {
-    if (visited.has(node.id)) return
-    visited.add(node.id)
-    ordered.push(node)
-    if (node.nextId && byId.has(node.nextId)) follow(byId.get(node.nextId)!)
-  }
-  heads.forEach(follow)
-  all.filter(n => !visited.has(n.id)).sort((a, b) => a.y !== b.y ? a.y - b.y : a.x - b.x).forEach(follow)
-  return ordered
-})
+const exerciseNodes = computed(() => orderedExercises(schemaStore.nodes))
 
 const totalCount   = computed(() => exerciseNodes.value.length)
 const passedCount  = computed(() => exerciseNodes.value.filter(n => getResult(n.id).passed === true).length)
@@ -97,6 +80,8 @@ function nextNodeName(node: ExerciseNode): string | null {
       <span class="stat muted">{{ totalCount - passedCount - failedCount }} pending</span>
       <button v-if="passedCount + failedCount > 0" class="reset" title="Forget attempts and results for this canvas's exercises" @click="resetProgress">Reset</button>
     </div>
+
+    <button v-if="totalCount > 0" class="practice" @click="emit('practice')">Practice one at a time</button>
 
     <div class="panel-divider" />
 
@@ -165,6 +150,11 @@ function nextNodeName(node: ExerciseNode): string | null {
 </template>
 
 <style scoped>
+.practice {
+  margin: 8px 12px 0; padding: 6px; font-size: 12px; cursor: pointer;
+  border: 1px solid var(--accent); border-radius: 5px; background: transparent; color: var(--accent);
+}
+.practice:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .exercises-panel {
   width: 240px;
   flex-shrink: 0;
