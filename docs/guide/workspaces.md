@@ -14,6 +14,7 @@ All workspace commands live in the **File** menu:
 | **Save as Workspace Folder…** (⇧⌘S) | Copies your current canvases and saved tables into a new folder and switches to it. Your canvases in the app's database remain unchanged. |
 | **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
 | **Open from Git URL…** | Clones a [shared workspace](#shared-workspaces) and opens it. |
+| **Sync Shared Workspace…** | Updates a cloned workspace from its repository, [keeping your edits](#syncing). |
 | **Close Workspace Folder** | Switches the window back to the app's local database without modifying the folder. If another window already shows the app's canvases, this window closes and brings that one to the front. |
 
 From the terminal, [`sqlgarden open`](/cli/open) opens an existing workspace in the app, and `sqlgarden init --open` creates and opens a new one.
@@ -53,7 +54,19 @@ A team can keep a workspace folder in a git repository. **File → Open from Git
 
 sql.garden runs your own `git`, so your SSH keys and credential helpers apply, and it stores no tokens. Keep tokens and passwords out of the address. `garden.yml` must be at the root of the repository. Symlinks arrive as plain files, and submodules aren't fetched.
 
-The clone is an ordinary git repository: pull, commit and push with git, and open windows [pick up the changes](#editing-outside-the-app). SQL that arrives this way is shown to you before its cards are restored. `data/` is left out of the repository by default, so shared queries work best against [connections](/guide/connections#workspace-connections) or files loaded from a URL.
+### Syncing
+
+**File → Sync Shared Workspace…** fetches the repository and lists what would change before changing anything:
+
+- Files only the repository changed are updated.
+- For a file changed both there and here, you choose **Keep mine** or **Use theirs**. Files aren't merged line by line.
+- Your other edits and new files stay as they are.
+
+SQL that arrives is shown to you before its cards are restored.
+
+Syncing works on folders opened with **Open from Git URL**. It never commits or pushes: to share your changes, commit and push with git. The clone is an ordinary git repository, and open windows [pick up changes](#editing-outside-the-app) you make with it. If you've made commits the repository doesn't have, sync asks you to use git instead.
+
+`data/` is left out of the repository by default, so shared queries work best against [connections](/guide/connections#workspace-connections) or files loaded from a URL.
 
 ## Editing outside the app
 

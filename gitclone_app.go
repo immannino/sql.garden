@@ -111,6 +111,7 @@ func (a *App) cloneWorkspace(ctx context.Context, repo, name, parent string) (st
 	}
 	// Whatever was at this path before, this content hasn't been seen.
 	a.forgetTrust(dest)
+	a.rememberClone(dest)
 	return dest, nil
 }
 

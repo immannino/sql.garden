@@ -61,6 +61,14 @@ export function CheckForUpdate(): $CancellablePromise<$models.UpdateInfo> {
 }
 
 /**
+ * CheckSharedWorkspace fetches this window's repository and says what a sync
+ * would change. Nothing in the folder changes.
+ */
+export function CheckSharedWorkspace(): $CancellablePromise<$models.SharedChanges> {
+    return $Call.ByID(3836074615);
+}
+
+/**
  * ClipboardGet returns the current clipboard text content.
  */
 export function ClipboardGet(): $CancellablePromise<string> {
@@ -664,6 +672,14 @@ export function SetActiveEnvironment(name: string): $CancellablePromise<void> {
  */
 export function SetEnvironmentVariable(env: string, v: appstate$0.Variable): $CancellablePromise<void> {
     return $Call.ByID(4035582012, env, v);
+}
+
+/**
+ * SyncSharedWorkspace applies what CheckSharedWorkspace showed. The window
+ * saves first and reloads afterwards, which reviews any new SQL.
+ */
+export function SyncSharedWorkspace(shown: $models.SharedChanges, keepMine: string[] | null): $CancellablePromise<void> {
+    return $Call.ByID(160024156, shown, keepMine);
 }
 
 /**
