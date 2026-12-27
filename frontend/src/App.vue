@@ -737,6 +737,15 @@ function contextMenuSections(): MenuSection[] {
     })
   }
 
+  const cards = (selectedIds.value.size > 1 && selectedIds.value.has(id) ? [...selectedIds.value] : [id])
+    .filter((sid) => ['query', 'chart'].includes(schemaStore.nodes.find((n) => n.id === sid)?.kind ?? ''))
+  if (showExplore.value && cards.length) {
+    items.push({ label: 'Add to Explore tab', action: () => { openExplore(); explore.showCards(cards) } })
+    if (cards.length > 1) {
+      items.push({ label: `New Explore tab with ${cards.length} cards`, action: () => { openExplore(); explore.showCards(cards, true) } })
+    }
+  }
+
   // Cross-tab copy — show one item per other canvas
   const copyIds = selectedIds.value.size > 1 && selectedIds.value.has(id)
     ? [...selectedIds.value].filter(sid => schemaStore.nodes.find(n => n.id === sid)?.kind !== 'section')

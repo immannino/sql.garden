@@ -29,6 +29,16 @@ type State struct {
 	Version        int      `json:"version"`
 	ActiveCanvasID string   `json:"activeCanvasId"`
 	Canvases       []Canvas `json:"canvases"`
+	// Explore is a template's starting Explore tabs; the app keeps the user's own.
+	Explore []ExploreLayout `json:"explore,omitempty"`
+}
+
+// ExploreLayout is one Explore tab made of canvas cards: rows of node ids,
+// each a query or chart card.
+type ExploreLayout struct {
+	Name      string     `json:"name"`
+	Dashboard bool       `json:"dashboard,omitempty"`
+	Rows      [][]string `json:"rows"`
 }
 
 // Canvas is one canvas tab.

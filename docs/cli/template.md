@@ -79,6 +79,17 @@ Each `webData` entry specifies:
 - `tables`: Array of `{ file, name, nodeId, x, y }` entries, where each `file` is a `.csv` in the folder and each `name` is a unique DuckDB table name.
 - `nodes`: Array of node definitions. Allowed `type` values are `query`, `chart`, `markdown`, `section`, `test`, `exercise`, and `data`. `ingest` and unknown fields are rejected.
 
+- `explore`: Optional Explore tabs the template opens with, up to 8. Each has a `name`, an optional `dashboard` (`true` opens it view-only) and `rows`: lists of `nodeId`s of `query` or `chart` nodes, up to 24 in a tab, shown side by side in each row.
+
+```json
+"explore": [
+  { "name": "Dashboard", "dashboard": true,
+    "rows": [["balance_sheet", "net_worth_chart"], ["income_statement", "net_chart"]] }
+]
+```
+
+Templates with `explore` need a version of sql.garden newer than 0.9.0.
+
 During validation, every `query` node's `sql`, every inline `chart` node's `sql`, and every `exercise` check's `referenceSql` must execute cleanly, and every `test` node must pass (`no_rows`, `row_count`, or `scalar_equals`).
 
 ## Options

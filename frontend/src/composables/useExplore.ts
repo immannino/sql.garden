@@ -8,6 +8,7 @@ import { isReadOnly } from '../lib/sqlText'
 import { useDuckDB, type QueryResult } from './useDuckDB'
 import { isTree, pane, restore, split, type Spot, type Tree } from '../lib/paneTree'
 import type { ChartNode } from '../stores/schema'
+import { addPane, fromRows, type ExploreLayout } from '../lib/exploreLayout'
 
 export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string
   /** A chart pane's chart, as the canvas would hold it. */
@@ -214,6 +215,53 @@ export function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`
 }
 
+// A template's tabs, for a workspace that has no layout of its own yet.
+let fresh = false
+let offered: ExploreLayout[] = []
+
+function offer(layouts: ExploreLayout[]) {
+  offered = layouts
+  applyOffered()
+}
+
+function applyOffered() {
+  if (!storageKey || !offered.length) return
+  // Only for this workspace: never held over for the next one.
+  const layouts = offered
+  offered = []
+  if (!fresh) return
+  const made = layouts.flatMap((l): ExploreTab[] => {
+    const built = Array.isArray(l?.rows) ? fromRows(l.rows.filter(Array.isArray), newId) : undefined
+    if (!built) return []
+    for (const [paneId, nodeId] of Object.entries(built.cards)) states[paneId] = { nodeId }
+    return [{ id: newId('tab'), name: String(l.name || 'Dashboard'), tree: built.tree, dashboard: l.dashboard === true }]
+  })
+  if (!made.length) return
+  fresh = false
+  tabs.value = [...made, ...tabs.value]
+  activeId.value = made[0].id
+}
+
+/** Shows cards in Explore: added to the tab in view, or in a new tab of their own. */
+function showCards(nodeIds: string[], newTab = false) {
+  if (newTab) {
+    const perRow = Math.ceil(Math.sqrt(nodeIds.length))
+    const rows = Array.from({ length: Math.ceil(nodeIds.length / perRow) }, (_, i) => nodeIds.slice(i * perRow, (i + 1) * perRow))
+    const built = fromRows(rows, newId)
+    if (!built) return
+    for (const [paneId, nodeId] of Object.entries(built.cards)) states[paneId] = { nodeId }
+    addTab()
+    active().tree = built.tree
+    return
+  }
+  for (const nodeId of nodeIds) {
+    const id = newId('card')
+    states[id] = { nodeId }
+    active().tree = addPane(active().tree, id, newId)
+  }
+  dashboard.value = false
+}
+
 /** Loads the layout saved for a workspace (the app's own canvases, or a folder). */
 function load(workspaceKey: string) {
   const key = `explore:v1:${workspaceKey}`
@@ -226,10 +274,13 @@ function load(workspaceKey: string) {
   for (const id of Object.keys(every)) delete every[id]
   for (const id of Object.keys(tabTimers)) delete tabTimers[id]
   let saved: { tabs?: unknown; active?: string; tree?: unknown; states?: Record<string, PaneState>; dashboard?: unknown } = {}
-  try { saved = JSON.parse(localStorage.getItem(key) ?? '{}') } catch { /* start fresh */ }
+  const stored = localStorage.getItem(key)
+  fresh = stored === null
+  try { saved = JSON.parse(stored ?? '{}') } catch { /* start fresh */ }
   tabs.value = savedTabs(saved)
   activeId.value = tabs.value.some((t) => t.id === saved.active) ? saved.active! : tabs.value[0].id
   Object.assign(states, saved.states ?? {})
+  applyOffered()
 }
 
 function savedTabs(saved: { tabs?: unknown; tree?: unknown; dashboard?: unknown }): ExploreTab[] {
@@ -254,5 +305,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards }
 }

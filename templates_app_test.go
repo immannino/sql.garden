@@ -149,6 +149,31 @@ func TestSaveTemplateAsWorkspace(t *testing.T) {
 	}
 }
 
+func TestTemplateExploreTabs(t *testing.T) {
+	dir := testTemplate(t, "SELECT * FROM orders")
+	path := filepath.Join(dir, "canvas.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := `{"explore":[{"name":"Dash","dashboard":true,"rows":[["q1"]]}],` + string(raw[1:])
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := loadTemplate(bg, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.close()
+	var state workspace.State
+	if err := json.Unmarshal([]byte(s.store.(*templateStore).canvas), &state); err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Explore) != 1 || state.Explore[0].Rows[0][0] != "q1" {
+		t.Fatalf("explore tabs: %+v", state.Explore)
+	}
+}
+
 func TestLoadTemplateRejects(t *testing.T) {
 	bad := testTemplate(t, "SELECT 1")
 	if err := os.WriteFile(filepath.Join(bad, "extra.sh"), []byte("x"), 0o600); err != nil {

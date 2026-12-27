@@ -2,6 +2,10 @@
 
 The Explore tab lets you work with queries, tables, and charts in tiled panes alongside your canvas tabs. It's on by default in both the desktop app and the web sandbox; turn it off in **Settings → Appearance → Explore**.
 
+## Adding cards from a canvas
+
+Right-click a query or chart card and choose **Add to Explore tab** to show it in the tab you last used. With several selected, **New Explore tab with … cards** lays them out in a tab of their own. A [template](/guide/templates) can also come with Explore tabs.
+
 ## Panes
 
 Pick a pane type from its header menu:

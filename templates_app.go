@@ -144,6 +144,7 @@ func loadTemplate(ctx context.Context, dir string) (*session, error) {
 		Version:        2,
 		ActiveCanvasID: "main",
 		Canvases:       []workspace.Canvas{{ID: "main", Name: st.title, Nodes: workspace.NodesFromActions(actions)}},
+		Explore:        res.Canvas.Explore,
 	})
 	if err != nil {
 		s.close()
