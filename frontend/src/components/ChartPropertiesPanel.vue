@@ -10,13 +10,15 @@ import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 import { useSchemaStore } from '../stores/schema'
 import type { ChartNode, TableColumnConfig, ColumnFormatType, ColumnAlign, DatePattern } from '../stores/schema'
 import { useChartPanel } from '../composables/useChartPanel'
-import { useChartResults } from '../composables/useChartResults'
+import { useChartResults, type ChartResult } from '../composables/useChartResults'
 import { useQueryResults } from '../composables/useQueryResults'
 import { useDuckDB } from '../composables/useDuckDB'
 
 // The panel edits the chart open in the sidebar, or, in the preview window
 // (embedded), a draft copy that the window saves on Apply.
-const props = defineProps<{ draft?: ChartNode | null; embedded?: boolean }>()
+// data: the rows a draft is drawn from, when they aren't the chart's own
+// (Explore). The data source isn't chosen here then.
+const props = defineProps<{ draft?: ChartNode | null; embedded?: boolean; data?: ChartResult | null }>()
 
 const schemaStore = useSchemaStore()
 const { panelChartId, closePanel, openPreview } = useChartPanel()
@@ -122,6 +124,7 @@ const queryNodes = computed(() => schemaStore.nodes.filter((n) => n.kind === 'qu
 // ── Effective data (for column list) ─────────────────────────────────────────
 const effectiveData = computed(() => {
   if (!node.value) return null
+  if (props.data !== undefined) return props.data && !props.data.error && !props.data.isRunning ? props.data : null
   if (node.value.sourceId) {
     const r = queryResults[node.value.sourceId]
     return (r && !r.error && !r.isRunning) ? r : null
@@ -390,7 +393,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         </section>
 
         <!-- ── Data source ─────────────────────────────────────────────────── -->
-        <section v-if="!isMermaidType" class="pp-section">
+        <section v-if="!isMermaidType && data === undefined" class="pp-section">
           <div class="pp-section-label">Data source</div>
 
           <!-- Source tabs -->

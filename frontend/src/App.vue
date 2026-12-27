@@ -24,6 +24,7 @@ import DatasetPickerModal from './components/DatasetPickerModal.vue'
 import CloneModal from './components/CloneModal.vue'
 import SyncModal from './components/SyncModal.vue'
 import ChartPropertiesPanel from './components/ChartPropertiesPanel.vue'
+import type { ChartDisplay } from './lib/chartConfig'
 import ChartPreviewModal from './components/ChartPreviewModal.vue'
 import ImportReviewModal from './components/ImportReviewModal.vue'
 import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
@@ -36,7 +37,6 @@ import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
 import { useSchemaStore } from './stores/schema'
-import type { ChartNode } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
 import { useUpdater } from './composables/useUpdater'
@@ -531,14 +531,14 @@ function hiddenCanvasCommand(id: string): boolean {
   return CANVAS_ONLY.test(id)
 }
 
-function onExploreChart(chart: { sql: string; connection?: Connection; paramsFrom?: string; chartType: string; xColumn: string; yColumn: string }) {
+function onExploreChart(chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }) {
   exploreOpen.value = false
   nextTick(() => {
     const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
     const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
     schemaStore.addChartNode({
       id: `chart_${Date.now()}`, name: `chart_${n}`, x: center.x - 170, y: center.y - 120, sourceId: null,
-      sql: chartSql(chart.sql, chart.connection, chart.paramsFrom), connection: chart.connection, chartType: chart.chartType as ChartNode['chartType'], xColumn: chart.xColumn, yColumn: chart.yColumn,
+      sql: chartSql(chart.sql, chart.connection, chart.paramsFrom), connection: chart.connection, ...chart.display,
     })
   })
 }

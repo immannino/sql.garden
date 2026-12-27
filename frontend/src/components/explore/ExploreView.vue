@@ -11,6 +11,7 @@ import { newId, paneState, useExplore } from '../../composables/useExplore'
 import QueryPane from './QueryPane.vue'
 import SchemaPane from './SchemaPane.vue'
 import ChartPane from './ChartPane.vue'
+import type { ChartDisplay } from '../../lib/chartConfig'
 import NodePane from './NodePane.vue'
 import FilesPane from './FilesPane.vue'
 import { canReplace, showFile } from '../../lib/queryFile'
@@ -21,7 +22,7 @@ import { useSchemaStore } from '../../stores/schema'
 const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
   'add-query': [sql: string, connection?: Connection, paramsFrom?: string]
-  'add-chart': [chart: { sql: string; connection?: Connection; paramsFrom?: string; chartType: string; xColumn: string; yColumn: string }]
+  'add-chart': [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }]
 }>()
 
 const schemaStore = useSchemaStore()

@@ -1,72 +1,80 @@
 <script setup lang="ts">
-import { paneParams } from '../../composables/useParams'
-import type { Connection } from '../../lib/connection'
+// A query pane's result as a chart: the canvas's own card and settings, on a
+// draft kept with the pane.
+import { computed, markRaw, onUnmounted, ref, watch } from 'vue'
 import AppSelect from '../AppSelect.vue'
-import * as Plot from '@observablehq/plot'
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { bandAxisFit, withDateColumn } from '../../lib/chartData'
+import ChartCard from '../ChartCard.vue'
+import ChartPropertiesPanel from '../ChartPropertiesPanel.vue'
+import { paneParams } from '../../composables/useParams'
 import { paneState, useExplore } from '../../composables/useExplore'
+import type { ChartResult } from '../../composables/useChartResults'
+import type { Connection } from '../../lib/connection'
+import { displayOf, type ChartDisplay } from '../../lib/chartConfig'
+import type { ChartNode } from '../../stores/schema'
 
 const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
-const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; paramsFrom?: string; chartType: string; xColumn: string; yColumn: string }] }>()
+const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }] }>()
 
 const { results } = useExplore()
 const state = computed(() => paneState(props.id))
-const TYPES = [['barY', 'Bar'], ['lineY', 'Line'], ['dot', 'Scatter'], ['areaY', 'Area']] as const
-
 const source = computed(() => props.sources.find((s) => s.id === state.value.source)?.id ?? props.sources[0]?.id ?? '')
-const result = computed(() => results[source.value])
-const chartType = computed(() => state.value.chartType ?? 'barY')
-// Until columns are chosen, the first two of the result.
-const x = computed(() => (result.value?.columns.includes(state.value.x ?? '') ? state.value.x! : result.value?.columns[0] ?? ''))
-const y = computed(() => (result.value?.columns.includes(state.value.y ?? '') ? state.value.y! : result.value?.columns[1] ?? ''))
+const sourceLabel = computed(() => props.sources.find((s) => s.id === source.value)?.label ?? '')
 
-// A query run against a connection has bare table names a canvas card can't use.
+const data = computed<ChartResult | null>(() => {
+  const r = results[source.value]
+  return r ? { columns: r.columns, rows: markRaw(r.rows as Record<string, unknown>[]), totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false } : null
+})
 
-const host = ref<HTMLElement | null>(null)
-
-function draw() {
-  const el = host.value
-  if (!el) return
-  el.replaceChildren()
-  const data = result.value
-  if (!data?.rows.length || !x.value || !y.value) return
-  const { clientWidth: width, clientHeight: height } = el
-  if (width < 80 || height < 60) return
-  try {
-    const continuous = chartType.value !== 'barY'
-    const rows = continuous ? withDateColumn(data.rows as Record<string, unknown>[], x.value) : (data.rows as Record<string, unknown>[])
-    const fit = continuous ? null : bandAxisFit(rows.map((r) => r[x.value]), width - 50)
-    const channels = { x: x.value, y: y.value }
-    const mark = chartType.value === 'lineY' ? Plot.lineY(rows, { ...channels, stroke: '#18b569' })
-      : chartType.value === 'areaY' ? Plot.areaY(rows, { ...channels, fill: '#18b569', fillOpacity: 0.4 })
-      : chartType.value === 'dot' ? Plot.dot(rows, { ...channels, fill: '#18b569' })
-      : Plot.barY(rows, { ...channels, fill: '#18b569' })
-    el.append(Plot.plot({
-      width, height, marginLeft: 50, marginBottom: fit?.marginBottom ?? 46,
-      style: { background: 'none', color: '#8b949e', fontSize: '10px', overflow: 'visible' },
-      ...(fit ? { x: { type: 'band' as const, tickRotate: fit.tickRotate, tickFormat: fit.tickFormat } } : {}),
-      marks: [mark],
-    }))
-  } catch {
-    el.textContent = 'These columns can’t be charted this way.'
+watch(state, (s) => {
+  s.chart ??= {
+    kind: 'chart', id: `explore_${props.id}`, name: 'chart', x: 0, y: 0, sourceId: null, sql: '', color: '#18b569',
+    chartType: (s.chartType ?? 'barY') as ChartNode['chartType'], xColumn: s.x ?? '', yColumn: s.y ?? '',
   }
-}
+}, { immediate: true })
+const chart = computed(() => state.value.chart!)
 
+// Until columns are chosen, or when a new result lacks them, the first two.
+watch([() => data.value?.columns, chart], ([columns, c]) => {
+  if (!columns?.length) return
+  if (!columns.includes(c.xColumn)) c.xColumn = columns[0]
+  if (!columns.includes(c.yColumn)) c.yColumn = columns[1] ?? columns[0]
+}, { immediate: true })
+
+// The types drawn from an x and a y column, which get pickers in the bar.
+const XY = ['barY', 'barX', 'lineY', 'areaY', 'dot', 'cell', 'boxplot', 'waterfall', 'heatmap']
+const TYPES: [ChartNode['chartType'], string][] = [
+  ['barY', 'Bar'], ['barX', 'Bar (horizontal)'], ['lineY', 'Line'], ['areaY', 'Area'], ['dot', 'Scatter'], ['cell', 'Cell'],
+  ['pie', 'Pie'], ['donut', 'Donut'], ['histogram', 'Histogram'], ['boxplot', 'Box plot'], ['sankey', 'Sankey'],
+  ['waterfall', 'Waterfall'], ['heatmap', 'Heatmap'], ['scatter-matrix', 'Matrix'], ['number', 'Number'],
+  ['boolean', 'Badge'], ['conditional', 'Status'], ['mermaid', 'Mermaid'], ['table', 'Table'],
+]
+
+// The card is drawn at the size of the space left for it.
+const CARD_CHROME = 70
+const stage = ref<HTMLElement | null>(null)
+const size = ref({ w: 0, h: 0 })
 let observer: ResizeObserver | null = null
-onMounted(() => {
-  if (typeof ResizeObserver !== 'undefined' && host.value) {
-    observer = new ResizeObserver(draw)
-    observer.observe(host.value)
-  }
-  draw()
+watch(stage, (el) => {
+  observer?.disconnect()
+  if (!el || typeof ResizeObserver === 'undefined') return
+  observer = new ResizeObserver(([entry]) => { size.value = { w: entry.contentRect.width, h: entry.contentRect.height } })
+  observer.observe(el)
 })
 onUnmounted(() => observer?.disconnect())
-watch([result, chartType, x, y], () => nextTick(draw))
+
+const shown = computed<ChartNode>(() => ({
+  ...chart.value,
+  name: sourceLabel.value,
+  viewMode: 'default',
+  w: Math.max(240, size.value.w - 12),
+  h: Math.max(100, size.value.h - CARD_CHROME - 12),
+}))
+
+const settings = ref(false)
 
 function addToCanvas() {
   const sql = paneState(source.value).sql ?? ''
-  emit('create', { sql, connection: paneState(source.value).target, paramsFrom: paneParams(source.value), chartType: chartType.value, xColumn: x.value, yColumn: y.value })
+  emit('create', { sql, connection: paneState(source.value).target, paramsFrom: paneParams(source.value), display: displayOf(chart.value) })
 }
 </script>
 
@@ -76,23 +84,31 @@ function addToCanvas() {
       <AppSelect :value="source" aria-label="Data from" @change="state.source = ($event.target as HTMLSelectElement).value">
         <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.label }}</option>
       </AppSelect>
-      <AppSelect :value="chartType" aria-label="Chart type" @change="state.chartType = ($event.target as HTMLSelectElement).value">
+      <AppSelect :value="chart.chartType" aria-label="Chart type" @change="chart.chartType = ($event.target as HTMLSelectElement).value as ChartNode['chartType']">
         <option v-for="[value, label] in TYPES" :key="value" :value="value">{{ label }}</option>
       </AppSelect>
-      <template v-if="result">
-        <AppSelect :value="x" aria-label="X column" @change="state.x = ($event.target as HTMLSelectElement).value">
-          <option v-for="c in result.columns" :key="c" :value="c">x: {{ c }}</option>
+      <template v-if="data && XY.includes(chart.chartType)">
+        <AppSelect :value="chart.xColumn" aria-label="X column" @change="chart.xColumn = ($event.target as HTMLSelectElement).value">
+          <option v-for="c in data.columns" :key="c" :value="c">x: {{ c }}</option>
         </AppSelect>
-        <AppSelect :value="y" aria-label="Y column" @change="state.y = ($event.target as HTMLSelectElement).value">
-          <option v-for="c in result.columns" :key="c" :value="c">y: {{ c }}</option>
+        <AppSelect :value="chart.yColumn" aria-label="Y column" @change="chart.yColumn = ($event.target as HTMLSelectElement).value">
+          <option v-for="c in data.columns" :key="c" :value="c">y: {{ c }}</option>
         </AppSelect>
       </template>
       <span class="spacer" />
-      <button class="pane-btn" :disabled="!result" @click="addToCanvas">Add to canvas</button>
+      <button class="pane-btn" :aria-pressed="settings" @click="settings = !settings">Settings</button>
+      <button class="pane-btn" :disabled="!data" @click="addToCanvas">Add to canvas</button>
     </div>
     <p v-if="!sources.length" class="hint">Add a query pane to chart its results.</p>
-    <p v-else-if="!result" class="hint">Run {{ sources.find((s) => s.id === source)?.label }} to chart its results.</p>
-    <div ref="host" class="plot" />
+    <p v-else-if="!data && chart.chartType !== 'mermaid'" class="hint">Run {{ sourceLabel }} to chart its results.</p>
+    <div class="body">
+      <aside v-if="settings && !readonly" class="settings">
+        <ChartPropertiesPanel :draft="chart" :data="data" embedded />
+      </aside>
+      <div ref="stage" class="stage">
+        <ChartCard v-if="size.w && (data || chart.chartType === 'mermaid')" :node="shown" :data="data" preview />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -102,5 +118,7 @@ function addToCanvas() {
 .app-select { max-width: 140px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .spacer { flex: 1; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
-.plot { flex: 1; min-height: 0; margin: 8px; overflow: hidden; font-size: 12px; color: var(--text-muted); }
+.body { flex: 1; min-height: 0; display: flex; }
+.settings { width: 290px; max-width: 55%; flex-shrink: 0; overflow: auto; border-right: 1px solid var(--border); }
+.stage { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 6px; }
 </style>
