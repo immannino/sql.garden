@@ -44,8 +44,9 @@ var (
 	}
 
 	canvasTopKeys = map[string]bool{
-		"tables": true,
-		"nodes":  true,
+		"tables":  true,
+		"nodes":   true,
+		"explore": true,
 	}
 
 	canvasTableKeys  = structJSONKeys(reflect.TypeOf(sampledata.Table{}))
@@ -369,6 +370,11 @@ func parseCanvas(raw []byte) (sampledata.CanvasFile, []workspace.CanvasAction, b
 				}
 			}
 		}
+	}
+
+	if eRaw, ok := obj["explore"]; ok && !isJSONNull(eRaw) {
+		tabs, more := parseExplore(eRaw, validNodes)
+		cf.Explore, probs = tabs, append(probs, more...)
 	}
 
 	return cf, validNodes, true, probs

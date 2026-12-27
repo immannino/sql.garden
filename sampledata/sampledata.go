@@ -103,6 +103,8 @@ type Table struct {
 type CanvasFile struct {
 	Tables []Table                  `json:"tables"`
 	Nodes  []workspace.CanvasAction `json:"nodes"`
+	// Explore is read from templates only.
+	Explore []workspace.ExploreLayout `json:"explore,omitempty"`
 }
 
 // CanvasJSON returns the raw bytes of sampledata/<id>/canvas.json so callers

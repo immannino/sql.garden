@@ -1,4 +1,5 @@
 import { toRaw } from 'vue'
+import { useExplore } from './useExplore'
 import { boundSql } from './useParams'
 import { sameCards } from '../lib/sameCards'
 import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
@@ -282,6 +283,8 @@ function useDesktopPersistence(options?: PersistenceOptions) {
       schemaStore.switchCanvas(saved.activeCanvasId ?? tabs[0].id)
       schemaStore.resetHistory() // restoring isn't an edit: ⌘Z shouldn't remove restored nodes
       schemaStore.setColorCursor(totalNodes)
+      // A template's own Explore tabs.
+      if (Array.isArray(saved.explore)) useExplore().offer(saved.explore)
       return totalNodes > 0
     }
 
