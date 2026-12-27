@@ -131,7 +131,9 @@ export async function wasmDropFile(name: string): Promise<void> {
 
 export async function wasmImportFromUrl(url: string, tableName: string): Promise<void> {
   const safe = tableName.replace(/"/g, '""')
-  const ext = url.split('?')[0].split('.').pop()?.toLowerCase() ?? 'csv'
+  const named = url.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? ''
+  // A link like …/data.csv/content names no type: it's read as CSV.
+  const ext = ['csv', 'tsv', 'txt', 'parquet', 'json', 'jsonl'].includes(named) ? named : 'csv'
 
   if (/^(s3|gcs|r2|hf):\/\//i.test(url)) {
     const clean = url.replace(/'/g, "''")
