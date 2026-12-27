@@ -19,7 +19,9 @@ function load(): ImportHistoryEntry[] {
 
 const entries = ref<ImportHistoryEntry[]>(load())
 
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.value)) }
+function save() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(entries.value)) } catch { /* storage full or denied */ }
+}
 
 export function useImportHistory() {
   function push(entry: Omit<ImportHistoryEntry, 'id' | 'importedAt'>) {

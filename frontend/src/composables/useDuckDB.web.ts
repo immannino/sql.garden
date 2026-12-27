@@ -22,9 +22,15 @@ async function ensureDB(): Promise<duckdb.AsyncDuckDB> {
     // Use a plain classic Worker (not Vite's ?worker transform) so the pre-bundled
     // DuckDB worker script runs as-is without Vite wrapping it in an ES module.
     const worker = new Worker(workerUrl)
-    const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker)
-    await db.instantiate(wasmUrl)
-    _db = db
+    try {
+      const db = new duckdb.AsyncDuckDB(new duckdb.VoidLogger(), worker)
+      await db.instantiate(wasmUrl)
+      _db = db
+    } catch (e) {
+      worker.terminate()
+      _initPromise = null
+      throw e
+    }
   })()
 
   await _initPromise
@@ -129,11 +135,20 @@ export async function wasmDropFile(name: string): Promise<void> {
   await db.dropFile(name)
 }
 
+let _urlImportSeq = 0
+
+export function inferUrlExt(url: string): 'parquet' | 'json' | 'jsonl' | 'csv' {
+  const clean = url.split(/[?#]/)[0]
+  const base = clean.slice(clean.lastIndexOf('/') + 1)
+  const dot = base.lastIndexOf('.')
+  const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : ''
+  if (ext === 'parquet' || ext === 'json' || ext === 'jsonl') return ext
+  return 'csv'
+}
+
 export async function wasmImportFromUrl(url: string, tableName: string): Promise<void> {
   const safe = tableName.replace(/"/g, '""')
-  const named = url.split(/[?#]/)[0].split('.').pop()?.toLowerCase() ?? ''
-  // A link like …/data.csv/content names no type: it's read as CSV.
-  const ext = ['csv', 'tsv', 'txt', 'parquet', 'json', 'jsonl'].includes(named) ? named : 'csv'
+  const ext = inferUrlExt(url)
 
   if (/^(s3|gcs|r2|hf):\/\//i.test(url)) {
     const clean = url.replace(/'/g, "''")
@@ -149,7 +164,7 @@ export async function wasmImportFromUrl(url: string, tableName: string): Promise
   const resp = await fetch(url)
   if (!resp.ok) throw new Error(`HTTP ${resp.status}: ${url}`)
   const buffer = new Uint8Array(await resp.arrayBuffer())
-  const fname = `__imp_${Date.now()}.${ext}`
+  const fname = `__imp_${Date.now()}_${++_urlImportSeq}.${ext}`
   await wasmRegisterFile(fname, buffer)
   try {
     const readFn = ext === 'parquet' ? `read_parquet('${fname}')` :

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { expect, it } from 'vitest'
 
 // DOMPurify doesn't work in happy-dom, so what it removes can't be tested
@@ -11,6 +11,7 @@ it('is the only place that calls marked', () => {
     const p = join(dir, f)
     return statSync(p).isDirectory() ? files(p) : [p]
   })
-  const users = files(join(__dirname, '..')).filter((f) => /\.(ts|vue)$/.test(f) && /from 'marked'/.test(readFileSync(f, 'utf8')))
-  expect(users.map((f) => f.split('/').pop()).filter((f) => f !== 'markdown.test.ts')).toEqual(['markdown.ts'])
+  const markedImport = /(?:from\s+|import\s*\(\s*)['"]marked['"]/
+  const users = files(join(__dirname, '..')).filter((f) => /\.(ts|vue)$/.test(f) && markedImport.test(readFileSync(f, 'utf8')))
+  expect(users.map((f) => basename(f)).filter((f) => f !== 'markdown.test.ts')).toEqual(['markdown.ts'])
 })

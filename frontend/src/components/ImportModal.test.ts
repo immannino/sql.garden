@@ -33,4 +33,21 @@ describe('ImportModal', () => {
     expect(imported).toEqual(['data', 'data_1', 'late'])
     w.unmount()
   })
+
+  it('focuses the paste textarea after switching to the Paste tab', async () => {
+    setActivePinia(createPinia())
+    const el = document.createElement('div')
+    document.body.appendChild(el)
+    const w = mount(ImportModal, { attachTo: el, global: { stubs: { teleport: true } } })
+    try {
+      const pasteTab = w.findAll('button').find((b) => b.text().includes('Paste'))!
+      await pasteTab.trigger('click')
+      await flushPromises()
+      const textarea = w.find('textarea').element
+      expect(document.activeElement).toBe(textarea)
+    } finally {
+      w.unmount()
+      el.remove()
+    }
+  })
 })

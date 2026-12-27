@@ -6,6 +6,6 @@ export function inferSqlType(col: string, rows: Record<string, unknown>[]): stri
   if (vals.length === 0) return 'VARCHAR'
   if (vals.every((v) => typeof v === 'boolean')) return 'BOOLEAN'
   const nums = vals.map((v) => Number(String(v)))
-  if (nums.every((n) => !isNaN(n))) return nums.every((n) => Number.isInteger(n)) ? 'BIGINT' : 'DOUBLE'
+  if (nums.every((n) => Number.isFinite(n))) return nums.every((n) => Number.isInteger(n)) ? 'BIGINT' : 'DOUBLE'
   return 'VARCHAR'
 }

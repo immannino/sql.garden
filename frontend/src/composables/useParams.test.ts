@@ -23,6 +23,7 @@ describe('typed values', () => {
     const whole = '-- param: n int = 3\nSELECT 1;\nSELECT @n'
     expect(boundSql({ sql: whole }, withHeaders('SELECT @n', whole))).toBe('-- param: n int = 3\nSELECT 3')
     expect(withHeaders(whole, whole)).toBe(whole)
+    expect(withHeaders('-- param: n int = 3\nSELECT @n', whole)).toBe('-- param: n int = 3\nSELECT @n')
   })
 
   it('are quoted for Postgres on a server connection', () => {

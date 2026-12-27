@@ -31,16 +31,27 @@ export function boundSql(card: { id?: string; sql: string; connection?: Connecti
   return bindParams(sql, card.id ? paramValues(card.id) : {}, server ? 'postgres' : 'duckdb')
 }
 
+const PARAM_HEADER = /^\s*--[ \t]*param:/
+
 /** Part of a query (a highlighted selection) with the whole query's `-- param:` lines. */
 export function withHeaders(part: string, whole: string): string {
   if (part.trim() === whole.trim()) return part
-  const headers = whole.split('\n').filter((l) => /^\s*--[ \t]*param:/.test(l))
-  return [...headers, part].join('\n')
+  const present = new Set(part.split('\n').filter((l) => PARAM_HEADER.test(l)).map((l) => l.trim()))
+  const headers = whole.split('\n').filter((l) => PARAM_HEADER.test(l) && !present.has(l.trim()))
+  return headers.length ? [...headers, part].join('\n') : part
 }
 
 /** Gives a new card the values typed where its SQL came from. */
 export function copyParamValues(from: string, to: string): void {
   for (const [name, value] of Object.entries(paramValues(from))) setParamValue(to, name, value)
+}
+
+/** Moves typed values when a card's id changes (e.g. renaming a query card). */
+export function moveParamValues(from: string, to: string): void {
+  if (from === to || !byCard[from]) return
+  byCard[to] = { ...byCard[from] }
+  delete byCard[from]
+  try { localStorage.setItem(storageKey || 'sqg:params:', JSON.stringify(byCard)) } catch { /* storage full or denied */ }
 }
 
 /** The ids values are kept under for the places that aren't cards. */

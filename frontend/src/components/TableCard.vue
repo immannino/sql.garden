@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick } from 'vue'
+import { ref, computed, nextTick, onUnmounted } from 'vue'
 import type { TableNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import { useQueryBridge } from '../composables/useQueryBridge'
@@ -108,6 +108,10 @@ function onDeleteClick(e: MouseEvent) {
   }
 }
 
+onUnmounted(() => {
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
+})
+
 function onCardMouseLeave() {
   if (deleteConfirm.value) return // keep confirm visible until timeout
 }
@@ -127,9 +131,9 @@ function typeColor(type: string) {
   <div
     ref="cardRef"
     class="table-card"
-    :class="{ selected, 'has-h': !!table.h }"
+    :class="{ selected, 'has-h': !!table.h && !isCollapsed }"
     :data-node-id="table.id"
-    :style="{ left: `${table.x}px`, top: `${table.y}px`, width: `${table.w ?? 240}px`, ...(table.h ? { height: `${table.h}px` } : {}) }"
+    :style="{ left: `${table.x}px`, top: `${table.y}px`, width: `${table.w ?? 240}px`, ...(table.h && !isCollapsed ? { height: `${table.h}px` } : {}) }"
     @mousedown="onMouseDown"
     @contextmenu.prevent.stop="openNodeMenu(table.id, $event.clientX, $event.clientY)"
     @mouseleave="onCardMouseLeave"

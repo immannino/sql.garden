@@ -49,7 +49,7 @@ const CLIENTS = [
     id: 'claude-code',
     label: 'Claude Code',
     hint: 'Run in your terminal:',
-    snippet: `mcp add --transport http sql-garden http://127.0.0.1:${mcpPort}/mcp`,
+    snippet: `claude mcp add --transport http sql-garden http://127.0.0.1:${mcpPort}/mcp`,
     mono: true,
   },
   {
@@ -75,16 +75,22 @@ const CLIENTS = [
   },
 ]
 
+let copyTimer: ReturnType<typeof setTimeout> | null = null
 function copySnippet(id: string, text: string) {
   navigator.clipboard.writeText(text)
   copiedKey.value = id
-  setTimeout(() => { if (copiedKey.value === id) copiedKey.value = null }, 2000)
+  if (copyTimer) clearTimeout(copyTimer)
+  copyTimer = setTimeout(() => { if (copiedKey.value === id) copiedKey.value = null; copyTimer = null }, 2000)
 }
 
 async function loadMCPStatus() {
   if (!IS_DESKTOP) return
-  const { GetMCPConfigStatus } = await import('../../bindings/sql.garden/app')
-  mcpConfigStatus.value = await GetMCPConfigStatus()
+  try {
+    const { GetMCPConfigStatus } = await import('../../bindings/sql.garden/app')
+    mcpConfigStatus.value = await GetMCPConfigStatus()
+  } catch (e) {
+    console.warn('[SettingsModal] loadMCPStatus failed:', e)
+  }
 }
 
 async function autoConfigureClaude() {
@@ -116,11 +122,17 @@ const s3Creds = ref({ key: '', secret: '', region: 'us-east-1', endpoint: '' })
 const s3Saving = ref(false)
 const s3SaveResult = ref<'ok' | 'err' | null>(null)
 
+let s3SaveTimer: ReturnType<typeof setTimeout> | null = null
+
 async function loadS3Creds() {
   if (!IS_DESKTOP) return
-  const { GetS3Credentials } = await import('../../bindings/sql.garden/app')
-  const c = await GetS3Credentials()
-  s3Creds.value = { key: c.key ?? '', secret: c.secret ?? '', region: c.region || 'us-east-1', endpoint: c.endpoint ?? '' }
+  try {
+    const { GetS3Credentials } = await import('../../bindings/sql.garden/app')
+    const c = await GetS3Credentials()
+    s3Creds.value = { key: c.key ?? '', secret: c.secret ?? '', region: c.region || 'us-east-1', endpoint: c.endpoint ?? '' }
+  } catch (e) {
+    console.warn('[SettingsModal] loadS3Creds failed:', e)
+  }
 }
 
 async function saveS3Creds() {
@@ -134,7 +146,8 @@ async function saveS3Creds() {
     s3SaveResult.value = 'err'
   } finally {
     s3Saving.value = false
-    setTimeout(() => { s3SaveResult.value = null }, 3000)
+    if (s3SaveTimer) clearTimeout(s3SaveTimer)
+    s3SaveTimer = setTimeout(() => { s3SaveResult.value = null; s3SaveTimer = null }, 3000)
   }
 }
 
@@ -209,21 +222,29 @@ async function envCall(f: () => Promise<unknown>) {
   }
 }
 
-async function loadEnvironments() {
-  const { ListEnvironments } = await import('../../bindings/sql.garden/app')
-  const info = await ListEnvironments()
-  envInfo.value = { names: info.names ?? [], active: info.active }
-  if (!envInfo.value.names.includes(envEditing.value)) {
-    const next = envInfo.value.active || envInfo.value.names[0] || ''
-    if (next !== envEditing.value) { envEditing.value = next; return } // the watch loads it
+async function loadEnvironments(loadVars = true) {
+  try {
+    const { ListEnvironments } = await import('../../bindings/sql.garden/app')
+    const info = await ListEnvironments()
+    envInfo.value = { names: info.names ?? [], active: info.active }
+    if (!envInfo.value.names.includes(envEditing.value)) {
+      const next = envInfo.value.active || envInfo.value.names[0] || ''
+      if (next !== envEditing.value) { envEditing.value = next; return } // the watch loads it
+    }
+    if (loadVars) await loadEnvVars()
+  } catch (e) {
+    envError.value = e instanceof Error ? e.message : String(e)
   }
-  await loadEnvVars()
 }
 
 async function loadEnvVars() {
   if (!envEditing.value) { envVars.value = []; return }
-  const { EnvironmentVariables } = await import('../../bindings/sql.garden/app')
-  envVars.value = ((await EnvironmentVariables(envEditing.value)) ?? []).map((v) => ({ name: v.name, value: v.value, secret: v.secret }))
+  try {
+    const { EnvironmentVariables } = await import('../../bindings/sql.garden/app')
+    envVars.value = ((await EnvironmentVariables(envEditing.value)) ?? []).map((v) => ({ name: v.name, value: v.value, secret: v.secret }))
+  } catch (e) {
+    envError.value = e instanceof Error ? e.message : String(e)
+  }
 }
 
 async function setActiveEnv(name: string) {
@@ -239,8 +260,9 @@ async function createEnv() {
   await envCall(() => CreateEnvironment(name))
   if (!envError.value) {
     envNewName.value = ''
+    const changed = envEditing.value !== name
     envEditing.value = name
-    await loadEnvironments()
+    await loadEnvironments(!changed)
   }
 }
 
@@ -288,7 +310,11 @@ onMounted(() => {
   window.addEventListener('keydown', onKey)
   loadTab(activeTab.value) // it may open on any tab
 })
-onUnmounted(() => window.removeEventListener('keydown', onKey))
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKey)
+  if (copyTimer) clearTimeout(copyTimer)
+  if (s3SaveTimer) clearTimeout(s3SaveTimer)
+})
 
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') emit('close')
@@ -536,7 +562,7 @@ function onBackdrop(e: MouseEvent) {
           </template>
 
           <!-- S3 Credentials -->
-          <template v-else-if="activeTab === 's3'">
+          <template v-else-if="IS_DESKTOP && activeTab === 's3'">
             <h3 class="pane-title">S3 / Object Storage</h3>
             <p class="pane-desc">Configure credentials for importing files from <code>s3://</code> URLs. Works with AWS S3, Cloudflare R2, MinIO, and any S3-compatible store.</p>
 

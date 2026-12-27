@@ -32,4 +32,23 @@ describe('snapshotTable', () => {
     expect(temp.sql).toBe('SELECT 1')
     expect(drop).toHaveBeenCalledWith(temp.name)
   })
+
+  it('uses distinct temp names for concurrent snapshots and preserves try errors when cleanup fails', async () => {
+    const on = { catalog: 'prod', schema: '' }
+    await Promise.all([
+      snapshotTable('a', 'SELECT 1', on),
+      snapshotTable('b', 'SELECT 2', on),
+    ])
+    const names = fill.mock.calls.map((c) => (c[0] as { name: string }).name)
+    expect(names[0]).not.toBe(names[1])
+
+    exec.mockRejectedValueOnce(new Error('copy failed'))
+    drop.mockRejectedValueOnce(new Error('drop failed'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      await expect(snapshotTable('c', 'SELECT 3', on)).rejects.toThrow('copy failed')
+    } finally {
+      warn.mockRestore()
+    }
+  })
 })

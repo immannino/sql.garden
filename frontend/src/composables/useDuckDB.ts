@@ -12,6 +12,7 @@ const initError = ref<string | null>(null)
 
 let _initPromise: Promise<void> | null = null
 let _webImpl: typeof import('./useDuckDB.web') | null = null
+let _importSeq = 0
 
 async function getWebImpl() {
   if (!_webImpl) _webImpl = await import('./useDuckDB.web')
@@ -145,8 +146,13 @@ async function importTableFromJSON(tableName: string, jsonRows: string): Promise
   }
   // Web (WASM): register as a virtual file and read with DuckDB
   const buf = new TextEncoder().encode(jsonRows)
-  await registerFile('_sqg_import.json', buf)
-  await exec(`CREATE OR REPLACE TABLE "${tableName.replace(/"/g, '""')}" AS FROM read_json_auto('_sqg_import.json')`)
+  const fname = `_sqg_import_${Date.now()}_${++_importSeq}.json`
+  await registerFile(fname, buf)
+  try {
+    await exec(`CREATE OR REPLACE TABLE "${tableName.replace(/"/g, '""')}" AS FROM read_json_auto('${fname}')`)
+  } finally {
+    await dropFile(fname).catch(console.warn)
+  }
 }
 
 async function importSqliteFromPath(filePath: string, prefix = ''): Promise<string[]> {

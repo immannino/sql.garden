@@ -62,7 +62,7 @@ export async function exportData(
 
     case 'tsv':
       content = [
-        columns.join('\t'),
+        columns.map(escTsv).join('\t'),
         ...rows.map((r) => columns.map((c) => escTsv(r[c])).join('\t')),
       ].join('\n')
       mimeType = 'text/tab-separated-values'

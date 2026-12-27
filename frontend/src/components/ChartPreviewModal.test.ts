@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -35,6 +35,17 @@ beforeEach(() => {
   panel.openPreview('c1')
 })
 
+const mounted: Array<ReturnType<typeof mount>> = []
+function mountModal() {
+  const w = mount(ChartPreviewModal, { global: { stubs } })
+  mounted.push(w)
+  return w
+}
+
+afterEach(() => {
+  while (mounted.length) mounted.pop()!.unmount()
+})
+
 const stored = () => store.nodes.find((n) => n.id === 'c1') as ChartNode
 async function pick(w: ReturnType<typeof mount>, label: string) {
   await w.findAll('.ct-pill').find((b) => b.attributes('title') === label)!.trigger('click')
@@ -42,7 +53,7 @@ async function pick(w: ReturnType<typeof mount>, label: string) {
 
 describe('ChartPreviewModal', () => {
   it('previews a draft and leaves the chart alone until Apply', async () => {
-    const w = mount(ChartPreviewModal, { global: { stubs } })
+    const w = mountModal()
     expect(w.find('.card-stub').attributes('data-id')).toBe('c1__preview')
     expect(results.chartResults['c1__preview']?.rows).toHaveLength(1)
 
@@ -62,7 +73,7 @@ describe('ChartPreviewModal', () => {
   })
 
   it('asks before Cancel throws changes away', async () => {
-    const w = mount(ChartPreviewModal, { global: { stubs } })
+    const w = mountModal()
     await pick(w, 'Pie')
     await w.findAll('.cpm-btn').find((b) => b.text() === 'Cancel')!.trigger('click')
     expect(w.find('.cpm-confirm').exists()).toBe(true)
@@ -75,7 +86,7 @@ describe('ChartPreviewModal', () => {
   })
 
   it('closes on Esc without asking when nothing changed', async () => {
-    mount(ChartPreviewModal, { global: { stubs } })
+    mountModal()
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await nextTick()
     expect(panel.previewChartId.value).toBeNull()
@@ -83,9 +94,16 @@ describe('ChartPreviewModal', () => {
 
   it('reopens the sidebar it replaced', async () => {
     panel.openPanel('c1')
-    const w = mount(ChartPreviewModal, { global: { stubs } })
+    const w = mountModal()
     expect(panel.panelChartId.value).toBeNull()
     await w.findAll('.cpm-btn').find((b) => b.text() === 'Cancel')!.trigger('click')
     expect(panel.panelChartId.value).toBe('c1')
+  })
+
+  it('clears draft chart results if unmounted without calling finish', () => {
+    const w = mountModal()
+    expect(results.chartResults['c1__preview']).toBeDefined()
+    w.unmount()
+    expect(results.chartResults['c1__preview']).toBeUndefined()
   })
 })

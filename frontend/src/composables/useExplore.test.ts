@@ -68,6 +68,29 @@ describe('useExplore runs', () => {
     expect(QueryPreview.mock.calls).toEqual([['SELECT 1', 5000]])
     settle(result)
   })
+
+  it('does not erase a newer run cancel callback when an earlier reset run settles', async () => {
+    const x = useExplore()
+    const cancels: Array<ReturnType<typeof vi.fn>> = []
+    const settlers: Array<(r: unknown) => void> = []
+    QueryPreview.mockImplementation(() => {
+      const c = vi.fn()
+      cancels.push(c)
+      let fail: (e: Error) => void = () => {}
+      const p = new Promise((resolve, reject) => { settlers.push(resolve); fail = reject }) as Promise<unknown> & { cancel: () => void }
+      p.cancel = () => { c(); fail(new Error('cancelled')) }
+      return p
+    })
+    const first = x.run('race', 'SELECT 1')
+    await flush()
+    x.reset('race')
+    const second = x.run('race', 'SELECT 2')
+    await flush()
+    await first
+    x.cancel('race')
+    await second
+    expect(cancels[1]).toHaveBeenCalled()
+  })
 })
 
 describe('useExplore tabs', () => {
@@ -99,5 +122,16 @@ describe('useExplore tabs', () => {
     expect(paneState(query).sql).toBeUndefined()
     x.closeTab(first)
     expect(x.tabs.value).toHaveLength(1)
+  })
+
+  it('cleans up previously closed panes when closing their tab', () => {
+    const x = useExplore()
+    x.load('closed-cleanup')
+    x.addTab()
+    const second = x.activeId.value
+    paneState('closed-p').sql = 'SELECT 42'
+    x.noteClosed({ pane: { kind: 'pane', id: 'closed-p', view: 'query' }, split: 'sp-1', dir: 'row', ratio: 0.5, first: true, sibling: 'other' })
+    x.closeTab(second)
+    expect(paneState('closed-p').sql).toBeUndefined()
   })
 })

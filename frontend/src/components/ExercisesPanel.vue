@@ -101,8 +101,8 @@ function nextNodeName(node: ExerciseNode): string | null {
         <path d="M7 8h6M7 11h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
         <path d="M13 14l2 2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
       </svg>
-      <p>No assertion nodes in this canvas.</p>
-      <p class="empty-hint">Add one via right-click → Add Assertion node</p>
+      <p>No exercise nodes in this canvas.</p>
+      <p class="empty-hint">Add one via right-click → Add Exercise</p>
     </div>
 
     <!-- Exercise list -->

@@ -75,7 +75,7 @@ export const DUCKDB_FUNCTIONS = [
   'if', 'case',
   'decode', 'encode',
   // Utility
-  'hash', 'range', 'generate_subscripts',
+  'hash', 'generate_subscripts',
   'current_catalog', 'current_schema', 'current_user',
   'version', 'duckdb_version',
   'error', 'current_setting',

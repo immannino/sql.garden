@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import AppSelect from './AppSelect.vue'
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useSchemaStore } from '../stores/schema'
 import type { IngestNode } from '../stores/schema'
 import SqlEditor from './SqlEditor.vue'
@@ -40,7 +40,7 @@ const renameInputRef = ref<HTMLInputElement | null>(null)
 function startRename() {
   renameValue.value = props.node.name
   isRenaming.value = true
-  setTimeout(() => renameInputRef.value?.select(), 0)
+  nextTick(() => renameInputRef.value?.select())
 }
 
 function commitRename() {
@@ -170,7 +170,7 @@ function onIntervalChange(e: Event) {
   if (v === 'custom') {
     customMsValue.value = String(Math.round(props.node.interval * 1000) || 250)
     showCustomMs.value = true
-    setTimeout(() => { customMsInput.value?.select() }, 0)
+    nextTick(() => { customMsInput.value?.select() })
   } else {
     showCustomMs.value = false
     setInterval_(+v)
@@ -228,6 +228,8 @@ watch(() => props.node.interval, startTimer, { immediate: true })
 onUnmounted(() => {
   if (intervalTimer.value) clearInterval(intervalTimer.value)
   if (_countdownTimer) clearInterval(_countdownTimer)
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
 })
 </script>
 
@@ -236,7 +238,7 @@ onUnmounted(() => {
     class="ingest-card"
     :class="{ selected }"
     :data-node-id="node.id"
-    :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w ?? DEFAULT_W}px` }"
+    :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w ?? DEFAULT_W}px`, ...(node.h && !isCollapsed ? { height: `${node.h}px` } : {}) }"
     @mousedown="onMouseDown"
   >
     <!-- Header -->
@@ -379,7 +381,7 @@ onUnmounted(() => {
         class="interval-select"
         :class="{ 'interval-active': node.interval > 0 }"
         :value="selectValue"
-        @change.stop="onIntervalChange"
+        @change="onIntervalChange"
       >
         <option v-for="sec in INTERVAL_OPTIONS" :key="sec" :value="sec">{{ intervalLabel(sec) }}</option>
         <option v-if="!INTERVAL_OPTIONS.includes(node.interval) && node.interval > 0" :value="node.interval">
@@ -430,6 +432,7 @@ onUnmounted(() => {
   flex-shrink: 0;
   border-radius: 7px 7px 0 0;
 }
+.card-header:hover :deep(.ncp-trigger) { opacity: 0.7; }
 .card-icon { width: 14px; height: 14px; flex-shrink: 0; }
 .card-name {
   flex: 1;
@@ -502,7 +505,7 @@ onUnmounted(() => {
 .mode-tab:hover:not(.active) { color: var(--text-primary); }
 
 /* ── Generator editor ── */
-.editor-wrap { min-height: 80px; }
+.editor-wrap { min-height: 80px; flex: 1; overflow: auto; }
 
 /* ── Ingestion body ── */
 .ingestion-body {
@@ -510,6 +513,8 @@ onUnmounted(() => {
   flex-direction: column;
   gap: 4px;
   padding: 8px;
+  flex: 1;
+  overflow: auto;
 }
 .field-label {
   font-size: 10px;

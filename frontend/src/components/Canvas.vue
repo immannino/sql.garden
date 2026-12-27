@@ -322,6 +322,8 @@ function onMouseDownCapture(e: MouseEvent) {
   if (e.shiftKey && e.button === 0 && !isEditable(e.target)) e.preventDefault()
 }
 
+let panBySpace = false
+
 // ── Pointer handlers ─────────────────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
   if (e.button !== 0 && e.button !== 1) return
@@ -332,6 +334,7 @@ function onMouseDown(e: MouseEvent) {
   // Middle-click or Space+left-click → pan
   if (e.button === 1 || (e.button === 0 && spaceDown.value)) {
     isPanning.value = true
+    panBySpace = e.button === 0
     panStart.value = { x: e.clientX - pan.value.x, y: e.clientY - pan.value.y }
     setGesturing(true)
     return
@@ -487,6 +490,7 @@ function endDrag() {
 function onMouseUp() {
   pointerFrame.flush()
   isPanning.value = false
+  panBySpace = false
   endDrag()
   if (resize.value) {
     visibilityFrozen.value = false
@@ -526,14 +530,22 @@ function onKeyDown(e: KeyboardEvent) {
 function onKeyUp(e: KeyboardEvent) {
   if (e.key === ' ') {
     spaceDown.value = false
-    if (isPanning.value) isPanning.value = false
+    if (isPanning.value && panBySpace) {
+      isPanning.value = false
+      panBySpace = false
+      setGesturing(false)
+    }
   }
 }
 
 // Space let go in another window never arrives.
 function releaseSpace() {
   spaceDown.value = false
-  isPanning.value = false
+  if (isPanning.value && panBySpace) {
+    isPanning.value = false
+    panBySpace = false
+    setGesturing(false)
+  }
 }
 
 function fitView() {

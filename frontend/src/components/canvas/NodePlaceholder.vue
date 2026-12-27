@@ -74,7 +74,7 @@ function onMouseDown(e: MouseEvent) {
   letter-spacing: 0.06em;
 }
 .ph-name {
-  color: var(--text);
+  color: var(--text-primary);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;

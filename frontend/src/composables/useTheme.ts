@@ -36,6 +36,7 @@ export function useTheme() {
 
   async function loadTheme() {
     await reloadTheme()
+    mediaQuery?.removeEventListener('change', onSystemChange)
     mediaQuery = window.matchMedia('(prefers-color-scheme: dark)')
     mediaQuery.addEventListener('change', onSystemChange)
   }

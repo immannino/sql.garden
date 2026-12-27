@@ -12,6 +12,7 @@ const emit = defineEmits<{ pick: [color: string] }>()
 
 const open = ref(false)
 const btnRef = ref<HTMLButtonElement | null>(null)
+const popRef = ref<HTMLElement | null>(null)
 const popStyle = ref<{ top: string; left: string }>({ top: '0px', left: '0px' })
 
 function toggle(e: MouseEvent) {
@@ -32,11 +33,13 @@ function pick(color: string) {
 }
 
 function onOutside(e: MouseEvent) {
-  if (!btnRef.value?.contains(e.target as Node)) open.value = false
+  if (!open.value) return
+  const t = e.target as Node
+  if (!btnRef.value?.contains(t) && !popRef.value?.contains(t)) open.value = false
 }
 
-onMounted(() => window.addEventListener('mousedown', onOutside))
-onUnmounted(() => window.removeEventListener('mousedown', onOutside))
+onMounted(() => window.addEventListener('mousedown', onOutside, true))
+onUnmounted(() => window.removeEventListener('mousedown', onOutside, true))
 </script>
 
 <template>
@@ -56,6 +59,7 @@ onUnmounted(() => window.removeEventListener('mousedown', onOutside))
   <Teleport to="body">
     <div
       v-if="open"
+      ref="popRef"
       class="ncp-popover"
       :style="{ top: popStyle.top, left: popStyle.left }"
       @mousedown.stop
@@ -103,7 +107,7 @@ onUnmounted(() => window.removeEventListener('mousedown', onOutside))
   flex-shrink: 0;
 }
 .ncp-trigger svg { width: 12px; height: 12px; }
-.ncp-trigger:hover { background: rgba(0, 0, 0, 0.32); opacity: 1 !important; }
+.ncp-trigger:hover, .ncp-trigger:focus-visible { background: rgba(0, 0, 0, 0.32); opacity: 1 !important; }
 
 /* parent's :hover reveals it — applied via deep in each card */
 
