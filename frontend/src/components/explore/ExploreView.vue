@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Connection } from '../../lib/connection'
 import AppSelect from '../AppSelect.vue'
-// The Explore tab (beta): queries, schema and charts in tiled panes. Panes
+// The Explore tab: queries, schema and charts in tiled panes. Panes
 // take Rex's keys (lib/exploreKeys), and Ctrl+B then a key works as in tmux.
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { close, layout, neighbor, pane, setRatio, setView, split, spotOf, swap, type Direction, type Divider, type PaneView, type SplitDir } from '../../lib/paneTree'
@@ -301,7 +301,7 @@ function drag(d: Divider, e: PointerEvent) {
         </AppSelect>
       </label>
       <span v-if="armed"><strong>Ctrl+B</strong> then: <kbd>←↑↓→</kbd> move · <kbd>z</kbd> zoom · <kbd>d</kbd> {{ dashboard ? 'explore' : 'dashboard' }} · <kbd>c</kbd> new tab · <kbd>n</kbd>/<kbd>p</kbd> next/previous tab<template v-if="!dashboard"> · <kbd>\</kbd> split right · <kbd>-</kbd> split down · <kbd>x</kbd> close · <kbd>u</kbd> reopen · <kbd>1</kbd> query <kbd>2</kbd> chart <kbd>3</kbd> schema <kbd>4</kbd> canvas card</template></span>
-      <span v-else>{{ dashboard ? 'View only' : 'Beta' }} · <kbd>Ctrl+B</kbd> for pane keys</span>
+      <span v-else><template v-if="dashboard">View only · </template><kbd>Ctrl+B</kbd> for pane keys</span>
     </footer>
   </div>
 </template>

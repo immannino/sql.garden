@@ -10,7 +10,7 @@ import { IS_MAC } from '../lib/menus'
 import { useUpdater } from '../composables/useUpdater'
 import type * as main from '../../bindings/sql.garden/models'
 
-const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' | 'beta' }>()
+const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' }>()
 const emit = defineEmits<{ close: []; 'environments-changed': [] }>()
 
 const { theme, setTheme } = useTheme()
@@ -24,9 +24,9 @@ async function clearTables() {
   await webTables.clear(names).catch(console.warn)
   tablesCleared.value = true
 }
-const { showGrid, exploreBeta } = usePrefs()
+const { showGrid, showExplore } = usePrefs()
 
-type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' | 'beta'
+type Tab = 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog'
 const activeTab = ref<Tab>(props.initialTab ?? 'appearance')
 
 // ── MCP ───────────────────────────────────────────────────────────────────────
@@ -360,13 +360,6 @@ function onBackdrop(e: MouseEvent) {
             </span>
             Updates
           </button>
-          <button :class="['nav-item', { active: activeTab === 'beta' }]" @click="activeTab = 'beta'">
-            <svg viewBox="0 0 16 16" fill="none">
-              <path d="M6 1.8h4M6.8 1.8v4.1L3.2 12.4a1.2 1.2 0 0 0 1.05 1.8h7.5a1.2 1.2 0 0 0 1.05-1.8L9.2 5.9V1.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M5.2 10h5.6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/>
-            </svg>
-            Beta
-          </button>
           <button :class="['nav-item', { active: activeTab === 'changelog' }]" @click="activeTab = 'changelog'">
             <svg viewBox="0 0 16 16" fill="none">
               <path d="M2 3h12M2 6h9M2 9h11M2 12h7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
@@ -379,18 +372,6 @@ function onBackdrop(e: MouseEvent) {
         <div class="settings-pane">
 
           <!-- Appearance -->
-          <template v-if="activeTab === 'beta'">
-            <h3 class="pane-title">Beta</h3>
-            <p class="pane-desc">Features still being built. They can change or go away.</p>
-            <label class="beta-option">
-              <input v-model="exploreBeta" type="checkbox" />
-              <span>
-                <strong>Explore tab</strong>
-                <em>Queries, tables and charts in tiled panes, next to your canvas tabs. Its layout is saved on this computer, not in workspace files.</em>
-              </span>
-            </label>
-          </template>
-
           <template v-if="activeTab === 'appearance'">
             <h3 class="pane-title">Appearance</h3>
 
@@ -433,6 +414,15 @@ function onBackdrop(e: MouseEvent) {
                 <input type="checkbox" v-model="showGrid" class="toggle-check" />
                 <span class="toggle-track"><span class="toggle-thumb" /></span>
                 <span class="toggle-desc">Show dot grid overlay</span>
+              </label>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Explore</label>
+              <label class="toggle-row">
+                <input type="checkbox" v-model="showExplore" class="toggle-check" />
+                <span class="toggle-track"><span class="toggle-thumb" /></span>
+                <span class="toggle-desc">Show Explore tabs beside your canvases</span>
               </label>
             </div>
           </template>
@@ -1054,9 +1044,6 @@ function onBackdrop(e: MouseEvent) {
 button.update-cta { border: none; cursor: pointer; font-family: inherit; }
 button.update-cta:disabled { opacity: 0.6; cursor: default; }
 .update-error { color: var(--error, #e5534b); }
-.beta-option { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; font-size: 13px; }
-.beta-option span { display: flex; flex-direction: column; gap: 3px; }
-.beta-option em { font-style: normal; font-size: 12px; color: var(--text-secondary); }
 .update-progress { width: 100%; height: 6px; }
 .update-cta svg { width: 11px; height: 11px; }
 

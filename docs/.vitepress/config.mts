@@ -70,7 +70,7 @@ export default defineConfig({
           { text: 'Query variables', link: '/guide/variables' },
           { text: 'Query files', link: '/guide/queries' },
           { text: 'Menus and Shortcuts', link: '/guide/menus-shortcuts' },
-          { text: 'Explore tab (beta)', link: '/guide/explore' },
+          { text: 'Explore tab', link: '/guide/explore' },
           { text: 'Connections', link: '/guide/connections' },
           { text: 'Import Data', link: '/guide/import' },
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },

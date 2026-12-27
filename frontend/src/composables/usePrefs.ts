@@ -4,10 +4,10 @@ const showGrid = ref<boolean>(localStorage.getItem('pref:showGrid') !== 'false')
 
 watch(showGrid, (v) => localStorage.setItem('pref:showGrid', String(v)))
 
-// Beta features, each off until switched on in Settings → Beta.
-const exploreBeta = ref<boolean>(localStorage.getItem('pref:beta:explore') === 'true')
+// Explore tabs, on unless switched off. The key is from when they were a beta.
+const showExplore = ref<boolean>(localStorage.getItem('pref:beta:explore') !== 'false')
 
-watch(exploreBeta, (v) => localStorage.setItem('pref:beta:explore', String(v)))
+watch(showExplore, (v) => localStorage.setItem('pref:beta:explore', String(v)))
 
 // Full-screen query view: share of the split taken by the results pane, per
 // orientation (stacked = results at bottom; side = results left or right).
@@ -26,5 +26,5 @@ watch(resultsSplit, (v) => {
 }, { deep: true })
 
 export function usePrefs() {
-  return { showGrid, resultsSplit, exploreBeta }
+  return { showGrid, resultsSplit, showExplore }
 }
