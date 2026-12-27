@@ -22,8 +22,8 @@ type TableColumn struct {
 	Align          string `json:"align,omitempty"`
 }
 
-// plain turns a struct into the maps and lists a node holds, keyed as in JSON.
-func plain(v any) any {
+// asNodeValue turns a struct into the maps and lists a node holds, keyed as in JSON.
+func asNodeValue(v any) any {
 	var out any
 	b, err := json.Marshal(v)
 	if err == nil {

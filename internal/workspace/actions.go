@@ -284,10 +284,10 @@ func NodesFromActions(actions []CanvasAction) []Node {
 				}
 			}
 			if len(a.Conditions) > 0 {
-				n["conditions"] = plain(a.Conditions)
+				n["conditions"] = asNodeValue(a.Conditions)
 			}
 			if len(a.TableColumnConfigs) > 0 {
-				n["tableColumnConfigs"] = plain(a.TableColumnConfigs)
+				n["tableColumnConfigs"] = asNodeValue(a.TableColumnConfigs)
 			}
 			if a.Connection != nil {
 				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}
