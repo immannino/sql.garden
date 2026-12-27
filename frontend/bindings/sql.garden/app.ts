@@ -83,11 +83,10 @@ export function ClipboardSet(text: string): $CancellablePromise<void> {
 }
 
 /**
- * CloneWorkspace asks where to put a shared workspace, clones it there and
- * returns the folder, or "" if cancelled. The window then opens it like any
- * folder it hasn't seen.
+ * CloneWorkspace opens what a repository address holds: a shared workspace,
+ * cloned where the user says, or a template.
  */
-export function CloneWorkspace(address: string): $CancellablePromise<string> {
+export function CloneWorkspace(address: string): $CancellablePromise<$models.OpenedRepo> {
     return $Call.ByID(2871547963, address);
 }
 

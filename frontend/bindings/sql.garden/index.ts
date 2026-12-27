@@ -22,6 +22,7 @@ export type {
     EnvironmentsInfo,
     LearnTrack,
     MCPConfigStatus,
+    OpenedRepo,
     QueryFileEntry,
     QueryResult,
     RecentWorkspace,

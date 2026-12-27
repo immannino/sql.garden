@@ -1,10 +1,19 @@
 # Templates
 
-A template is a shareable canvas folder containing queries, charts, notes, and CSV data. Browse published templates under **File → Open Sample…** in the **Community** tab, or open a local folder with **File → Open Template Folder…**. Templates are desktop-only and aren't available in the web sandbox.
+A template is a shareable canvas folder containing queries, charts, notes, and CSV data. Browse published templates under **File → Open Sample…** in the **Community** tab, open a local folder with **File → Open Template Folder…**, or [open one from a link](#open-from-a-link). Templates are desktop-only and aren't available in the web sandbox.
 
 ## Community tab
 
 Open **File → Open Sample…** and switch to **Community** to search published templates by keyword, filter by tag, and open them in a new window. Templates that fetch remote data display their target hosts and aren't openable yet.
+
+## Open from a link
+
+Choose **File → Open from Git URL…** (or **Have a link? Open it…** in the Community tab) and paste:
+
+- the https or SSH address of a repository with `template.json` at its root, or
+- a GitHub or GitLab folder address, such as `https://github.com/team/repo/tree/main/sales`, so one repository can hold several templates. The branch or tag name can't contain `/`.
+
+sql.garden fetches it with your own `git`, so private repositories work, and opens it locked like any other template. Nobody has reviewed a template opened this way.
 
 ## Sandboxed execution
 

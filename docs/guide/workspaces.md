@@ -13,7 +13,7 @@ All workspace commands live in the **File** menu:
 | **Open Recent** | Lists recently opened workspace folders. |
 | **Save as Workspace Folder…** (⇧⌘S) | Copies your current canvases and saved tables into a new folder and switches to it. Your canvases in the app's database remain unchanged. |
 | **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
-| **Open from Git URL…** | Clones a [shared workspace](#shared-workspaces) and opens it. |
+| **Open from Git URL…** | Clones a [shared workspace](#shared-workspaces) and opens it, or [opens a template](/guide/templates#open-from-a-link). |
 | **Sync Shared Workspace…** | Updates a cloned workspace from its repository, [keeping your edits](#syncing). |
 | **Close Workspace Folder** | Switches the window back to the app's local database without modifying the folder. If another window already shows the app's canvases, this window closes and brings that one to the front. |
 

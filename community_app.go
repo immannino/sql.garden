@@ -328,7 +328,16 @@ func (a *App) OpenCommunityTemplate(ctx context.Context, id string) error {
 	if focusWindowShowing(a, storeKey(&templateStore{dir: cachedDir})) {
 		return nil
 	}
-	s, err := loadTemplate(ctx, cachedDir)
+	return a.openTemplateWindow(ctx, cachedDir)
+}
+
+// openTemplateWindow opens the template in dir, locked, in a new window, or
+// focuses the window already showing it.
+func (a *App) openTemplateWindow(ctx context.Context, dir string) error {
+	if focusWindowShowing(a, storeKey(&templateStore{dir: dir})) {
+		return nil
+	}
+	s, err := loadTemplate(ctx, dir)
 	if err != nil {
 		return err
 	}

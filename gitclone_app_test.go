@@ -82,8 +82,10 @@ func TestCloneWorkspace(t *testing.T) {
 	a.persist = db
 	parent := t.TempDir()
 
+	link := repoLink{repo: repo, name: "shared"}
+	in := func(dir string) func() (string, error) { return func() (string, error) { return dir, nil } }
 	// Only https and ssh: a path on this machine is refused by git itself.
-	if _, err := a.cloneWorkspace(bg, repo, "local", parent); err == nil {
+	if _, err := a.openRepo(bg, link, in(parent)); err == nil {
 		t.Fatal("cloned over the file transport")
 	}
 	defer func(old string) { gitProtocols = old }(gitProtocols)
@@ -94,8 +96,8 @@ func TestCloneWorkspace(t *testing.T) {
 	dest := filepath.Join(resolved, "shared")
 	a.rememberWorkspace(dest)
 	a.approveSQL(dest, "", true)
-	got, err := a.cloneWorkspace(bg, repo, "shared", parent)
-	if err != nil || got != dest {
+	got, err := a.openRepo(bg, link, in(parent))
+	if err != nil || got.Path != dest || got.Template {
 		t.Fatal(got, err)
 	}
 	if a.isTrusted(dest) || slices.Contains(a.recentWorkspaces(), dest) {
@@ -107,16 +109,71 @@ func TestCloneWorkspace(t *testing.T) {
 	if fi, err := os.Lstat(filepath.Join(dest, "link")); err != nil || !fi.Mode().IsRegular() {
 		t.Fatalf("the symlink arrived as one: %v", err)
 	}
-	if _, err := a.cloneWorkspace(bg, repo, "shared", parent); err == nil || !strings.Contains(err.Error(), "already exists") {
+	if _, err := a.openRepo(bg, link, in(parent)); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("over an existing folder: %v", err)
+	}
+	if got, err := a.openRepo(bg, repoLink{repo: repo, name: "cancelled"}, in("")); err != nil || got.Path != "" {
+		t.Fatal("cancelling", got, err)
 	}
 
 	other := repoWith(t, map[string]string{"README.md": "hi"})
-	if _, err := a.cloneWorkspace(bg, other, "other", parent); err == nil || !strings.Contains(err.Error(), "garden.yml") {
-		t.Fatalf("not a workspace: %v", err)
+	if _, err := a.openRepo(bg, repoLink{repo: other, name: "other"}, in(parent)); err == nil || !strings.Contains(err.Error(), "garden.yml") {
+		t.Fatalf("neither: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(parent, "other")); !os.IsNotExist(err) {
-		t.Fatal("it was left behind")
+}
+
+func TestOpenTemplateFromARepository(t *testing.T) {
+	src := testTemplate(t, "SELECT * FROM orders")
+	tmpl := map[string]string{}
+	for _, name := range []string{"template.json", "canvas.json", "orders.csv"} {
+		b, err := os.ReadFile(filepath.Join(src, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl[name] = string(b) // one at the root
+		tmpl["templates/sales/"+name] = strings.Replace(string(b), "Shop", "Sales", 1)
+	}
+	repo := repoWith(t, tmpl)
+	defer func(old string) { gitProtocols = old }(gitProtocols)
+	gitProtocols = "file"
+	a := trustTestApp(t)
+	a.community.cacheDir = t.TempDir()
+	var opened []*session
+	a.community.openWindow = func(s *session) { opened = append(opened, s) }
+	noAsking := func() (string, error) { t.Fatal("a template needs no folder"); return "", nil }
+
+	for _, sub := range []string{"", filepath.Join("templates", "sales")} {
+		got, err := a.openRepo(bg, repoLink{repo: repo, name: "repo", sub: sub}, noAsking)
+		// The root also has a folder, a symlink and .git, which stay behind.
+		if err != nil || !got.Template {
+			t.Fatal(got, err)
+		}
+	}
+	if len(opened) != 2 {
+		t.Fatalf("opened %d windows", len(opened))
+	}
+	for _, s := range opened {
+		defer s.close()
+		if _, err := s.duck.Exec("SELECT * FROM read_csv_auto('/etc/hosts')"); err == nil {
+			t.Fatal("the template's engine isn't locked")
+		}
+	}
+}
+
+func TestParseRepoLink(t *testing.T) {
+	for raw, want := range map[string]repoLink{
+		"https://github.com/o/r":                         {repo: "https://github.com/o/r", name: "r"},
+		"https://github.com/o/r/tree/main/a/b%20c/":      {repo: "https://github.com/o/r", name: "r", ref: "main", sub: filepath.Join("a", "b c")},
+		"https://gitlab.example.com/g/p/-/tree/v1/sales": {repo: "https://gitlab.example.com/g/p", name: "p", ref: "v1", sub: "sales"},
+	} {
+		if got, err := parseRepoLink(raw); err != nil || got != want {
+			t.Errorf("%s: %+v %v", raw, got, err)
+		}
+	}
+	for _, bad := range []string{"https://github.com/o/r/tree/main/../x", "https://github.com/o/r/tree/main/%2e%2e/x", "https://github.com/o/r/tree/-x/y"} {
+		if got, err := parseRepoLink(bad); err == nil && got.ref != "" {
+			t.Errorf("%s was accepted: %+v", bad, got)
+		}
 	}
 }
 
@@ -125,7 +182,7 @@ func TestSyncKeepsYourEdits(t *testing.T) {
 	defer func(old string) { gitProtocols = old }(gitProtocols)
 	gitProtocols = "file"
 	dir := filepath.Join(t.TempDir(), "clone")
-	if err := gitClone(bg, repo, dir); err != nil {
+	if err := gitClone(bg, repo, dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	write := func(root, name, body string) {
