@@ -10,6 +10,7 @@ import { sql, PostgreSQL } from '@codemirror/lang-sql'
 import { IS_DESKTOP } from '../lib/env'
 import { DUCKDB_FUNCTIONS } from '../lib/duckdbFunctions'
 import { POSTGRES_FUNCTIONS } from '../lib/postgresFunctions'
+import { columnSource } from '../lib/sqlCompletions'
 import type { CompletionSource } from '@codemirror/autocomplete'
 
 const props = defineProps<{
@@ -37,6 +38,7 @@ function makeSqlExt(schema?: Record<string, readonly string[]>) {
   return [
     sql({ dialect: PostgreSQL, schema: schema ?? {} }),
     PostgreSQL.language.data.of({ autocomplete: props.postgres ? postgresFunctions : duckdbFunctions }),
+    PostgreSQL.language.data.of({ autocomplete: columnSource(schema ?? {}) }),
   ]
 }
 
