@@ -65,6 +65,8 @@ Open the panel with **⇧⌘E** (macOS), **View → Exercises Panel**, or the ch
 - Overall progress bar
 - A 🎉 banner once every exercise passes
 
+Attempts and results are kept on your machine, separately for each workspace, and are never written into the workspace's files. **Reset** clears them for the canvas's exercises.
+
 Click any row to focus that node on the canvas.
 
 ## Exporting an exercise pack

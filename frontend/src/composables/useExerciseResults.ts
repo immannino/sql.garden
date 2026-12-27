@@ -7,12 +7,33 @@ export interface ExerciseResult {
   failCount: number
 }
 
-// Module-level singleton — shared across all component instances in the session
+// Module-level singleton — shared across all component instances
 const results = reactive<Record<string, ExerciseResult>>({})
+// Progress is the student's own, so it's kept on this machine, per workspace,
+// and never in the workspace's files.
+let storageKey = ''
+
+function save() {
+  if (!storageKey) return
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(results))
+  } catch { /* storage full or denied: progress lasts the session */ }
+}
 let _seq = 0
 const navigateRequest = ref<{ id: string; seq: number } | null>(null)
 
 export function useExerciseResults() {
+  /** Shows the progress saved for a workspace. */
+  function loadProgress(workspaceKey: string) {
+    const key = `exercises:v1:${workspaceKey}`
+    if (key === storageKey) return
+    storageKey = key
+    for (const id of Object.keys(results)) delete results[id]
+    try {
+      Object.assign(results, JSON.parse(localStorage.getItem(key) ?? '{}'))
+    } catch { /* start fresh */ }
+  }
+
   function recordAttempt(id: string, passed: boolean) {
     const prev = results[id]
     results[id] = {
@@ -21,6 +42,7 @@ export function useExerciseResults() {
       passCount: (prev?.passCount ?? 0) + (passed ? 1 : 0),
       failCount: (prev?.failCount ?? 0) + (passed ? 0 : 1),
     }
+    save()
   }
 
   function getResult(id: string): ExerciseResult {
@@ -29,11 +51,12 @@ export function useExerciseResults() {
 
   function resetResult(id: string) {
     delete results[id]
+    save()
   }
 
   function navigateToNode(id: string) {
     navigateRequest.value = { id, seq: ++_seq }
   }
 
-  return { results, navigateRequest, recordAttempt, getResult, resetResult, navigateToNode }
+  return { results, navigateRequest, loadProgress, recordAttempt, getResult, resetResult, navigateToNode }
 }

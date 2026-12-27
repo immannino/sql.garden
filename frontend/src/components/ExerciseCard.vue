@@ -20,7 +20,7 @@ const emit = defineEmits<{
 const schemaStore = useSchemaStore()
 const { query: runQuery } = useDuckDB()
 const { sqlSchema } = useSchemaCompletions()
-const { recordAttempt, navigateToNode } = useExerciseResults()
+const { recordAttempt, navigateToNode, getResult } = useExerciseResults()
 
 // ── Drag / Resize ─────────────────────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
@@ -176,7 +176,7 @@ interface CheckResult {
 
 const checkResults = ref<Map<string, CheckResult>>(new Map())
 const isValidating = ref(false)
-const attemptCount = ref(0)
+const attemptCount = computed(() => getResult(props.node.id).attempts)
 const hintsRevealed = ref(false)
 
 const allPassed = computed(() => {
@@ -214,8 +214,6 @@ async function runAndValidate() {
     isValidating.value = false
     return
   }
-
-  attemptCount.value++
 
   const studentSql = sqlDraft.value.trim()
   const results = new Map<string, CheckResult>()
@@ -349,7 +347,6 @@ async function runAndValidate() {
 
 function resetState() {
   checkResults.value = new Map()
-  attemptCount.value = 0
   hintsRevealed.value = false
   studentRows.value = []
   studentCols.value = []
