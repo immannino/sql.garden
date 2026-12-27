@@ -52,10 +52,15 @@ Shared across all node subcommands:
 
 | Option | Description | Default |
 |---|---|---|
-| `--source <query>` | Source query node name or ID, on the same canvas as the chart (required) | |
+| `--source <query>` | Source query node name or ID, on the same canvas as the chart (required, except for `mermaid`) | |
 | `--type <type>` | Chart type (`barY`, `barX`, `lineY`, `areaY`, `dot`, `pie`, `table`, etc.) | `barY` |
 | `-x <column>` | X-axis column | |
 | `-y <column>` | Y-axis column | |
+| `--color-column <column>` | Column to color by | |
+| `--label-column <column>` | Column to label points with | |
+| `--matrix <column>` | A column of a `scatter-matrix`; repeat for two or more | |
+| `--mermaid <source>` | Mermaid diagram for `--type mermaid` | |
+| `--settings <json>` | Other display settings, with the names [`add_chart_node`](/mcp/tools#add-chart-node) uses: `chart_label`, `true_text`, `false_text`, `true_color`, `false_color`, `conditions`, `table_columns` | |
 
 ## Examples
 
@@ -64,6 +69,8 @@ sqlgarden new query "Big orders" --sql "SELECT * FROM orders WHERE amount > 400"
 sqlgarden new query "Clean orders" --view --sql "SELECT * FROM orders WHERE amount IS NOT NULL"
 sqlgarden new note "Read me" --text "# Orders"
 sqlgarden new chart "Revenue" --source "Revenue by region" --type barY -x region -y revenue
+sqlgarden new chart "Health" --source "Error rate" --type conditional -y rate \
+  --settings '{"conditions":[{"match":"< 1","label":"OK","color":"#10b981"},{"match":"*","label":"Check"}]}'
 sqlgarden new canvas "Recon"
 ```
 
@@ -86,7 +93,7 @@ sqlgarden new test "Every trade has a fill" --canvas recon --sql "
 
 ## Exit status
 
-`0` on success; `2` for a missing name or option, unknown canvas, or a chart `--source` that doesn't match exactly one query on its canvas.
+`0` on success; `2` for a missing name or option, unknown canvas, chart type or setting, or a chart `--source` that doesn't match exactly one query on its canvas.
 
 ## See also
 
