@@ -106,11 +106,49 @@ func newCommand() *cli.Command {
 				return n, nil
 			}),
 			node("chart", "Add a chart of a query's results", []cli.Flag{
-				&cli.StringFlag{Name: "source", Usage: "the query `name or id` to chart", Required: true},
+				&cli.StringFlag{Name: "source", Usage: "the query `name or id` to chart (every type but mermaid)"},
 				&cli.StringFlag{Name: "type", Usage: "barY, lineY, areaY, dot, pie, table, …", Value: "barY"},
 				&cli.StringFlag{Name: "x", Usage: "the x `column`"},
 				&cli.StringFlag{Name: "y", Usage: "the y `column`"},
+				&cli.StringFlag{Name: "color-column", Usage: "the `column` to colour by"},
+				&cli.StringFlag{Name: "label-column", Usage: "the `column` to label points with"},
+				&cli.StringSliceFlag{Name: "matrix", Usage: "a numeric `column` of a scatter-matrix; give two or more"},
+				&cli.StringFlag{Name: "mermaid", Usage: "Mermaid `source` for a mermaid chart"},
+				&cli.StringFlag{Name: "settings", Usage: "other display settings as `JSON`, such as conditions or table_columns"},
 			}, func(cmd *cli.Command, name string) (workspace.Node, error) {
+				typ := cmd.String("type")
+				if !slices.Contains(workspace.ChartTypes, typ) {
+					return nil, fmt.Errorf("--type must be one of %s", strings.Join(workspace.ChartTypes, ", "))
+				}
+				n := workspace.Node{"kind": "chart", "name": name, "chartType": typ}
+				for flag, key := range map[string]string{"x": "xColumn", "y": "yColumn", "color-column": "colorColumn", "label-column": "labelColumn", "mermaid": "mermaidCode"} {
+					if v := cmd.String(flag); v != "" {
+						n[key] = v
+					}
+				}
+				if m := cmd.StringSlice("matrix"); len(m) > 0 {
+					if len(m) < 2 {
+						return nil, fmt.Errorf("--matrix needs two or more columns")
+					}
+					n["matrixColumns"] = m
+				}
+				if raw := cmd.String("settings"); raw != "" {
+					set, err := workspace.ParseChartSettings([]byte(raw), true)
+					if err != nil {
+						return nil, fmt.Errorf("--settings: %w", err)
+					}
+					set.Apply(n)
+				}
+				// A Mermaid chart is drawn from its own source.
+				if typ == "mermaid" {
+					if cmd.String("mermaid") == "" {
+						return nil, fmt.Errorf("a mermaid chart needs --mermaid")
+					}
+					return n, nil
+				}
+				if cmd.String("source") == "" {
+					return nil, fmt.Errorf("--source is required: the query to chart")
+				}
 				dir, _ := workspaceDir(cmd, "")
 				st, m, _, err := workspace.Read(dir)
 				if err != nil {
@@ -132,13 +170,7 @@ func newCommand() *cli.Command {
 					}
 					return nil, err
 				}
-				n := workspace.Node{"kind": "chart", "name": name, "sourceId": src.id, "chartType": cmd.String("type")}
-				if x := cmd.String("x"); x != "" {
-					n["xColumn"] = x
-				}
-				if y := cmd.String("y"); y != "" {
-					n["yColumn"] = y
-				}
+				n["sourceId"] = src.id
 				return n, nil
 			}),
 			{

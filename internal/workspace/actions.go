@@ -275,20 +275,11 @@ func NodesFromActions(actions []CanvasAction) []Node {
 			if len(a.MatrixColumns) > 0 {
 				n["matrixColumns"] = append([]string(nil), a.MatrixColumns...)
 			}
-			for key, v := range map[string]string{
-				"chartLabel": a.ChartLabel, "trueText": a.TrueText, "falseText": a.FalseText,
-				"trueColor": a.TrueColor, "falseColor": a.FalseColor,
-			} {
-				if v != "" {
-					n[key] = v
-				}
-			}
-			if len(a.Conditions) > 0 {
-				n["conditions"] = asNodeValue(a.Conditions)
-			}
-			if len(a.TableColumnConfigs) > 0 {
-				n["tableColumnConfigs"] = asNodeValue(a.TableColumnConfigs)
-			}
+			ChartSettings{
+				ChartLabel: a.ChartLabel, TrueText: a.TrueText, FalseText: a.FalseText,
+				TrueColor: a.TrueColor, FalseColor: a.FalseColor,
+				Conditions: a.Conditions, TableColumnConfigs: a.TableColumnConfigs,
+			}.Apply(n)
 			if a.Connection != nil {
 				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}
 			}
