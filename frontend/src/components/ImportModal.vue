@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DataSearch from './DataSearch.vue'
 import { inferSqlType, isBlank } from '../lib/pasteTypes'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useDuckDB } from '../composables/useDuckDB'
@@ -20,7 +21,7 @@ const { saveTable } = usePersistence()
 const { entries: historyEntries, push: pushHistory, remove: removeHistory, clear: clearHistory } = useImportHistory()
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
-const activeTab = ref<'files' | 'paste' | 'recent'>(props.initialTab ?? 'files')
+const activeTab = ref<'files' | 'find' | 'paste' | 'recent'>(props.initialTab ?? 'files')
 
 // ── File import types ─────────────────────────────────────────────────────────
 type Status = 'queued' | 'processing' | 'done' | 'error'
@@ -241,6 +242,13 @@ async function enqueueUrl() {
   urlInput.value = ''; urlTableName.value = ''; urlNameUserEdited.value = false; runQueue()
 }
 
+// A search result goes through the same queue as a typed URL.
+function importFound({ url, name }: { url: string; name: string }) {
+  items.value.push({ kind: 'url', key: `url-${Date.now()}`, url, tableName: uniqueName(sanitize(name)), status: 'queued' })
+  activeTab.value = 'files'
+  runQueue()
+}
+
 // ── Paste tab ─────────────────────────────────────────────────────────────────
 const rawText = ref('')
 const pasteTableName = ref('')
@@ -448,6 +456,13 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
           </svg>
           Files
         </button>
+        <button class="tab" :class="{ active: activeTab === 'find' }" @click="activeTab = 'find'">
+          <svg viewBox="0 0 14 14" fill="none">
+            <circle cx="6" cy="6" r="4" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M9 9l3.5 3.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          Find data
+        </button>
         <button class="tab" :class="{ active: activeTab === 'paste' }" @click="activeTab = 'paste'; pasteTableName ||= pasteSuggestedName()">
           <svg viewBox="0 0 14 14" fill="none">
             <rect x="3" y="1" width="8" height="2.5" rx="0.8" stroke="currentColor" stroke-width="1.2"/>
@@ -466,6 +481,10 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
           <span v-if="historyEntries.length" class="tab-count">{{ historyEntries.length }}</span>
         </button>
       </div>
+
+      <!-- ── Find data tab ──────────────────────────────────────────────────── -->
+      <!-- Kept mounted, so results are still there after an import. -->
+      <DataSearch v-show="activeTab === 'find'" :busy="isProcessing" @pick="importFound" />
 
       <!-- ── Files tab ───────────────────────────────────────────────────────── -->
       <template v-if="activeTab === 'files'">
@@ -630,7 +649,7 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
       </template>
 
       <!-- ── Paste tab ───────────────────────────────────────────────────────── -->
-      <template v-else>
+      <template v-else-if="activeTab === 'paste'">
         <div class="paste-tab">
           <!-- Format badge -->
           <div class="paste-header-row">
@@ -706,7 +725,12 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
           <button class="footer-btn secondary" @click="emit('close')">Close</button>
         </template>
 
-        <template v-else>
+        <template v-else-if="activeTab === 'find'">
+          <span class="settle-summary hint">Imports show their progress under Files</span>
+          <button class="footer-btn secondary" @click="emit('close')">Close</button>
+        </template>
+
+        <template v-else-if="activeTab === 'paste'">
           <input
             v-model="pasteTableName"
             class="paste-name-input"

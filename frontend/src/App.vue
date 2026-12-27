@@ -18,6 +18,7 @@ import QueryPanel from './components/QueryPanel.vue'
 import ImportModal from './components/ImportModal.vue'
 import Sidebar from './components/Sidebar.vue'
 import ExercisesPanel from './components/ExercisesPanel.vue'
+import { openExternal } from './lib/external'
 import TestsPanel from './components/TestsPanel.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import DatasetPickerModal from './components/DatasetPickerModal.vue'
@@ -1699,11 +1700,6 @@ function duplicateSelection() {
     selectedIds.value = new Set(newIds)
     if (newIds.length === 1) canvasRef.value?.focusNode(newIds[0])
   }
-}
-
-function openExternal(href: string) {
-  if (IS_DESKTOP) import('@wailsio/runtime').then(({ Browser }) => Browser.OpenURL(href))
-  else window.open(href, '_blank', 'noopener')
 }
 
 const ready = (fn: () => void) => () => { if (isReady.value) fn() }
