@@ -648,10 +648,25 @@ func configCommand() *cli.Command {
 						}
 						val = v
 					} else {
-						if cmd.NArg() != 2 {
+						fromFlags := cmd.String("from-env") != "" || cmd.Bool("stdin")
+						var s string
+						switch {
+						case cmd.NArg() == 2 && fromFlags:
+							return exit(exitUsage, "give the value as an argument or with --from-env / --stdin, not both")
+						case cmd.NArg() == 1 && fromFlags:
+							v, ok, err := readSecret(cmd, name)
+							if err != nil {
+								return err
+							}
+							if !ok {
+								return exit(exitUsage, "usage: sqlgarden config set %s <value>", name)
+							}
+							s = v
+						case cmd.NArg() == 2:
+							s = cmd.Args().Get(1)
+						default:
 							return exit(exitUsage, "usage: sqlgarden config set %s <value>", name)
 						}
-						s := cmd.Args().Get(1)
 						switch {
 						case k.kind == "bool":
 							b, err := strconv.ParseBool(s)

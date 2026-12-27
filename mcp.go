@@ -46,7 +46,6 @@ type mcpServer struct {
 
 func (a *App) startMCPServer() {
 	ms := &mcpServer{app: a}
-	a.mcpSrv = ms
 
 	mux := http.NewServeMux()
 
@@ -71,6 +70,14 @@ func (a *App) startMCPServer() {
 		log.Printf("sql.garden MCP: could not bind port %d: %v", MCPPort, err)
 		return
 	}
+	a.mcpMu.Lock()
+	if a.mcpClosed {
+		a.mcpMu.Unlock()
+		ln.Close()
+		return
+	}
+	a.mcpSrv = ms
+	a.mcpMu.Unlock()
 	log.Printf("sql.garden MCP server: http://127.0.0.1:%d", MCPPort)
 	ms.srv.Serve(ln) //nolint:errcheck
 }

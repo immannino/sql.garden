@@ -6,12 +6,20 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"sql.garden/internal/workspace"
 	"strings"
+	"time"
 
 	"sql.garden/internal/appstate"
+)
+
+var (
+	aiHTTPClient      = &http.Client{Timeout: 2 * time.Minute}
+	anthropicEndpoint = "https://api.anthropic.com/v1/messages"
+	openAIEndpoint    = "https://api.openai.com/v1/chat/completions"
 )
 
 // ── System prompt ─────────────────────────────────────────────────────────────
@@ -836,8 +844,8 @@ func (a *App) toolListCanvases(ctx context.Context) string {
 	var canvases []canvasInfo
 	var activeID string
 
-	if a.persist != nil {
-		if raw, err := a.sess(ctx).store.LoadCanvasState(); err == nil && raw != "" {
+	if st := a.sess(ctx).store; st != nil {
+		if raw, err := st.LoadCanvasState(); err == nil && raw != "" {
 			// Try v2 format
 			var v2 struct {
 				Version  int    `json:"version"`
@@ -958,8 +966,13 @@ func (a *App) toolListTables(ctx context.Context) string {
 	var tables []tbl
 	for rows.Next() {
 		var t tbl
-		rows.Scan(&t.DB, &t.Schema, &t.Table, &t.Columns)
+		if err := rows.Scan(&t.DB, &t.Schema, &t.Table, &t.Columns); err != nil {
+			return "error: " + err.Error()
+		}
 		tables = append(tables, t)
+	}
+	if err := rows.Err(); err != nil {
+		return "error: " + err.Error()
 	}
 	if len(tables) == 0 {
 		return "No tables loaded."
@@ -983,25 +996,18 @@ func (a *App) toolRunQuery(ctx context.Context, sql string) string {
 	if strings.TrimSpace(sql) == "" {
 		return "error: empty query"
 	}
-	result, err := a.Query(ctx, sql)
+	const maxRows = 50
+	result, err := a.QueryPreview(ctx, sql, maxRows)
 	if err != nil {
 		return "error: " + err.Error()
 	}
 
-	const maxRows = 50
-	truncated := false
-	rows := result.Rows
-	if len(rows) > maxRows {
-		rows = rows[:maxRows]
-		truncated = true
-	}
-
 	out := map[string]any{
 		"columns":  result.Columns,
-		"rows":     rows,
+		"rows":     result.Rows,
 		"rowCount": result.RowCount,
 	}
-	if truncated {
+	if result.Truncated {
 		out["note"] = fmt.Sprintf("showing first %d of %d rows", maxRows, result.RowCount)
 	}
 	b, err := json.Marshal(out)
@@ -1392,24 +1398,28 @@ func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt stri
 
 	var canvasActions []CanvasAction
 	var finalText string
+	finished := false
 
 	for range 10 { // guard against runaway loops
-		resp, err := a.callAnthropic(s, sysPrompt, msgs)
+		resp, err := a.callAnthropic(ctx, s, sysPrompt, msgs)
 		if err != nil {
 			return AIResponse{}, err
 		}
 
 		// Collect text and tool calls from this response
+		var turnText strings.Builder
 		var toolUseBlocks []anthropicBlock
 		for _, blk := range resp.Content {
 			if blk.Type == "text" {
-				finalText = blk.Text
+				turnText.WriteString(blk.Text)
 			} else if blk.Type == "tool_use" {
 				toolUseBlocks = append(toolUseBlocks, blk)
 			}
 		}
 
 		if resp.StopReason == "end_turn" || len(toolUseBlocks) == 0 {
+			finalText = turnText.String()
+			finished = true
 			break
 		}
 
@@ -1420,8 +1430,15 @@ func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt stri
 		var results []anthropicBlock
 		for _, blk := range toolUseBlocks {
 			var input map[string]any
-			json.Unmarshal(blk.Input, &input)
-			result := a.execTool(ctx, blk.Name, input, &canvasActions)
+			var result string
+			if len(bytes.TrimSpace(blk.Input)) > 0 {
+				if err := json.Unmarshal(blk.Input, &input); err != nil {
+					result = "error: invalid tool input: " + err.Error()
+				}
+			}
+			if result == "" {
+				result = a.execTool(ctx, blk.Name, input, &canvasActions)
+			}
 			results = append(results, anthropicBlock{
 				Type:      "tool_result",
 				ToolUseID: blk.ID,
@@ -1430,21 +1447,33 @@ func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt stri
 		}
 		msgs = append(msgs, anthropicMsg{Role: "user", Content: results})
 	}
+	if !finished {
+		return AIResponse{}, fmt.Errorf("assistant exceeded maximum tool turns (10)")
+	}
 
 	return AIResponse{Content: finalText, CanvasActions: canvasActions}, nil
 }
 
-func (a *App) callAnthropic(s AISettings, sysPrompt string, msgs []anthropicMsg) (*anthropicResp, error) {
-	body, _ := json.Marshal(map[string]any{
+func (a *App) callAnthropic(ctx context.Context, s AISettings, sysPrompt string, msgs []anthropicMsg) (*anthropicResp, error) {
+	if ctx == nil {
+		ctx = a.ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	body, err := json.Marshal(map[string]any{
 		"model":      s.Model,
 		"max_tokens": 4096,
 		"system":     sysPrompt,
 		"messages":   msgs,
 		"tools":      anthropicTools,
 	})
+	if err != nil {
+		return nil, err
+	}
 
-	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost,
-		"https://api.anthropic.com/v1/messages", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		anthropicEndpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -1452,18 +1481,28 @@ func (a *App) callAnthropic(s AISettings, sysPrompt string, msgs []anthropicMsg)
 	req.Header.Set("x-api-key", s.APIKey)
 	req.Header.Set("anthropic-version", "2023-06-01")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := aiHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("anthropic request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("anthropic read error: %w", err)
+	}
 	var ar anthropicResp
-	if err := json.NewDecoder(resp.Body).Decode(&ar); err != nil {
+	if err := json.Unmarshal(raw, &ar); err != nil {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("anthropic HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		}
 		return nil, fmt.Errorf("anthropic decode error: %w", err)
 	}
 	if ar.Error != nil {
 		return nil, fmt.Errorf("anthropic error: %s", ar.Error.Message)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("anthropic HTTP %d: %s", resp.StatusCode, resp.Status)
 	}
 	return &ar, nil
 }
@@ -1520,13 +1559,15 @@ func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string,
 
 	var canvasActions []CanvasAction
 	var finalText string
+	finished := false
 
 	for range 10 {
-		resp, err := a.callOpenAI(s, msgs)
+		resp, err := a.callOpenAI(ctx, s, msgs)
 		if err != nil {
 			return AIResponse{}, err
 		}
 		if len(resp.Choices) == 0 {
+			finished = true
 			break
 		}
 
@@ -1537,13 +1578,21 @@ func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string,
 			if s, ok := choice.Message.Content.(string); ok {
 				finalText = s
 			}
+			finished = true
 			break
 		}
 
 		for _, tc := range choice.Message.ToolCalls {
 			var input map[string]any
-			json.Unmarshal([]byte(tc.Function.Arguments), &input)
-			result := a.execTool(ctx, tc.Function.Name, input, &canvasActions)
+			var result string
+			if strings.TrimSpace(tc.Function.Arguments) != "" {
+				if err := json.Unmarshal([]byte(tc.Function.Arguments), &input); err != nil {
+					result = "error: invalid tool arguments: " + err.Error()
+				}
+			}
+			if result == "" {
+				result = a.execTool(ctx, tc.Function.Name, input, &canvasActions)
+			}
 			msgs = append(msgs, openAIMsg{
 				Role:       "tool",
 				Content:    result,
@@ -1551,37 +1600,59 @@ func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string,
 			})
 		}
 	}
+	if !finished {
+		return AIResponse{}, fmt.Errorf("assistant exceeded maximum tool turns (10)")
+	}
 
 	return AIResponse{Content: finalText, CanvasActions: canvasActions}, nil
 }
 
-func (a *App) callOpenAI(s AISettings, msgs []openAIMsg) (*openAIResp, error) {
-	body, _ := json.Marshal(map[string]any{
+func (a *App) callOpenAI(ctx context.Context, s AISettings, msgs []openAIMsg) (*openAIResp, error) {
+	if ctx == nil {
+		ctx = a.ctx
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	body, err := json.Marshal(map[string]any{
 		"model":    s.Model,
 		"messages": msgs,
 		"tools":    openAITools,
 	})
+	if err != nil {
+		return nil, err
+	}
 
-	req, err := http.NewRequestWithContext(a.ctx, http.MethodPost,
-		"https://api.openai.com/v1/chat/completions", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		openAIEndpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("content-type", "application/json")
 	req.Header.Set("authorization", "Bearer "+s.APIKey)
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := aiHTTPClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("openai request failed: %w", err)
 	}
 	defer resp.Body.Close()
 
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("openai read error: %w", err)
+	}
 	var or openAIResp
-	if err := json.NewDecoder(resp.Body).Decode(&or); err != nil {
+	if err := json.Unmarshal(raw, &or); err != nil {
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			return nil, fmt.Errorf("openai HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(raw)))
+		}
 		return nil, fmt.Errorf("openai decode error: %w", err)
 	}
 	if or.Error != nil {
 		return nil, fmt.Errorf("openai error: %s", or.Error.Message)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("openai HTTP %d: %s", resp.StatusCode, resp.Status)
 	}
 	return &or, nil
 }

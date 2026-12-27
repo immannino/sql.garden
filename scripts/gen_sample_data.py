@@ -320,10 +320,10 @@ def gen_ecommerce():
             status = random.choices(['completed','shipped','pending','cancelled'],[60,20,15,5])[0]
             n_items = random.randint(1, 4)
             chosen = random.sample(products, n_items)
-            total = sum(p['price'] * random.randint(1,3) for p in chosen)
+            item_qtys = [(p, random.randint(1, 3)) for p in chosen]
+            total = sum(p['price'] * qty for p, qty in item_qtys)
             orders.append({'order_id':oid,'user_id':uid,'status':status,'total':round(total,2),'created_at':created})
-            for p in chosen:
-                qty = random.randint(1, 3)
+            for p, qty in item_qtys:
                 items.append({'item_id':iid,'order_id':oid,'product_id':p['product_id'],'quantity':qty,'unit_price':p['price']})
                 iid += 1
             oid += 1

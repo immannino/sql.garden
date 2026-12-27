@@ -200,7 +200,7 @@ func (a *App) WorkspaceConnections(ctx context.Context) ([]WorkspaceConnection, 
 		}
 	}
 	for _, e := range entries {
-		wc := WorkspaceConnection{Alias: e.Alias, Name: e.Name, Type: e.Type, ReadOnly: e.ReadOnly, Saved: saved[e.Alias],
+		wc := WorkspaceConnection{Alias: e.Alias, Name: e.Name, Type: e.Type, ReadOnly: e.ReadOnly, Saved: saved[sanitizeAlias(e.Alias)],
 			Variables: []string{}, Missing: []string{}}
 		res, sshHost, err := a.resolveEntry(e)
 		if err != nil {
@@ -282,6 +282,16 @@ func (a *App) toolListWorkspaceConnections(ctx context.Context) string {
 		}
 		rows.Close()
 	}
+	s3Secrets := map[string]bool{}
+	if rows, err := a.sess(ctx).duck.QueryContext(a.ctx, `SELECT name FROM duckdb_secrets()`); err == nil {
+		for rows.Next() {
+			var n string
+			if rows.Scan(&n) == nil {
+				s3Secrets[n] = true
+			}
+		}
+		rows.Close()
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "Environment: %s\n", active)
 	for _, c := range conns {
@@ -306,7 +316,12 @@ func (a *App) toolListWorkspaceConnections(ctx context.Context) string {
 		if len(c.Variables) > 0 {
 			fmt.Fprintf(&b, "; uses %s", strings.Join(c.Variables, ", "))
 		}
-		if attached[c.Alias] {
+		alias := sanitizeAlias(c.Alias)
+		isAttached := attached[alias]
+		if strings.EqualFold(c.Type, "s3") {
+			isAttached = s3Secrets["sqg_s3_"+alias]
+		}
+		if isAttached {
 			b.WriteString(" [attached]")
 		}
 		b.WriteString("\n")

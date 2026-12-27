@@ -54,6 +54,8 @@ type App struct {
 	sessions        sessions // workspaces open in this app; see session.go
 	persist         *appstate.DB
 	bounds          boundsState // window size and position per workspace (windowbounds.go)
+	mcpMu           sync.Mutex
+	mcpClosed       bool
 	mcpSrv          *mcpServer
 	mcpNodeRegistry sync.Map // id → mcpNodeEntry
 	mcpCanvases     sync.Map // id → name (canvases created via MCP this session)
@@ -64,6 +66,7 @@ type App struct {
 	pendingWindows []store                    // workspaces to reopen once started
 	quitting       atomic.Bool
 	windowsMu      sync.Mutex
+	closeTimer     *time.Timer
 	savedWindows   string // the open-windows setting as last saved
 
 	// Folders handed over by the OS (osopen.go).
@@ -207,8 +210,16 @@ func (a *App) activeFolder() string {
 // ServiceShutdown runs when the application quits.
 func (a *App) ServiceShutdown() error {
 	a.beginQuit()
-	if a.mcpSrv != nil && a.mcpSrv.srv != nil {
-		a.mcpSrv.srv.Close()
+	a.stopPersistTimers()
+	a.mcpMu.Lock()
+	a.mcpClosed = true
+	var srv *http.Server
+	if a.mcpSrv != nil {
+		srv = a.mcpSrv.srv
+	}
+	a.mcpMu.Unlock()
+	if srv != nil {
+		srv.Close()
 	}
 	if a.persist != nil {
 		a.persist.Close()
@@ -924,8 +935,8 @@ func (a *App) WriteMCPToClaudeDesktop() error {
 
 	path, pathErr := claudeDesktopConfigPath()
 	if pathErr != nil {
-		// File doesn't exist yet — create at the standard macOS location.
-		path = filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+		// File doesn't exist yet — create at the platform's standard location.
+		path = defaultClaudeDesktopConfigPath(runtime.GOOS, home, os.Getenv("APPDATA"))
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
@@ -960,6 +971,20 @@ func (a *App) WriteMCPToClaudeDesktop() error {
 		return err
 	}
 	return os.WriteFile(path, out, 0o644)
+}
+
+func defaultClaudeDesktopConfigPath(goos, home, appData string) string {
+	switch goos {
+	case "darwin":
+		return filepath.Join(home, "Library", "Application Support", "Claude", "claude_desktop_config.json")
+	case "windows":
+		if appData != "" {
+			return filepath.Join(appData, "Claude", "claude_desktop_config.json")
+		}
+		return filepath.Join(home, "AppData", "Roaming", "Claude", "claude_desktop_config.json")
+	default:
+		return filepath.Join(home, ".config", "Claude", "claude_desktop_config.json")
+	}
 }
 
 func claudeDesktopConfigPath() (string, error) {
@@ -1014,8 +1039,8 @@ func (a *App) RestoreSavedTables(ctx context.Context) ([]string, error) {
 		restored = append(restored, t.Name)
 	}
 	// Tables whose file was deleted from the workspace folder go too.
-	if g, ok := st.(interface{ GoneTables() []string }); ok {
-		for _, name := range g.GoneTables() {
+	if g, ok := st.(interface{ GoneTables([]savedTable) []string }); ok {
+		for _, name := range g.GoneTables(saved) {
 			if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`DROP TABLE IF EXISTS "%s"`, escapeDoubleQuote(name))); err != nil {
 				fmt.Printf("sql.garden: dropping table %q: %v\n", name, err)
 			}
@@ -1264,11 +1289,12 @@ func (a *App) GetTableInfo(ctx context.Context, tableName string) ([]ColumnInfo,
 
 // LoadExtension installs and loads a DuckDB extension by name.
 func (a *App) LoadExtension(ctx context.Context, name string) error {
-	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", name)); err != nil {
-		if _, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("INSTALL '%s'", name)); err2 != nil {
+	safe := escapeSingleQuote(name)
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", safe)); err != nil {
+		if _, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("INSTALL '%s'", safe)); err2 != nil {
 			return err2
 		}
-		if _, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", name)); err2 != nil {
+		if _, err2 := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("LOAD '%s'", safe)); err2 != nil {
 			return err2
 		}
 	}
@@ -2007,7 +2033,7 @@ func escapeDoubleQuote(s string) string {
 // readFnForPath returns the DuckDB read function call for a given file path,
 // using the original filename's extension to pick the right reader.
 func readFnForPath(tmpPath, origName string) string {
-	ext := filepath.Ext(origName)
+	ext := strings.ToLower(filepath.Ext(origName))
 	safePath := escapeSingleQuote(tmpPath)
 	switch ext {
 	case ".parquet":

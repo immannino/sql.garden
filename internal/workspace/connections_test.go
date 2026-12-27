@@ -113,3 +113,27 @@ func TestStateText(t *testing.T) {
 		t.Fatal("quoted alias in a node's SQL not found")
 	}
 }
+
+func TestDescribeMalformedFileQueryFallsBackCleanly(t *testing.T) {
+	for _, typ := range []string{"sqlite", "duckdb"} {
+		fields := describe(SavedConnection{
+			ID:       "c1",
+			Name:     "Local",
+			Type:     typ,
+			DSN:      typ + ":///tmp/secret.db?bad=%zz",
+			ReadOnly: true,
+		})
+		var hasPath, hasDSN bool
+		for _, f := range fields {
+			if f.key == "path" {
+				hasPath = true
+			}
+			if f.key == "dsn" {
+				hasDSN = true
+			}
+		}
+		if hasPath || !hasDSN {
+			t.Fatalf("%s malformed query: hasPath=%v hasDSN=%v fields=%+v", typ, hasPath, hasDSN, fields)
+		}
+	}
+}

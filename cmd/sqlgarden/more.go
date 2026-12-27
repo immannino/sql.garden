@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/marcboeker/go-duckdb"
 	"github.com/urfave/cli/v3"
@@ -298,12 +300,12 @@ func connectionOf(n workspace.Node) string {
 	if !ok || v == nil {
 		return ""
 	}
-	c, _ := v.(map[string]any)
-	name := strings.Trim(fmt.Sprintf("%v.%v", c["catalog"], c["schema"]), ".")
-	if c == nil || name == "" {
-		name = fmt.Sprint(v)
+	if c, ok := v.(map[string]any); ok {
+		if name := strings.Trim(str(c["catalog"])+"."+str(c["schema"]), "."); name != "" {
+			return name
+		}
 	}
-	return name
+	return fmt.Sprint(v)
 }
 
 func str(v any) string { s, _ := v.(string); return s }
@@ -484,6 +486,29 @@ func jsonValue(v any) any {
 		return x.Float64()
 	case time.Time:
 		return cell(x)
+	case float32:
+		f := float64(x)
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			return strconv.FormatFloat(f, 'g', -1, 64)
+		}
+		return x
+	case float64:
+		if math.IsNaN(x) || math.IsInf(x, 0) {
+			return strconv.FormatFloat(x, 'g', -1, 64)
+		}
+		return x
+	case []any:
+		out := make([]any, len(x))
+		for i := range x {
+			out[i] = jsonValue(x[i])
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(x))
+		for k, val := range x {
+			out[k] = jsonValue(val)
+		}
+		return out
 	}
 	return v
 }
@@ -522,17 +547,17 @@ func printRows(w, ew io.Writer, format string, cols []string, rows [][]any, tota
 		widths := make([]int, len(cols))
 		cells := make([][]string, len(rows))
 		for i, c := range cols {
-			widths[i] = len(c)
+			widths[i] = utf8.RuneCountInString(c)
 		}
 		for ri, r := range rows {
 			cells[ri] = make([]string, len(r))
 			for i, v := range r {
 				s := strings.ReplaceAll(cell(v), "\n", " ")
-				if len(s) > 60 {
-					s = s[:57] + "..."
+				if runes := []rune(s); len(runes) > 60 {
+					s = string(runes[:57]) + "..."
 				}
 				cells[ri][i] = s
-				widths[i] = max(widths[i], len(s))
+				widths[i] = max(widths[i], utf8.RuneCountInString(s))
 			}
 		}
 		line := func(vals []string) {

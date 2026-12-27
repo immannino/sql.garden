@@ -14,8 +14,8 @@ import (
 // saved, plus what was added since the last save.
 func (a *App) canvasNodes(ctx context.Context) map[string]mcpNodeEntry {
 	out := map[string]mcpNodeEntry{}
-	if a.persist != nil {
-		if raw, err := a.sess(ctx).store.LoadCanvasState(); err == nil && raw != "" {
+	if st := a.sess(ctx).store; st != nil {
+		if raw, err := st.LoadCanvasState(); err == nil && raw != "" {
 			var st workspace.State
 			if json.Unmarshal([]byte(raw), &st) == nil {
 				for _, canvas := range st.Canvases {

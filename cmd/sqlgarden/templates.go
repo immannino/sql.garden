@@ -199,7 +199,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install sqlgarden
-        run: curl -sSL https://github.com/immannino/sql.garden/releases/latest/download/sqlgarden-linux-amd64.tar.gz | tar -xz -C /usr/local/bin sqlgarden
+        run: curl -sSL https://github.com/immannino/sql.garden/releases/latest/download/sqlgarden-linux-amd64.tar.gz | sudo tar -xz -C /usr/local/bin sqlgarden
       - run: sqlgarden lint
       - run: sqlgarden test
 `

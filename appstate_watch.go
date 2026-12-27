@@ -1,7 +1,10 @@
 package main
 
 import (
+	"database/sql"
+	"errors"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -25,15 +28,24 @@ func (a *App) watchAppState(stop <-chan struct{}) {
 		log.Printf("sql.garden: watching state.db: %v", err)
 		return
 	}
+	var ctxDone <-chan struct{}
+	if a.ctx != nil {
+		ctxDone = a.ctx.Done()
+	}
 	t := time.NewTicker(appStatePoll)
 	defer t.Stop()
 	for {
 		select {
 		case <-stop:
 			return
+		case <-ctxDone:
+			return
 		case <-t.C:
 		}
 		v, err := a.persist.DataVersion()
+		if errors.Is(err, sql.ErrConnDone) || (err != nil && strings.Contains(err.Error(), "database is closed")) {
+			return
+		}
 		if err != nil || v == last {
 			continue
 		}

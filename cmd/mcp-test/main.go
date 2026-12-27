@@ -218,9 +218,15 @@ func toolsList() ([]string, error) {
 				} `json:"inputSchema"`
 			} `json:"tools"`
 		} `json:"result"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&r); err != nil {
 		return nil, fmt.Errorf("tools/list: %w", err)
+	}
+	if r.Error != nil {
+		return nil, fmt.Errorf("tools/list rpc error: %s", r.Error.Message)
 	}
 	var names []string
 	toolsWithoutWorkspace = nil
