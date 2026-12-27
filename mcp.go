@@ -307,6 +307,8 @@ func (ms *mcpServer) pushCanvas(ca CanvasAction, target string) {
 // Every tool takes an optional workspace argument: which open workspace
 // (window) it acts on. Added here so no tool can miss it.
 func init() {
+	mcpToolDefs = append(mcpToolDefs, editToolDefs("inputSchema")...)
+	anthropicTools = append(anthropicTools, editToolDefs("input_schema")...)
 	for _, t := range mcpToolDefs {
 		if t["name"] == "list_workspaces" {
 			continue
@@ -396,7 +398,7 @@ var mcpToolDefs = []map[string]any{
 	},
 	{
 		"name":        "list_canvas_nodes",
-		"description": "List query/data nodes with their id and name. Pass canvas_id to filter to a specific tab; omit to see all canvases. Use returned ids as source_id in add_chart_node.",
+		"description": "List the cards on the canvases with their kind, id and name. Pass canvas_id to filter to a specific tab; omit to see all canvases. Use a query or data id as source_id in add_chart_node, and any id with the update and remove tools.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

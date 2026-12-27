@@ -421,6 +421,12 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 			return fmt.Sprintf("Updated query node %q: new SQL and renamed to %q", id, name)
 		}
 		return fmt.Sprintf("Updated query node %q with new SQL", id)
+	case "update_chart_node":
+		return a.toolUpdateChartNode(ctx, input, actions)
+	case "update_markdown_node":
+		return a.toolUpdateMarkdownNode(ctx, input, actions)
+	case "remove_node":
+		return a.toolRemoveNode(ctx, input, actions)
 	case "set_node_color":
 		id, _ := input["node_id"].(string)
 		color, _ := input["color"].(string)
@@ -884,90 +890,26 @@ func (a *App) toolListCanvases(ctx context.Context) string {
 }
 
 func (a *App) toolListCanvasNodes(ctx context.Context, filterCanvasID string) string {
-	type entry struct {
-		name, kind, canvasID string
-		on                   *workspace.Connection
-	}
-	merged := make(map[string]entry)
-
-	// 1. Persisted canvas state (authoritative for nodes added before this session)
-	if a.persist != nil {
-		if raw, err := a.sess(ctx).store.LoadCanvasState(); err == nil && raw != "" {
-			// Try v2 multi-canvas format
-			var v2 struct {
-				Version  int    `json:"version"`
-				ActiveID string `json:"activeCanvasId"`
-				Canvases []struct {
-					ID    string `json:"id"`
-					Nodes []struct {
-						Kind       string                `json:"kind"`
-						ID         string                `json:"id"`
-						Name       string                `json:"name"`
-						Connection *workspace.Connection `json:"connection"`
-					} `json:"nodes"`
-				} `json:"canvases"`
-			}
-			if json.Unmarshal([]byte(raw), &v2) == nil && v2.Version == 2 {
-				for _, canvas := range v2.Canvases {
-					if filterCanvasID != "" && canvas.ID != filterCanvasID {
-						continue
-					}
-					for _, n := range canvas.Nodes {
-						if n.Kind == "query" || n.Kind == "data" {
-							merged[n.ID] = entry{name: n.Name, kind: n.Kind, canvasID: canvas.ID, on: n.Connection}
-						}
-					}
-				}
-			} else {
-				// Legacy v1: flat array — no canvas info
-				var nodes []struct {
-					Kind string `json:"kind"`
-					ID   string `json:"id"`
-					Name string `json:"name"`
-				}
-				if json.Unmarshal([]byte(raw), &nodes) == nil {
-					for _, n := range nodes {
-						if n.Kind == "query" || n.Kind == "data" {
-							merged[n.ID] = entry{name: n.Name, kind: n.Kind}
-						}
-					}
-				}
-			}
-		}
-	}
-
-	// 2. In-memory registry — captures nodes added this session before the
-	//    frontend auto-save (1 s debounce) has written them back to SQLite.
-	a.mcpNodeRegistry.Range(func(k, v any) bool {
-		e := v.(mcpNodeEntry)
-		if e.Kind != "query" && e.Kind != "data" {
-			return true
-		}
-		// When filtering, skip nodes from other canvases (but include ambiguous "" nodes)
-		if filterCanvasID != "" && e.CanvasID != "" && e.CanvasID != filterCanvasID {
-			return true
-		}
-		merged[e.ID] = entry{name: e.Name, kind: e.Kind, canvasID: e.CanvasID, on: e.Connection}
-		return true
-	})
-
-	if len(merged) == 0 {
-		if filterCanvasID != "" {
-			return fmt.Sprintf("No query or data nodes on canvas %q.", filterCanvasID)
-		}
-		return "No query or data nodes on any canvas."
-	}
-
 	var sb strings.Builder
-	for id, e := range merged {
-		fmt.Fprintf(&sb, "%s id=%q name=%q", e.kind, id, e.name)
-		if e.canvasID != "" {
-			fmt.Fprintf(&sb, " canvas=%q", e.canvasID)
+	for id, e := range a.canvasNodes(ctx) {
+		// Cards added this session may not say which canvas they're on yet.
+		if filterCanvasID != "" && e.CanvasID != "" && e.CanvasID != filterCanvasID {
+			continue
 		}
-		if e.on != nil {
-			fmt.Fprintf(&sb, " connection=%q connection_schema=%q", e.on.Catalog, e.on.Schema)
+		fmt.Fprintf(&sb, "%s id=%q name=%q", e.Kind, id, e.Name)
+		if e.CanvasID != "" {
+			fmt.Fprintf(&sb, " canvas=%q", e.CanvasID)
+		}
+		if e.Connection != nil {
+			fmt.Fprintf(&sb, " connection=%q connection_schema=%q", e.Connection.Catalog, e.Connection.Schema)
 		}
 		sb.WriteString("\n")
+	}
+	if sb.Len() == 0 {
+		if filterCanvasID != "" {
+			return fmt.Sprintf("No cards on canvas %q.", filterCanvasID)
+		}
+		return "No cards on any canvas."
 	}
 	return sb.String()
 }
@@ -1146,7 +1088,7 @@ var anthropicTools = []map[string]any{
 	},
 	{
 		"name":        "list_canvas_nodes",
-		"description": "List query/data nodes with their id and name. Pass canvas_id to filter to a specific tab; omit to see all canvases. Use the returned ids as source_id in add_chart_node.",
+		"description": "List the cards on the canvases with their kind, id and name. Pass canvas_id to filter to a specific tab; omit to see all canvases. Use the returned ids as source_id in add_chart_node.",
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

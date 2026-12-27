@@ -336,6 +336,7 @@ func (r *runner) runAll() {
 			"resize_node", "move_node",
 			"focus_node", "update_query_node",
 			"set_node_color", "add_section", "add_ingest_node",
+			"update_chart_node", "update_markdown_node", "remove_node",
 			"add_exercise_node", "add_test_node",
 			"clear_canvas", "fit_view", "run_canvas",
 		}
@@ -866,6 +867,76 @@ func (r *runner) runAll() {
 		}
 		if !strings.Contains(strings.ToLower(resp), "error") {
 			return fmt.Errorf("expected error in response for bad path, got: %q", resp)
+		}
+		return nil
+	})
+
+	r.run("cards can be listed, edited and removed", func() error {
+		for tool, args := range map[string]map[string]any{
+			"add_chart_node":    {"name": "Edit Me", "chart_type": "barY", "sql": "SELECT 1 AS a", "x_column": "a", "y_column": "a"},
+			"add_markdown_node": {"name": "Edit Note", "content": "old"},
+		} {
+			if _, _, err := r.call(tool, args); err != nil {
+				return err
+			}
+		}
+		list, _, err := r.call("list_canvas_nodes", map[string]any{})
+		if err != nil {
+			return err
+		}
+		id := func(kind, name string) string {
+			for _, line := range strings.Split(list, "\n") {
+				if strings.HasPrefix(line, kind+" ") && strings.Contains(line, fmt.Sprintf("name=%q", name)) {
+					return strings.Split(line, `"`)[1]
+				}
+			}
+			return ""
+		}
+		chart, note := id("chart", "Edit Me"), id("markdown", "Edit Note")
+		if chart == "" || note == "" {
+			return fmt.Errorf("the chart and note aren't listed: %s", list)
+		}
+		one := func(tool string, args map[string]any) (canvasAction, error) {
+			resp, actions, err := r.call(tool, args)
+			if err != nil {
+				return canvasAction{}, err
+			}
+			if len(actions) != 1 {
+				return canvasAction{}, fmt.Errorf("%s: %s", tool, resp)
+			}
+			return actions[0], nil
+		}
+		a, err := one("update_chart_node", map[string]any{"node_id": chart, "chart_type": "table"})
+		if err != nil || a.Type != "update_chart" || a.ChartType != "table" || a.XColumn != "" {
+			return fmt.Errorf("update chart: %+v %v", a, err)
+		}
+		if a, err = one("update_markdown_node", map[string]any{"node_id": note, "content": "new"}); err != nil || a.Content != "new" {
+			return fmt.Errorf("update note: %+v %v", a, err)
+		}
+		if a, err = one("remove_node", map[string]any{"node_id": note}); err != nil || a.Type != "remove_node" {
+			return fmt.Errorf("remove: %+v %v", a, err)
+		}
+		return nil
+	})
+
+	r.run("editing and removing refuse what they can't do", func() error {
+		for _, c := range []struct {
+			tool string
+			args map[string]any
+		}{
+			{"update_chart_node", map[string]any{}},
+			{"update_chart_node", map[string]any{"node_id": "nope", "chart_type": "pie"}},
+			{"update_markdown_node", map[string]any{"node_id": "nope", "content": "x"}},
+			{"remove_node", map[string]any{}},
+			{"remove_node", map[string]any{"node_id": "nope"}},
+		} {
+			resp, actions, err := r.call(c.tool, c.args)
+			if err != nil {
+				return err
+			}
+			if !strings.HasPrefix(resp, "error:") || len(actions) != 0 {
+				return fmt.Errorf("%s %v was accepted: %s", c.tool, c.args, resp)
+			}
 		}
 		return nil
 	})
