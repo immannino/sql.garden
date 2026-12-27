@@ -511,6 +511,7 @@ const { exploreBeta } = usePrefs()
 const exploreOpen = ref(false)
 const exploring = computed(() => exploreBeta.value && exploreOpen.value)
 const exploreKey = computed(() => workspace.value?.path || 'app')
+watch(exploreKey, useExerciseResults().loadProgress, { immediate: true })
 const explore = useExplore()
 const { tabs: exploreTabs, activeId: exploreTabId } = explore
 // The tab bar lists the Explore tabs before Explore is first opened.

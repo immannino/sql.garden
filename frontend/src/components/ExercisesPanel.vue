@@ -10,7 +10,8 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { getResult } = useExerciseResults()
+const { getResult, resetResult } = useExerciseResults()
+const resetProgress = () => exerciseNodes.value.forEach(n => resetResult(n.id))
 
 // Order by nextId chain first, then fall back to canvas position for unlinked nodes
 const exerciseNodes = computed(() => {
@@ -94,6 +95,7 @@ function nextNodeName(node: ExerciseNode): string | null {
       <span class="stat fail">{{ failedCount }} failed</span>
       <span class="stat-sep">·</span>
       <span class="stat muted">{{ totalCount - passedCount - failedCount }} pending</span>
+      <button v-if="passedCount + failedCount > 0" class="reset" title="Forget attempts and results for this canvas's exercises" @click="resetProgress">Reset</button>
     </div>
 
     <div class="panel-divider" />
@@ -228,6 +230,8 @@ function nextNodeName(node: ExerciseNode): string | null {
 .stat.fail { color: #f85149; }
 .stat.muted { color: var(--text-muted); }
 .stat-sep { color: var(--text-muted); }
+.reset { margin-left: auto; padding: 0; font-size: 11px; color: var(--text-muted); background: none; border: none; cursor: pointer; }
+.reset:hover { color: var(--text-primary); text-decoration: underline; }
 
 .panel-divider {
   height: 1px;
