@@ -49,8 +49,9 @@ const TYPES: [ChartNode['chartType'], string][] = [
   ['boolean', 'Badge'], ['conditional', 'Status'], ['mermaid', 'Mermaid'], ['table', 'Table'],
 ]
 
-// The card is drawn at the size of the space left for it.
-const CARD_CHROME = 70
+// The card is drawn at the size of the space left for it. Its chart areas add
+// up to this much padding to the height they're given.
+const AREA_PADDING = 36
 const stage = ref<HTMLElement | null>(null)
 const size = ref({ w: 0, h: 0 })
 let observer: ResizeObserver | null = null
@@ -66,8 +67,8 @@ const shown = computed<ChartNode>(() => ({
   ...chart.value,
   name: sourceLabel.value,
   viewMode: 'default',
-  w: Math.max(240, size.value.w - 12),
-  h: Math.max(100, size.value.h - CARD_CHROME - 12),
+  w: Math.max(240, size.value.w),
+  h: Math.max(100, size.value.h - AREA_PADDING),
 }))
 
 const settings = ref(false)
@@ -106,7 +107,7 @@ function addToCanvas() {
         <ChartPropertiesPanel :draft="chart" :data="data" embedded />
       </aside>
       <div ref="stage" class="stage">
-        <ChartCard v-if="size.w && (data || chart.chartType === 'mermaid')" :node="shown" :data="data" preview />
+        <ChartCard v-if="size.w && (data || chart.chartType === 'mermaid')" :node="shown" :data="data" preview bare />
       </div>
     </div>
   </div>
@@ -120,5 +121,5 @@ function addToCanvas() {
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
 .body { flex: 1; min-height: 0; display: flex; }
 .settings { width: 290px; max-width: 55%; flex-shrink: 0; overflow: auto; border-right: 1px solid var(--border); }
-.stage { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 6px; }
+.stage { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
 </style>
