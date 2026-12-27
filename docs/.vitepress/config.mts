@@ -1,10 +1,41 @@
 import { defineConfig } from 'vitepress'
 
+const SITE = 'https://sql.garden'
+// Link previews need absolute addresses. scripts/social-card renders the image.
+const CARD = `${SITE}/og.png`
+const CARD_ALT = 'sql.garden: an infinite canvas for your data, showing a line chart and a bar chart'
+
 export default defineConfig({
   title: 'sql.garden',
   description: 'An infinite canvas for your data',
   base: '/',
   outDir: './.vitepress/dist',
+
+  // What a link to each page shows on X, Slack, LinkedIn and the like.
+  transformHead({ pageData, title, description }) {
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    const url = `${SITE}/${path}`
+    const meta = (key: 'property' | 'name', name: string, content: string): [string, Record<string, string>] =>
+      ['meta', { [key]: name, content }]
+    return [
+      ['link', { rel: 'canonical', href: url }],
+      meta('property', 'og:type', 'website'),
+      meta('property', 'og:site_name', 'sql.garden'),
+      meta('property', 'og:locale', 'en_US'),
+      meta('property', 'og:url', url),
+      meta('property', 'og:title', title),
+      meta('property', 'og:description', description),
+      meta('property', 'og:image', CARD),
+      meta('property', 'og:image:width', '1200'),
+      meta('property', 'og:image:height', '630'),
+      meta('property', 'og:image:alt', CARD_ALT),
+      meta('name', 'twitter:card', 'summary_large_image'),
+      meta('name', 'twitter:title', title),
+      meta('name', 'twitter:description', description),
+      meta('name', 'twitter:image', CARD),
+      meta('name', 'twitter:image:alt', CARD_ALT),
+    ]
+  },
 
   head: [
     ['link', { rel: 'icon', href: 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🌱</text></svg>' }],

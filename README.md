@@ -7,7 +7,9 @@
 
 An infinite canvas for your data. Query, visualize, and explore with DuckDB running in-process. Wire up AI agents via MCP. Your data never leaves your machine.
 
-**[sql.garden](https://sql.garden)** · **[Docs](https://sql.garden/docs)** · **[Sandbox](https://sql.garden/sandbox)**
+**[sql.garden](https://sql.garden)** · **[Docs](https://sql.garden/guide/introduction)** · **[Sandbox](https://sql.garden/sandbox)**
+
+![A sql.garden canvas with queries and charts](docs/public/screenshots/canvas-dark.webp)
 
 ---
 
@@ -51,7 +53,7 @@ claude mcp add --transport http sql-garden http://127.0.0.1:37421/mcp
 Then ask your agent:
 > "Import the orders table from S3, run a revenue-by-month query, and add a bar chart."
 
-See the [MCP tool reference](https://sql.garden/docs/mcp/tools) for all 20 available tools.
+See the [MCP tool reference](https://sql.garden/mcp/tools) for every tool.
 
 ## Building from source
 
@@ -104,7 +106,7 @@ sql.garden/
 ├── cmd/sqlgarden/       # The sqlgarden CLI
 ├── frontend/            # Vue 3 frontend (desktop + web builds)
 ├── website/             # Astro landing page → sql.garden/
-├── docs/                # VitePress documentation → sql.garden/docs/
+├── docs/                # VitePress documentation → sql.garden/
 ├── cmd/mcp-test/        # Integration test suite for MCP tools
 └── build/               # Wails build assets (icons, entitlements)
 ```
