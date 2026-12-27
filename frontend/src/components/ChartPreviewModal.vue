@@ -122,6 +122,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey, true)
   observer?.disconnect()
+  clearChartResult(draftId)
 })
 
 // The chart was deleted (by an agent, or undo) while the window was open.

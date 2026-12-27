@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { codeItems, type BundleNode } from '../lib/bundle'
 
@@ -19,7 +19,22 @@ const atOnce = computed(() => items.value.filter((i) => i.runsAtOnce).length)
 const flagged = computed(() => items.value.filter((i) => i.warnings.length).length)
 
 const cancelBtn = ref<HTMLButtonElement | null>(null)
-onMounted(() => cancelBtn.value?.focus())
+function onWindowKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('cancel')
+    return
+  }
+  if (e.key !== 'Tab' && !(e.target as HTMLElement)?.closest?.('.review-dialog')) {
+    e.stopPropagation()
+  }
+}
+onMounted(() => {
+  window.addEventListener('keydown', onWindowKeydown, true)
+  cancelBtn.value?.focus()
+})
+onUnmounted(() => window.removeEventListener('keydown', onWindowKeydown, true))
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 </script>

@@ -9,12 +9,13 @@ const emit = defineEmits<{ change: [name: string, value: string]; run: [] }>()
 
 const params = computed(() => listParams(props.sql))
 const values = computed(() => paramValues(props.cardId))
+const valueOf = (name: string) => (Object.hasOwn(values.value, name) ? values.value[name] : undefined)
 
 function placeholder(p: Param): string {
   if (p.default !== undefined) return p.default === '' ? '(empty)' : p.default
   return p.null || p.optional ? 'NULL' : p.type === 'text' ? 'value' : p.type
 }
-const needed = (p: Param) => p.default === undefined && !p.null && !p.optional && !values.value[p.name]
+const needed = (p: Param) => p.default === undefined && !p.null && !p.optional && !valueOf(p.name)
 
 const changed = (name: string, e: Event) => emit('change', name, (e.target as HTMLInputElement).value)
 </script>
@@ -23,14 +24,14 @@ const changed = (name: string, e: Event) => emit('change', name, (e.target as HT
   <div v-if="params.length" class="params" @mousedown.stop @keydown.stop>
     <label v-for="p in params" :key="p.name" class="param">
       <span class="param-name">{{ p.name }}</span>
-      <select v-if="p.type === 'bool'" :value="values[p.name] ?? ''" :class="{ needed: needed(p) }" @change="changed(p.name, $event)">
+      <select v-if="p.type === 'bool'" :value="valueOf(p.name) ?? ''" :class="{ needed: needed(p) }" @change="changed(p.name, $event)">
         <option value="">{{ placeholder(p) }}</option>
         <option value="true">true</option>
         <option value="false">false</option>
       </select>
       <input
         v-else
-        :value="values[p.name] ?? ''"
+        :value="valueOf(p.name) ?? ''"
         :placeholder="placeholder(p)"
         :class="{ needed: needed(p) }"
         spellcheck="false"

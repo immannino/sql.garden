@@ -39,7 +39,7 @@ const queries = computed(() => geometry.value.panes.filter((p) => p.view === 'qu
 const title = (id: string) => queries.value.find((q) => q.id === id)?.label ?? ''
 
 const zoomed = ref(false)
-const viewName = (view: PaneView) => VIEWS.find(([v]) => v === view)![1]
+const viewName = (view: PaneView) => VIEWS.find(([v]) => v === view)?.[1] ?? (view === 'files' ? 'Query files' : view)
 const cardName = (id: string) => schemaStore.nodes.find((n) => n.id === paneState(id).nodeId)?.name ?? 'Canvas card'
 // Another tab: nothing is zoomed, and focus starts on its query.
 watch(activeId, () => {
@@ -69,6 +69,7 @@ function splitPane(dir: SplitDir, id = current.value.id) {
 
 function closePane(id = current.value.id) {
   const panes = geometry.value.panes
+  if (panes.length < 2) return
   const index = panes.findIndex((p) => p.id === id)
   cancel(id)
   const spot = spotOf(tree.value, id)
@@ -213,16 +214,18 @@ function onKey(e: KeyboardEvent) {
 
 // Timed re-runs happen only while the tab is on screen.
 let clock: ReturnType<typeof setInterval> | undefined
+let stopDrag: (() => void) | null = null
 onMounted(() => {
   window.addEventListener('keydown', onKey, true)
   clock = setInterval(() => { if (!document.hidden) tick(queries.value.map((q) => q.id)) }, 1000)
 })
-onUnmounted(() => { window.removeEventListener('keydown', onKey, true); disarm(); clearInterval(clock) })
+onUnmounted(() => { window.removeEventListener('keydown', onKey, true); disarm(); clearInterval(clock); stopDrag?.() })
 
 // ── Dividers ────────────────────────────────────────────────────────────────
 function drag(d: Divider, e: PointerEvent) {
   if (dashboard.value) return
   e.preventDefault()
+  stopDrag?.()
   const box = root.value!.getBoundingClientRect()
   const moveTo = (ev: PointerEvent) => {
     const at = d.dir === 'row'
@@ -233,9 +236,13 @@ function drag(d: Divider, e: PointerEvent) {
   const up = () => {
     window.removeEventListener('pointermove', moveTo)
     window.removeEventListener('pointerup', up)
+    window.removeEventListener('pointercancel', up)
+    stopDrag = null
   }
+  stopDrag = up
   window.addEventListener('pointermove', moveTo)
   window.addEventListener('pointerup', up)
+  window.addEventListener('pointercancel', up)
 }
 </script>
 

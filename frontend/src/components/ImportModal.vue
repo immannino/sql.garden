@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { inferSqlType, isBlank } from '../lib/pasteTypes'
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useDuckDB } from '../composables/useDuckDB'
 import { useSchemaStore } from '../stores/schema'
 import { usePersistence } from '../composables/usePersistence'
@@ -249,7 +249,7 @@ const pasteError = ref<string | null>(null)
 const pasteSuccess = ref<string | null>(null)
 const pasteTextareaRef = ref<HTMLTextAreaElement | null>(null)
 
-watch(activeTab, (tab) => { if (tab === 'paste') pasteTextareaRef.value?.focus() })
+watch(activeTab, (tab) => { if (tab === 'paste') nextTick(() => pasteTextareaRef.value?.focus()) }, { immediate: true })
 
 function pasteSuggestedName(): string {
   const existing = new Set(schemaStore.nodes.filter(n => n.kind === 'table').map(n => n.name))
@@ -345,7 +345,7 @@ async function onPasteSubmit() {
           if (isBlank(v) && (types[col] !== 'VARCHAR' || v === '' || v == null)) return 'NULL'
           if (types[col] === 'BOOLEAN') return String(v) === 'true' ? 'TRUE' : 'FALSE'
           if (types[col] === 'VARCHAR') return s(String(v))
-          const n = Number(v); return isNaN(n) ? 'NULL' : String(n)
+          const n = Number(v); return Number.isFinite(n) ? String(n) : 'NULL'
         })
         return `(${vals.join(', ')})`
       }).join(', ')

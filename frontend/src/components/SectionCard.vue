@@ -24,6 +24,7 @@ function onMouseDown(e: MouseEvent) {
 }
 
 function startResize(e: MouseEvent, direction: 'e' | 's' | 'se') {
+  if (e.button !== 0) return
   e.stopPropagation()
   emit('resizeStart', { id: props.node.id, mouseX: e.clientX, mouseY: e.clientY, startW: props.node.w, startH: props.node.h, direction })
 }
@@ -205,6 +206,7 @@ function onRenameKey(e: KeyboardEvent) {
   transition: opacity 0.12s;
 }
 .section-label-bar:hover .section-label-actions { opacity: 1; }
+.section-label-bar:hover :deep(.ncp-trigger) { opacity: 0.7; }
 
 .section-icon-btn {
   display: flex;

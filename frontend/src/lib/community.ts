@@ -35,7 +35,7 @@ export function filterCommunityTemplates(
 ): CommunityTemplate[] {
   const q = query.trim().toLowerCase()
   return templates.filter((t) => {
-    if (selectedTag && !(t.tags ?? []).includes(selectedTag)) {
+    if (selectedTag && !(t.tags ?? []).some((tag) => tag.trim() === selectedTag)) {
       return false
     }
     if (!q) return true

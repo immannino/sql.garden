@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { useSchemaStore } from '../stores/schema'
+import { useSchemaStore, type CanvasNode } from '../stores/schema'
 import { useSelection } from '../composables/useSelection'
 
 const emit = defineEmits<{ close: []; select: [id: string] }>()
@@ -13,12 +13,16 @@ const activeIdx = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
 const listRef = ref<HTMLElement | null>(null)
 
-const KIND_LABEL: Record<string, string> = {
+const KIND_LABEL: Record<CanvasNode['kind'], string> = {
   table: 'Table',
   query: 'Query',
   chart: 'Chart',
   markdown: 'Note',
   section: 'Section',
+  data: 'Data',
+  ingest: 'Ingest',
+  exercise: 'Exercise',
+  test: 'Test',
 }
 
 const results = computed(() => {
@@ -120,6 +124,23 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           </svg>
           <svg v-else-if="node.kind === 'section'" class="node-icon" viewBox="0 0 14 14" fill="none">
             <rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/>
+          </svg>
+          <svg v-else-if="node.kind === 'data'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <ellipse cx="7" cy="3.5" rx="5" ry="2" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M2 3.5v7c0 1.1 2.24 2 5 2s5-.9 5-2v-7" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M2 7c0 1.1 2.24 2 5 2s5-.9 5-2" stroke="currentColor" stroke-width="1.2"/>
+          </svg>
+          <svg v-else-if="node.kind === 'ingest'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <path d="M7 2v7M4.5 6.5L7 9l2.5-2.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 10.5v1a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+          </svg>
+          <svg v-else-if="node.kind === 'exercise'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <path d="M2.5 3h9v8h-9z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+            <path d="M5 7l1.5 1.5L9.5 5.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <svg v-else-if="node.kind === 'test'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M4.8 7.2l1.6 1.6 3-3.2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
           <svg v-else class="node-icon" viewBox="0 0 14 14" fill="none">
             <rect x="1" y="2" width="12" height="10" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
@@ -265,11 +286,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   background: var(--surface-2);
   color: var(--text-secondary);
 }
-.kind-table   { background: rgba(59,130,246,0.12); color: #60a5fa; }
-.kind-query   { background: rgba(16,185,129,0.12); color: #34d399; }
-.kind-chart   { background: rgba(139,92,246,0.12); color: #a78bfa; }
+.kind-table    { background: rgba(59,130,246,0.12); color: #60a5fa; }
+.kind-query    { background: rgba(16,185,129,0.12); color: #34d399; }
+.kind-chart    { background: rgba(139,92,246,0.12); color: #a78bfa; }
 .kind-markdown { background: rgba(245,158,11,0.12); color: #e6a817; }
-.kind-section { background: color-mix(in srgb, var(--text-muted) 12%, transparent); color: var(--text-secondary); }
+.kind-section  { background: color-mix(in srgb, var(--text-muted) 12%, transparent); color: var(--text-secondary); }
+.kind-data     { background: rgba(6,182,212,0.12); color: #22d3ee; }
+.kind-ingest   { background: rgba(99,102,241,0.12); color: #818cf8; }
+.kind-exercise { background: rgba(245,158,11,0.12); color: #fbbf24; }
+.kind-test     { background: rgba(236,72,153,0.12); color: #f472b6; }
 
 .enter-hint {
   width: 12px;

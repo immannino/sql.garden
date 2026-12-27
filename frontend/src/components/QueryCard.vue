@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ParamInputs from './ParamInputs.vue'
-import { boundSql, setParamValue } from '../composables/useParams'
+import { boundSql, moveParamValues, setParamValue } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { rowCountLabel } from '../lib/rows'
 import { markStale } from '../composables/useRunAll'
@@ -52,10 +52,14 @@ const fsResultsPaneStyle = computed(() => {
   return fsResultsPos.value === 'bottom' ? { height: pct } : { width: pct }
 })
 
+let stopSplitterDrag: (() => void) | null = null
+
 function onSplitterDown(e: MouseEvent) {
+  if (e.button !== 0) return
   const body = fsSplitBodyRef.value
   if (!body) return
   e.preventDefault()
+  stopSplitterDrag?.()
   fsSplitDragging.value = true
   const move = (ev: MouseEvent) => {
     resultsSplit.value[splitKey.value] = splitFromPointer(fsResultsPos.value, body.getBoundingClientRect(), ev.clientX, ev.clientY)
@@ -64,7 +68,9 @@ function onSplitterDown(e: MouseEvent) {
     fsSplitDragging.value = false
     window.removeEventListener('mousemove', move)
     window.removeEventListener('mouseup', up)
+    stopSplitterDrag = null
   }
+  stopSplitterDrag = up
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', up)
 }
@@ -111,7 +117,10 @@ const canvasPins = useCanvasPins()
 
 watch(isFullscreen, (v) => {
   if (v) canvasPins.pin(props.node.id)
-  else canvasPins.unpin(props.node.id)
+  else {
+    stopSplitterDrag?.()
+    canvasPins.unpin(props.node.id)
+  }
   if (v) window.addEventListener('keydown', onFullscreenKey, { capture: true })
   else window.removeEventListener('keydown', onFullscreenKey, { capture: true })
 })
@@ -218,20 +227,28 @@ async function commitRename() {
   const newName = renameValue.value.trim()
   isRenaming.value = false
   if (!newName || newName === props.node.name) return
+  const oldId = props.node.id
   const oldName = props.node.name
-  if (props.node.asTable) {
-    await dropServerTable(oldName)
-    void nextTick(() => run())
-  }
-  schemaStore.renameNode(props.node.id, newName)
+  const sql = localSql.value.trim()
   if (props.node.isView) {
     try {
+      viewError.value = null
+      if (sql) await sqlCreateView(newName, boundSql(props.node, localSql.value))
       await sqlDropView(oldName)
-      if (localSql.value.trim()) await sqlCreateView(newName, boundSql(props.node, localSql.value))
     } catch (err) {
       viewError.value = err instanceof Error ? err.message : String(err)
+      return
     }
   }
+  if (props.node.asTable) {
+    await dropServerTable(oldName)
+  }
+  clearSqlTimer()
+  if (localSql.value !== props.node.sql) schemaStore.updateQuerySql(oldId, localSql.value)
+  moveParamValues(oldId, newName)
+  schemaStore.renameNode(oldId, newName)
+  // Renaming changes node.id, so Canvas remounts the card and its onMounted runs it once.
+  if (props.node.asTable && oldId === newName) void nextTick(() => run())
 }
 
 function onRenameKeydown(e: KeyboardEvent) {
@@ -313,15 +330,15 @@ async function exportCurrent(fmt: ExportFormat) {
   exportPending.value = null
   const r = nodeResult.value
   if (!r || r.isRunning || r.error) return
-  if (!r.truncated) {
-    exportData(fmt, r.columns, r.rows as Record<string, unknown>[], props.node.name)
-    return
-  }
   isExporting.value = true
   exportError.value = null
   try {
-    const full = await allRows(localSql.value)
-    exportData(fmt, full.columns, full.rows as Record<string, unknown>[], props.node.name)
+    if (!r.truncated) {
+      await exportData(fmt, r.columns, r.rows as Record<string, unknown>[], props.node.name)
+      return
+    }
+    const full = await allRows(boundSql(props.node, localSql.value))
+    await exportData(fmt, full.columns, full.rows as Record<string, unknown>[], props.node.name)
   } catch (err) {
     exportError.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -337,8 +354,8 @@ async function exportWithoutLimit() {
   isExporting.value = true
   exportError.value = null
   try {
-    const result = await allRows(stripped)
-    exportData(fmt, result.columns, result.rows as Record<string, unknown>[], props.node.name)
+    const result = await allRows(boundSql(props.node, stripped))
+    await exportData(fmt, result.columns, result.rows as Record<string, unknown>[], props.node.name)
   } catch (err) {
     exportError.value = err instanceof Error ? err.message : String(err)
   } finally {
@@ -349,11 +366,20 @@ async function exportWithoutLimit() {
 // ── SQL editing ────────────────────────────────────────────────────────────────
 const localSql = ref(props.node.sql)
 let sqlTimer: ReturnType<typeof setTimeout> | null = null
+function clearSqlTimer() {
+  if (sqlTimer) { clearTimeout(sqlTimer); sqlTimer = null }
+}
 
-watch(() => props.node.sql, (v) => { if (v !== localSql.value) localSql.value = v })
+watch(() => props.node.sql, (v) => {
+  if (v !== localSql.value) {
+    clearSqlTimer()
+    localSql.value = v
+  }
+})
 
 // Reloaded from the workspace folder: the SQL or the data may have changed.
 watch(() => schemaStore.reloadGeneration, () => {
+  clearSqlTimer()
   localSql.value = props.node.sql
   if (localSql.value.trim()) run()
 })
@@ -398,6 +424,7 @@ async function run(e?: MouseEvent) {
   isRunning.value = true
   runError.value = null
   runSummary.value = null
+  clearSqlTimer()
   schemaStore.updateQuerySql(props.node.id, sql)
 
   setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
@@ -431,10 +458,13 @@ const history = computed<SqlHistoryEntry[]>(() => props.node.sqlHistory ?? [])
 const _historyTick = ref(0)
 let _historyTimer: ReturnType<typeof setInterval> | null = null
 
-watch(() => activeTab.value === 'history', (open) => {
-  if (open && !_historyTimer) _historyTimer = setInterval(() => { _historyTick.value++ }, 30_000)
-  else if (!open && _historyTimer) { clearInterval(_historyTimer); _historyTimer = null }
-})
+watch(
+  () => (!isCollapsed.value && activeTab.value === 'history') || (isFullscreen.value && fsResultsTab.value === 'history'),
+  (open) => {
+    if (open && !_historyTimer) _historyTimer = setInterval(() => { _historyTick.value++ }, 30_000)
+    else if (!open && _historyTimer) { clearInterval(_historyTimer); _historyTimer = null }
+  },
+)
 
 function historyRelTime(ts: number): string {
   _historyTick.value // reactive dependency for auto-refresh
@@ -446,8 +476,10 @@ function historyRelTime(ts: number): string {
 }
 
 function restoreHistory(entry: SqlHistoryEntry) {
+  clearSqlTimer()
   localSql.value = entry.sql
   schemaStore.updateQuerySql(props.node.id, entry.sql)
+  if (props.node.isView && entry.sql.trim()) void updateView()
   activeTab.value = 'sql'
 }
 
@@ -455,6 +487,7 @@ function restoreHistory(entry: SqlHistoryEntry) {
 // Marked while running, it runs again after: the mark stays until then.
 watch([() => isStale(props.node.id), isRunning], ([s, busy]) => { if (s && !busy && takeStale(props.node.id)) run() }, { immediate: true })
 
+let stopReadyWatch: (() => void) | null = null
 
 onMounted(() => {
   if (pendingFullscreenId.value === props.node.id) {
@@ -465,20 +498,21 @@ onMounted(() => {
   // A query file's card waits to be run: its SQL may be aimed at a server.
   if (props.node.file) return
   if (isAppReady.value) { run(); return }
-  const stop = watch(isAppReady, (ready) => { if (ready) { stop(); run() } })
+  stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; run() } })
 })
 
 // ── Materialize ────────────────────────────────────────────────────────────────
 const isMaterializing = ref(false)
 const materializeName = ref('')
 const materializeInputRef = ref<HTMLInputElement | null>(null)
+const fsMaterializeInputRef = ref<HTMLInputElement | null>(null)
 
 function startMaterialize(e: MouseEvent) {
   e.stopPropagation()
   if (!localSql.value.trim()) return
   materializeName.value = `${props.node.name}_snapshot`
   isMaterializing.value = true
-  nextTick(() => materializeInputRef.value?.select())
+  nextTick(() => (isFullscreen.value ? fsMaterializeInputRef.value : materializeInputRef.value)?.select())
 }
 
 async function commitMaterialize() {
@@ -572,6 +606,11 @@ function setRefresh(sec: number) {
 watch(() => props.node.refreshInterval, startTimer, { immediate: true })
 
 onUnmounted(() => {
+  stopSplitterDrag?.()
+  stopReadyWatch?.()
+  stopReadyWatch = null
+  clearSqlTimer()
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
   canvasPins.unpin(props.node.id)
   window.removeEventListener('keydown', onFullscreenKey, { capture: true })
   if (intervalTimer.value) clearInterval(intervalTimer.value)
@@ -759,7 +798,7 @@ onUnmounted(() => {
         :class="{ 'refresh-active': (node.refreshInterval ?? 0) > 0 }"
         :value="node.refreshInterval ?? 0"
         @mousedown.stop
-        @change.stop="setRefresh(+($event.target as HTMLSelectElement).value)"
+        @change="setRefresh(+($event.target as HTMLSelectElement).value)"
       >
         <option v-for="sec in REFRESH_OPTIONS" :key="sec" :value="sec">{{ labelFor(sec) }}</option>
       </AppSelect>
@@ -796,7 +835,7 @@ onUnmounted(() => {
         </svg>
         View
       </button>
-      <template v-if="isMaterializing">
+      <template v-if="isMaterializing && !isFullscreen">
         <input
           ref="materializeInputRef"
           v-model="materializeName"
@@ -1031,7 +1070,7 @@ onUnmounted(() => {
             class="refresh-select"
             :class="{ 'refresh-active': (node.refreshInterval ?? 0) > 0 }"
             :value="node.refreshInterval ?? 0"
-            @change.stop="setRefresh(+($event.target as HTMLSelectElement).value)"
+            @change="setRefresh(+($event.target as HTMLSelectElement).value)"
           >
             <option v-for="sec in REFRESH_OPTIONS" :key="sec" :value="sec">{{ labelFor(sec) }}</option>
           </AppSelect>
@@ -1068,7 +1107,7 @@ onUnmounted(() => {
           </button>
           <template v-if="isMaterializing">
             <input
-              ref="materializeInputRef"
+              ref="fsMaterializeInputRef"
               v-model="materializeName"
               class="materialize-input"
               placeholder="table_name"

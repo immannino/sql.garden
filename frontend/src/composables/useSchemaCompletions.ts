@@ -32,14 +32,9 @@ export function useSchemaCompletions(connection: () => Connection | undefined = 
     for (const node of schemaStore.nodes) {
       if (node.kind === 'table' || node.kind === 'data') {
         schema[node.name] = node.columns.map((c) => c.name)
-      } else if (node.kind === 'query') {
+      } else if (node.kind === 'query' && (node.isView || node.asTable)) {
         const r = results[node.id]
-        if (r?.columns?.length) {
-          schema[node.name] = r.columns
-        } else if (node.isView) {
-          // View exists but hasn't been run yet — list it with no columns
-          schema[node.name] = []
-        }
+        schema[node.name] = r?.columns?.length ? r.columns : []
       }
     }
     return schema

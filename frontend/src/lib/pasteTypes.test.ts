@@ -9,4 +9,11 @@ describe('inferSqlType', () => {
     expect(col('  ', '\t')).toBe('VARCHAR')
     expect(col('1.5', 'x')).toBe('VARCHAR')
   })
+
+  it('treats Infinity and non-finite numbers as VARCHAR', () => {
+    expect(col('Infinity')).toBe('VARCHAR')
+    expect(col('-Infinity')).toBe('VARCHAR')
+    expect(col('1', 'Infinity')).toBe('VARCHAR')
+    expect(col('1e400')).toBe('VARCHAR')
+  })
 })

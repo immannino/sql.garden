@@ -39,8 +39,9 @@ export const useAiStore = defineStore('ai', () => {
     messages.value.push({ role: 'user', content })
     thinking.value = true
     try {
-      // Send last 20 messages to keep context window reasonable
+      // Send last 20 valid messages to keep context window reasonable
       const history = messages.value
+        .filter((m) => !m.error && m.content.trim() !== '')
         .slice(-20)
         .map((m) => ({ role: m.role, content: m.content })) as main.AIChatMessage[]
 

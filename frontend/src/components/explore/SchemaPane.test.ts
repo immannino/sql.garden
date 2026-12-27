@@ -31,5 +31,17 @@ describe('SchemaPane row menu', () => {
   it('has no menu in a dashboard', () => {
     const w = mount(SchemaPane, { props: { readonly: true } })
     expect(w.find('[aria-haspopup=menu]').exists()).toBe(false)
+    w.unmount()
+  })
+
+  it('clamps row menu coordinates to >= 0 in a narrow pane', async () => {
+    const w = mount(SchemaPane, { attachTo: document.body })
+    const btn = w.find('[aria-haspopup=menu]').element as HTMLElement
+    vi.spyOn(btn, 'getBoundingClientRect').mockReturnValue({ right: 50, bottom: 20, left: 30, top: 0, width: 20, height: 20, x: 30, y: 0, toJSON: () => {} })
+    await w.find('[aria-haspopup=menu]').trigger('click')
+    const menuEl = document.querySelector<HTMLElement>('[role=menu]')!
+    expect(parseFloat(menuEl.style.left)).toBeGreaterThanOrEqual(0)
+    expect(parseFloat(menuEl.style.top)).toBeGreaterThanOrEqual(0)
+    w.unmount()
   })
 })

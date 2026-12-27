@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useTables } from '../composables/useTables'
 import AppSelect from './AppSelect.vue'
-import { ref, computed, reactive, onMounted, watch } from 'vue'
+import { ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useSchemaStore } from '../stores/schema'
 import { runAll } from '../composables/useRunAll'
 import { useSelection } from '../composables/useSelection'
@@ -112,9 +112,12 @@ interface S3ExplorerState { files: main.S3Object[] | null; loading: boolean; err
 
 const sidebarWidth = ref(240)
 const isResizing = ref(false)
+let stopResize: (() => void) | null = null
 
 function startResize(e: MouseEvent) {
+  if (e.button !== 0) return
   e.preventDefault()
+  stopResize?.()
   isResizing.value = true
   const startX = e.clientX
   const startW = sidebarWidth.value
@@ -125,10 +128,14 @@ function startResize(e: MouseEvent) {
     isResizing.value = false
     document.removeEventListener('mousemove', onMove)
     document.removeEventListener('mouseup', onUp)
+    stopResize = null
   }
+  stopResize = onUp
   document.addEventListener('mousemove', onMove)
   document.addEventListener('mouseup', onUp)
 }
+
+onUnmounted(() => stopResize?.())
 
 const activeTab = ref<'layers' | 'connections'>('layers')
 const connections = ref<main.ConnectionRecord[]>([])

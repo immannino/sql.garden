@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import type { DataNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
@@ -180,9 +180,17 @@ async function loadResults() {
   }
 }
 
+let stopReadyWatch: (() => void) | null = null
+
 onMounted(() => {
   if (isAppReady.value) { loadResults(); return }
-  const stop = watch(isAppReady, (ready) => { if (ready) { stop(); loadResults() } })
+  stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; loadResults() } })
+})
+
+onUnmounted(() => {
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
+  stopReadyWatch?.()
+  stopReadyWatch = null
 })
 
 </script>

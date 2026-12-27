@@ -19,7 +19,11 @@ const MENU_W = 170
 const MENU_H = 130
 
 function openMenu(table: Table, x: number, y: number) {
-  menu.value = { table, x: Math.min(x, window.innerWidth - MENU_W), y: Math.min(y, window.innerHeight - MENU_H) }
+  menu.value = {
+    table,
+    x: Math.max(0, Math.min(x, window.innerWidth - MENU_W)),
+    y: Math.max(0, Math.min(y, window.innerHeight - MENU_H)),
+  }
 }
 function openFromButton(table: Table, e: MouseEvent) {
   const r = (e.currentTarget as HTMLElement).getBoundingClientRect()

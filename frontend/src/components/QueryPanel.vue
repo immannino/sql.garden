@@ -3,7 +3,7 @@ import { rowCountLabel } from '../lib/rows'
 import { formatDuration } from '../lib/duration'
 import ConnectionSelect from './ConnectionSelect.vue'
 import type { Connection } from '../lib/connection'
-import { ref, watch } from 'vue'
+import { ref, watch, onUnmounted } from 'vue'
 import { useDuckDB, type QueryResult } from '../composables/useDuckDB'
 import { classifyColumnType } from '../lib/columnType'
 import { useSchemaStore } from '../stores/schema'
@@ -52,7 +52,7 @@ async function refreshStats() {
   await Promise.allSettled(
     countable.map(async (node) => {
       try {
-        const r = await query(`SELECT COUNT(*) AS n FROM "${node.name}"`)
+        const r = await query(`SELECT COUNT(*) AS n FROM "${node.name.replace(/"/g, '""')}"`)
         const count = r.rows[0]?.n
         if (count !== undefined) schemaStore.setRowCount(node.id, Number(count))
       } catch { /* table may not exist */ }
@@ -133,7 +133,7 @@ async function runQuery() {
 
 // ── Schema tab actions ────────────────────────────────────────────────────────
 function selectTable(name: string) {
-  sql.value = `SELECT * FROM "${name}" LIMIT 100;`
+  sql.value = `SELECT * FROM "${name.replace(/"/g, '""')}" LIMIT 100;`
   activeTab.value = 'query'
 }
 
@@ -174,9 +174,12 @@ const emit = defineEmits<{
   create: [{ type: 'query' | 'chart'; sql: string; connection?: Connection; paramsFrom?: string; openFullscreen?: boolean }]
 }>()
 const panelWidth = ref(420)
+let stopResize: (() => void) | null = null
 
 function onResizeHandleMouseDown(e: MouseEvent) {
+  if (e.button !== 0) return
   e.preventDefault()
+  stopResize?.()
   const startX = e.clientX
   const startW = panelWidth.value
 
@@ -186,10 +189,17 @@ function onResizeHandleMouseDown(e: MouseEvent) {
   function onUp() {
     window.removeEventListener('mousemove', onMove)
     window.removeEventListener('mouseup', onUp)
+    stopResize = null
   }
+  stopResize = onUp
   window.addEventListener('mousemove', onMove)
   window.addEventListener('mouseup', onUp)
 }
+
+onUnmounted(() => {
+  stopResize?.()
+  if (confirmTimer) { clearTimeout(confirmTimer); confirmTimer = null }
+})
 
 defineExpose({ refreshStats })
 </script>

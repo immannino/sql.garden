@@ -195,7 +195,7 @@ export function useAutoSize() {
         size = sqlFit
       }
     } else if (node.kind === 'markdown') {
-      const el = document.querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"] .md-rendered`)
+      const el = document.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"] .md-rendered`)
       if (el) size = { w: cur.w, h: Math.min(640, Math.max(60, Math.ceil(measureContentHeight(el)))) }
     } else {
       const fit = fitOnCreate(node)

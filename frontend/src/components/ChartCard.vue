@@ -1,3 +1,21 @@
+<script lang="ts">
+let _mermaidPromise: Promise<typeof import('mermaid').default> | null = null
+function loadMermaid() {
+  if (!_mermaidPromise) {
+    _mermaidPromise = import('mermaid')
+      .then(({ default: mermaid }) => {
+        mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' })
+        return mermaid
+      })
+      .catch((e) => {
+        _mermaidPromise = null
+        throw e
+      })
+  }
+  return _mermaidPromise
+}
+</script>
+
 <script setup lang="ts">
 import { gridToSvg, largestSvg } from '../lib/chartExport'
 import { boundSql } from '../composables/useParams'
@@ -552,7 +570,6 @@ watchEffect(() => {
 
 // ── Mermaid rendering ─────────────────────────────────────────────────────────
 const mermaidContainer = ref<HTMLDivElement | null>(null)
-let _mermaidReady = false
 
 // As text, not HTML: a parse error can quote the diagram's source.
 function showChartError(el: HTMLElement, message: string) {
@@ -568,12 +585,8 @@ async function renderMermaid(code: string, el: HTMLDivElement) {
   const turn = ++mermaidRender
   if (!code.trim()) { el.innerHTML = '<p class="chart-placeholder-msg">Enter a diagram in the properties panel</p>'; return }
   try {
-    if (!_mermaidReady) {
-      const { default: mermaid } = await import('mermaid')
-      mermaid.initialize({ startOnLoad: false, theme: 'dark', securityLevel: 'strict' })
-      _mermaidReady = true
-    }
-    const { default: mermaid } = await import('mermaid')
+    const mermaid = await loadMermaid()
+    if (turn !== mermaidRender) return
     const safeId = `mm_${props.node.id.replace(/[^a-z0-9]/gi, '_')}_${turn}`
     const { svg } = await mermaid.render(safeId, code)
     if (turn === mermaidRender) el.innerHTML = svg
@@ -685,6 +698,7 @@ async function renderSankey(el: HTMLDivElement) {
 
     el.replaceChildren(svg)
   } catch (err) {
+    if (turn !== sankeyRender) return
     showChartError(el, err instanceof Error ? err.message.split('\n')[0] : 'Sankey render error')
   }
 }
@@ -815,9 +829,12 @@ function prepareSvgForExport(svgEl: SVGSVGElement, palette?: SvgPalette): SVGSVG
   clone.insertBefore(styleEl, clone.firstChild)
 
   // Resolve any remaining currentColor attributes on paths/lines/rects.
-  for (const el of Array.from(clone.querySelectorAll('[fill="currentColor"],[stroke="currentColor"]'))) {
-    const src = svgEl.querySelector(`[data-id="${el.getAttribute('data-id')}"]`) ?? el
-    const color = palette ? textColor : (getComputedStyle(src as Element).color || textColor)
+  const srcEls = Array.from(svgEl.querySelectorAll('[fill="currentColor"],[stroke="currentColor"]'))
+  const cloneEls = Array.from(clone.querySelectorAll('[fill="currentColor"],[stroke="currentColor"]'))
+  for (let i = 0; i < cloneEls.length; i++) {
+    const el = cloneEls[i]
+    const src = srcEls[i] ?? el
+    const color = palette ? textColor : (getComputedStyle(src).color || textColor)
     if (el.getAttribute('fill') === 'currentColor')   el.setAttribute('fill',   color)
     if (el.getAttribute('stroke') === 'currentColor') el.setAttribute('stroke', color)
   }
@@ -926,6 +943,7 @@ watch(() => connectionKey(props.node.connection), () => { if (!supplied && !prop
 
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
 function closeExportMenu() { showExportMenu.value = false }
+let stopReadyWatch: (() => void) | null = null
 
 onMounted(() => {
   window.addEventListener('mousedown', closeExportMenu)
@@ -936,7 +954,7 @@ onMounted(() => {
     const source = schemaStore.nodes.find((n) => n.id === props.node.sourceId)
     if (source?.kind === 'query' && source.file) return
     if (isAppReady.value) { runLinked(); return }
-    const stop = watch(isAppReady, (ready) => { if (ready) { stop(); runLinked() } })
+    stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; runLinked() } })
     return
   }
   if (!props.node.sql.trim()) return
@@ -944,11 +962,14 @@ onMounted(() => {
   const cached = chartResults[props.node.id]
   if (cached && !cached.error && !cached.isRunning && cached.sql === cacheKey()) return
   if (isAppReady.value) { runInline(); return }
-  const stop = watch(isAppReady, (ready) => { if (ready) { stop(); runInline() } })
+  stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; runInline() } })
 })
 
 onUnmounted(() => {
   window.removeEventListener('mousedown', closeExportMenu)
+  stopReadyWatch?.()
+  stopReadyWatch = null
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
   if (renderSizeTimer) clearTimeout(renderSizeTimer)
   if (chartContainer.value) chartContainer.value.innerHTML = ''
 })
@@ -1049,7 +1070,7 @@ onUnmounted(() => {
 
       <!-- Legend toggle — only when a color column is mapped -->
       <button
-        v-if="isPlotType && node.colorColumn"
+        v-if="!preview && isPlotType && node.colorColumn"
         class="collapse-btn"
         :class="{ active: showLegend }"
         title="Toggle legend"
@@ -1322,6 +1343,7 @@ onUnmounted(() => {
 }
 .collapse-btn svg { width: 10px; height: 10px; }
 .collapse-btn:hover { opacity: 1; background: rgba(255,255,255,0.15); }
+.collapse-btn.active { opacity: 1; background: rgba(255,255,255,0.22); }
 
 .export-img-wrap { position: relative; display: flex; }
 .export-img-menu {

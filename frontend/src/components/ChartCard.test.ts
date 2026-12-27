@@ -20,7 +20,7 @@ function chart(over: Partial<ChartNode>): ChartNode {
 beforeEach(() => {
   setActivePinia(createPinia())
   // A cached result for the same SQL, so the card doesn't query on mount.
-  useChartResults().setChartResult('c', { columns: ['k', 'v'], rows: [{ k: 'a', v: 1 }, { k: 'b', v: 2 }], error: null, isRunning: false, sql: SQL })
+  useChartResults().setChartResult('c', { columns: ['k', 'v'], rows: [{ k: 'a', v: 1 }, { k: 'b', v: 2 }], error: null, isRunning: false, sql: `\n${SQL}` })
 })
 
 const placeholder = (over: Partial<ChartNode>) => mount(ChartCard, { props: { node: chart(over) } }).find('.chart-placeholder').exists()
@@ -42,8 +42,18 @@ describe('ChartCard', () => {
   })
 
   it('has no header actions in the preview window', () => {
-    const w = mount(ChartCard, { props: { node: chart({}), preview: true } })
+    const w = mount(ChartCard, { props: { node: chart({ colorColumn: 'k' }), preview: true } })
     expect(w.findAll('.card-header button')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('reuses cached inline results when app is ready', () => {
+    queryPreview.mockClear()
+    isAppReady.value = true
+    const w = mount(ChartCard, { props: { node: chart({}) } })
+    isAppReady.value = false
+    expect(queryPreview).not.toHaveBeenCalled()
+    w.unmount()
   })
 
   it('does not run a query file it charts', () => {

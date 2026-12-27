@@ -9,7 +9,7 @@ export function classifyColumnType(raw: string | undefined): TypeBadge {
   const t = raw.toUpperCase()
 
   // integers
-  if (/^(TINY|SMALL|UBIG|HUGE|UINT|USHORT|UTINY|USMAL)?INT(EGER|2|4|8)?$|^BIGINT$|^HUGEINT$|^UBIGINT$|^SMALLINT$|^TINYINT$|^INT[0-9]*$/.test(t))
+  if (/^(U?(TINY|SMALL|BIG|HUGE)|U|USHORT)?INT(EGER|[0-9]*)?$/.test(t))
     return { label: 'INT', category: 'int' }
 
   // floats / decimals
@@ -40,9 +40,9 @@ export function classifyColumnType(raw: string | undefined): TypeBadge {
   if (/^Timestamp/.test(raw))           return { label: 'TS',    category: 'date' }
   if (/^Date/.test(raw))                return { label: 'DATE',  category: 'date' }
   if (/^Time/.test(raw))                return { label: 'TIME',  category: 'date' }
-  if (/^List$|^FixedSizeList/.test(raw)) return { label: 'LIST', category: 'other' }
-  if (/^Struct/.test(raw))              return { label: 'OBJ',   category: 'other' }
-  if (/^Map/.test(raw))                 return { label: 'MAP',   category: 'other' }
+  if (/^LIST\b|^FIXEDSIZELIST/.test(t)) return { label: 'LIST', category: 'other' }
+  if (/^STRUCT\b/.test(t))              return { label: 'OBJ',   category: 'other' }
+  if (/^MAP\b/.test(t))                 return { label: 'MAP',   category: 'other' }
 
   // shorten anything else to max 5 chars
   return { label: t.slice(0, 5), category: 'other' }

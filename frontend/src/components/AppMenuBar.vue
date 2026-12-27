@@ -58,7 +58,11 @@ watch(open, (o) => {
     window.removeEventListener('keydown', onKey, true)
   }
 })
-onUnmounted(() => { open.value = null })
+onUnmounted(() => {
+  open.value = null
+  window.removeEventListener('pointerdown', onDown, true)
+  window.removeEventListener('keydown', onKey, true)
+})
 </script>
 
 <template>

@@ -92,12 +92,15 @@ for (const N of [100, 500, 1000]) {
     const proto = HTMLElement.prototype as any
     const cw = Object.getOwnPropertyDescriptor(proto, 'clientWidth')
     const ch = Object.getOwnPropertyDescriptor(proto, 'clientHeight')
+    useSelection().clearSelection()
     Object.defineProperty(proto, 'clientWidth', { configurable: true, get() { return this.classList?.contains('canvas-viewport') ? 1440 : 0 } })
     Object.defineProperty(proto, 'clientHeight', { configurable: true, get() { return this.classList?.contains('canvas-viewport') ? 900 : 0 } })
     const el = document.createElement('div'); document.body.appendChild(el)
+    let w: ReturnType<typeof mount> | null = null
+    try {
     cardRenders = 0
     const t0 = performance.now()
-    const w = mount(Canvas, { global: { stubs }, attachTo: el })
+    w = mount(Canvas, { global: { stubs }, attachTo: el })
     await nextTick()
     const mountMs = performance.now() - t0
     const vp = w.find('.canvas-viewport').element as HTMLElement
@@ -176,9 +179,13 @@ for (const N of [100, 500, 1000]) {
       undoSnapshotMs: +snapshotMs.toFixed(3), saveSerializeMs: +serializeMs.toFixed(3),
     }
     console.log(`N=${N}`, (results.sizes as any)[N])
-    w.unmount(); el.remove()
-    if (cw) Object.defineProperty(proto, 'clientWidth', cw); else delete proto.clientWidth
-    if (ch) Object.defineProperty(proto, 'clientHeight', ch); else delete proto.clientHeight
+    } finally {
+      stop()
+      useSelection().clearSelection()
+      w?.unmount(); el.remove()
+      if (cw) Object.defineProperty(proto, 'clientWidth', cw); else delete proto.clientWidth
+      if (ch) Object.defineProperty(proto, 'clientHeight', ch); else delete proto.clientHeight
+    }
   })
 }
 

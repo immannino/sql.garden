@@ -118,8 +118,12 @@ describe('getNodeCanvasBounds', () => {
     expect(b({ kind: 'table', columns: [] } as any).h).toBe(60)
   })
   it('collapsed nodes are header-height', async () => {
-    expect(b({ kind: 'query', viewMode: 'collapsed' } as any)).toEqual({ x: 10, y: 20, w: 280, h: 34 })
+    expect(b({ kind: 'query', viewMode: 'collapsed' } as any)).toEqual({ x: 10, y: 20, w: 360, h: 34 })
     expect(b({ kind: 'table', viewMode: 'collapsed', columns: [] } as any)).toEqual({ x: 10, y: 20, w: 240, h: 34 })
+    expect(b({ kind: 'data', viewMode: 'collapsed', columns: [] } as any)).toEqual({ x: 10, y: 20, w: 220, h: 34 })
+    expect(b({ kind: 'ingest', viewMode: 'collapsed' } as any)).toEqual({ x: 10, y: 20, w: 340, h: 34 })
+    expect(b({ kind: 'exercise', viewMode: 'collapsed' } as any)).toEqual({ x: 10, y: 20, w: 720, h: 34 })
+    expect(b({ kind: 'test', viewMode: 'collapsed' } as any)).toEqual({ x: 10, y: 20, w: 400, h: 34 })
   })
   it('chart-only charts', async () => {
     expect(b({ kind: 'chart', viewMode: 'chart-only', h: 100 } as any)).toEqual({ x: 10, y: 20, w: 340, h: 34 + 100 + 24 })
@@ -637,5 +641,18 @@ describe('native text selection', () => {
     input.dispatchEvent(inInput)
     expect(inInput.defaultPrevented).toBe(false)
     winMouse('mouseup', 0, 0)
+  })
+})
+
+describe('pan input', () => {
+  it('does not cancel a middle-click pan when Space is released', async () => {
+    await mountCanvas()
+    api().setViewport(0, 0, 1)
+    await wrapper.find('.canvas-viewport').trigger('mousedown', { button: 1, clientX: 10, clientY: 10 })
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ' }))
+    winMouse('mousemove', 60, 40)
+    await frame()
+    expect(api().getViewport()).toEqual({ x: 50, y: 30, zoom: 1 })
+    winMouse('mouseup', 60, 40)
   })
 })

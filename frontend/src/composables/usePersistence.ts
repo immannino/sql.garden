@@ -168,9 +168,9 @@ function useDesktopPersistence(options?: PersistenceOptions) {
         } else if (kind === 'query') {
           schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, asTable: entry.asTable === true || undefined, file: typeof entry.file === 'string' ? entry.file : undefined, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
           if (entry.isView && entry.sql?.trim()) {
-            import('../../bindings/sql.garden/app').then(({ CreateView }) =>
-              CreateView(entry.name, boundSql(entry)).catch(console.warn)
-            ).catch(console.warn)
+            // Awaited: what's restored next may read the view.
+            const { CreateView } = await import('../../bindings/sql.garden/app')
+            await CreateView(entry.name, boundSql(entry)).catch(console.warn)
           }
         } else if (kind === 'markdown') {
           const m: Omit<MarkdownNode, 'kind' | 'color'> & { color?: string } = {

@@ -8,7 +8,10 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
+import { useContextMenu } from '../composables/useContextMenu'
 import type { TestNode, TestOperator, TestAssertionMode } from '../stores/schema'
+
+const { openNodeMenu } = useContextMenu()
 
 const props = defineProps<{ node: TestNode; selected?: boolean }>()
 const emit = defineEmits<{
@@ -24,12 +27,14 @@ const DEFAULT_H = 280
 
 // ── Drag / resize ──────────────────────────────────────────────────────────────
 function onMouseDown(e: MouseEvent) {
+  if (e.button !== 0) return
   const t = e.target as HTMLElement
   if (t.closest('input,textarea,select,button')) return
   emit('dragStart', { id: props.node.id, mouseX: e.clientX, mouseY: e.clientY, shiftKey: e.shiftKey })
 }
 
 function onResizeStart(e: MouseEvent, direction: 'e' | 's' | 'se') {
+  if (e.button !== 0) return
   emit('resizeStart', {
     id: props.node.id, mouseX: e.clientX, mouseY: e.clientY,
     startW: props.node.w ?? DEFAULT_W, startH: props.node.h ?? DEFAULT_H, direction,
@@ -110,9 +115,12 @@ const lastRunTs = computed(() => {
   return props.node.history[props.node.history.length - 1].ts
 })
 
+const nowTick = ref(Date.now())
+let _labelTimer: ReturnType<typeof setInterval> | null = null
+
 const lastRunLabel = computed(() => {
   if (!lastRunTs.value) return 'Never'
-  const sec = Math.floor((Date.now() - lastRunTs.value) / 1000)
+  const sec = Math.max(0, Math.floor((nowTick.value - lastRunTs.value) / 1000))
   if (sec < 5)    return 'just now'
   if (sec < 60)   return `${sec}s ago`
   if (sec < 3600) return `${Math.floor(sec / 60)}m ago`
@@ -176,13 +184,17 @@ async function runTest() {
     const result = props.node.connection ? await queryPreview(bound, 1_000_000_000, props.node.connection) : await query(bound)
     lastDuration.value = result.durationMs
     const passed = evaluate(result.rows)
+    const now = Date.now()
+    nowTick.value = now
     schemaStore.updateTestNode(props.node.id, {
-      history: [...props.node.history.slice(-19), { ts: Date.now(), passed }],
+      history: [...props.node.history.slice(-19), { ts: now, passed }],
     })
   } catch (err) {
     runError.value = err instanceof Error ? err.message : String(err)
+    const now = Date.now()
+    nowTick.value = now
     schemaStore.updateTestNode(props.node.id, {
-      history: [...props.node.history.slice(-19), { ts: Date.now(), passed: false }],
+      history: [...props.node.history.slice(-19), { ts: now, passed: false }],
     })
   } finally {
     isRunning.value = false
@@ -201,8 +213,14 @@ function resetTimer() {
 }
 
 watch(() => props.node.interval, resetTimer)
-onMounted(resetTimer)
-onUnmounted(() => { if (_timer) clearInterval(_timer) })
+onMounted(() => {
+  resetTimer()
+  _labelTimer = setInterval(() => { if (lastRunTs.value) nowTick.value = Date.now() }, 10_000)
+})
+onUnmounted(() => {
+  if (_timer) clearInterval(_timer)
+  if (_labelTimer) clearInterval(_labelTimer)
+})
 </script>
 
 <template>
@@ -211,6 +229,7 @@ onUnmounted(() => { if (_timer) clearInterval(_timer) })
     :class="{ selected }"
     :data-node-id="node.id"
     :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w ?? DEFAULT_W}px`, minHeight: `${node.h ?? DEFAULT_H}px` }"
+    @contextmenu.prevent.stop="openNodeMenu(node.id, $event.clientX, $event.clientY)"
   >
     <!-- Header — drag handle -->
     <div class="test-card__header" :style="{ background: node.color }" @mousedown.stop="onMouseDown" @dblclick.stop="startRename">

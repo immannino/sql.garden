@@ -348,12 +348,13 @@ function addExerciseNode() {
 }
 
 function addTestNode() {
+  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
   const n = schemaStore.nodes.filter((n) => n.kind === 'test').length + 1
   schemaStore.addTestNode({
     id: `test_${Date.now()}`,
     name: `Test ${n}`,
-    x: 100 + Math.random() * 200,
-    y: 100 + Math.random() * 200,
+    x: center.x - 200,
+    y: center.y - 160,
     sql: 'SELECT 1 AS ok',
     assertionMode: 'no_rows',
     interval: 0,
@@ -380,48 +381,48 @@ const exportingReport = ref(false)
 async function exportReport() {
   if (exportingReport.value) return
   exportingReport.value = true
-  const nodes = [...schemaStore.nodes]
-  const queries = nodes.filter((n) => n.kind === 'query' && n.sql.trim()).map((n) => n.id)
-  const charts = nodes.filter((n) => n.kind === 'chart').map((n) => n.id)
-  // Off-screen cards aren't mounted, so they haven't run or drawn: pin them
-  // until every query has a result and every chart has drawn.
-  const pins = useCanvasPins()
-  const pinnedHere = [...queries, ...charts].filter((id) => !pins.pinned.has(id))
-  pinnedHere.forEach((id) => pins.pin(id))
-  const captured: Record<string, ChartCapture | undefined> = {}
   try {
-    const deadline = Date.now() + 10_000
-    for (;;) {
-      await new Promise((r) => setTimeout(r, 150))
-      const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
-      let chartsDone = true
-      for (const id of charts) {
-        const c = captureChart(id)
-        if (c) captured[id] = c
-        else chartsDone = false
+    const nodes = [...schemaStore.nodes]
+    const queries = nodes.filter((n) => n.kind === 'query' && n.sql.trim()).map((n) => n.id)
+    const charts = nodes.filter((n) => n.kind === 'chart').map((n) => n.id)
+    // Off-screen cards aren't mounted, so they haven't run or drawn: pin them
+    // until every query has a result and every chart has drawn.
+    const pins = useCanvasPins()
+    const pinnedHere = [...queries, ...charts].filter((id) => !pins.pinned.has(id))
+    pinnedHere.forEach((id) => pins.pin(id))
+    const captured: Record<string, ChartCapture | undefined> = {}
+    try {
+      const deadline = Date.now() + 10_000
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 150))
+        const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
+        let chartsDone = true
+        for (const id of charts) {
+          const c = captureChart(id)
+          if (c) captured[id] = c
+          else chartsDone = false
+        }
+        if ((queriesDone && chartsDone) || Date.now() > deadline) break
       }
-      if ((queriesDone && chartsDone) || Date.now() > deadline) break
+    } finally {
+      pinnedHere.forEach((id) => pins.unpin(id))
     }
-  } finally {
-    pinnedHere.forEach((id) => pins.unpin(id))
-  }
 
-  const results: Record<string, ReportData | undefined> = {}
-  for (const n of nodes) {
-    if (n.kind === 'query') results[n.id] = queryResults[n.id]
-    if (n.kind === 'chart') results[n.id] = n.sourceId ? queryResults[n.sourceId] : chartResults[n.id]
-  }
-  const canvasName = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
-  const html = buildReport({
-    title: canvasName,
-    subtitle: workspace.value?.name,
-    nodes,
-    results,
-    charts: captured,
-    generatedAt: new Date(),
-  })
-  const file = `${canvasName.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'report'}.html`
-  try {
+    const results: Record<string, ReportData | undefined> = {}
+    for (const n of nodes) {
+      if (n.kind === 'query') results[n.id] = queryResults[n.id]
+      if (n.kind === 'chart') results[n.id] = n.sourceId ? queryResults[n.sourceId] : chartResults[n.id]
+    }
+    const canvasName = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
+    const html = buildReport({
+      title: canvasName,
+      subtitle: workspace.value?.name,
+      nodes,
+      results,
+      charts: captured,
+      generatedAt: new Date(),
+    })
+    const file = `${canvasName.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'report'}.html`
     if (IS_DESKTOP) {
       const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
       await SaveFileWithDialog(file, html)
@@ -446,7 +447,8 @@ async function exportCanvasMarkdown() {
       parts.push(`## ${node.name}\n\n\`\`\`sql\n${node.sql}\n\`\`\``)
     } else if (node.kind === 'table') {
       const header = '| Column | Type |\n| --- | --- |'
-      parts.push(`## ${node.name}\n\n${header}`)
+      const rows = node.columns.map((c) => `| ${c.name.replace(/\|/g, '\\|')} | ${c.type.replace(/\|/g, '\\|')} |`).join('\n')
+      parts.push(`## ${node.name}\n\n${rows ? `${header}\n${rows}` : header}`)
     }
   }
   const md = `# Canvas Export\n\n${parts.join('\n\n')}`
@@ -567,6 +569,7 @@ function onTabSwitch(id: string) {
 }
 
 function onTabAdd() {
+  exploreOpen.value = false
   if (canvasRef.value) schemaStore.saveViewport(schemaStore.activeCanvasId, canvasRef.value.getViewport())
   closePanel()
   schemaStore.addCanvas()
@@ -574,8 +577,9 @@ function onTabAdd() {
 }
 
 function onTabRemove(id: string) {
+  const wasActive = id === schemaStore.activeCanvasId
   schemaStore.removeCanvas(id)
-  if (id !== schemaStore.activeCanvasId) return
+  if (!wasActive) return
   nextTick(() => {
     const vp = schemaStore.getViewport(schemaStore.activeCanvasId)
     if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
@@ -821,7 +825,7 @@ async function doExportNodes(nodeIds: string[]) {
     const n = serializeForExport(node)
     if ((node.kind === 'data' || node.kind === 'table') && isReady.value) {
       try {
-        const res = await query(`SELECT * FROM "${node.name}"`)
+        const res = await query(`SELECT * FROM "${node.name.replace(/"/g, '""')}"`)
         n._rows = res.rows
       } catch { /* table not in DuckDB — export metadata only */ }
     }
@@ -850,7 +854,7 @@ async function exportCanvasTab(canvasId: string) {
     const n = serializeForExport(node)
     if ((node.kind === 'data' || node.kind === 'table') && isReady.value) {
       try {
-        const res = await query(`SELECT * FROM "${node.name}"`)
+        const res = await query(`SELECT * FROM "${node.name.replace(/"/g, '""')}"`)
         n._rows = res.rows
       } catch { /* table not in DuckDB — export metadata only */ }
     }
@@ -1789,7 +1793,7 @@ function onGlobalKey(e: KeyboardEvent) {
   if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key >= '1' && e.key <= '9') {
     const idx = parseInt(e.key) - 1
     const tabTarget = schemaStore.canvases[idx]
-    if (tabTarget && tabTarget.id !== schemaStore.activeCanvasId) {
+    if (tabTarget && (tabTarget.id !== schemaStore.activeCanvasId || exploring.value)) {
       e.preventDefault()
       onTabSwitch(tabTarget.id)
     }
@@ -1915,54 +1919,65 @@ onMounted(async () => {
   await loadTheme()
   try {
     await init()
-    // Before anything runs: variable values are kept per workspace.
-    await wsReady
-    loadParams(exploreKey.value)
-    const restored = await loadAll()
-    if (!restored) {
-      if (IS_DESKTOP) {
-        showDatasetPicker.value = true
-      } else {
-        // Web: seed the canvas with the Quickstart guide so new users aren't
-        // staring at a blank screen. The Samples picker can be opened manually.
-        schemaStore.addMarkdownNode({
-          id: 'web_quickstart',
-          name: 'quickstart',
-          x: 60,
-          y: 60,
-          content: WEB_QUICKSTART,
-        })
-      }
-    }
-
-    // Re-register any QueryNodes that were published as views before the session
-    // ended. DuckDB is in-memory so views don't survive a restart.
-    const viewNodes = schemaStore.nodes
-      .filter((n) => n.kind === 'query')
-      .map((n) => n as import('./stores/schema').QueryNode)
-      .filter((n) => n.isView && n.sql.trim())
-    await Promise.allSettled(
-      viewNodes.map((n) =>
-        // Async, so a variable without a value fails only its own view.
-        (async () => exec(`CREATE OR REPLACE VIEW "${n.name.replace(/"/g, '""')}" AS ${boundSql(n)}`))(),
-      ),
-    )
-
-    await queryPanelRef.value?.refreshStats()
-    startAutoSave()
-    markAppReady()
-    canvasReady = true
-    takeWorkspaceReview()
-    await wsReady
-    if (restored && workspace.value?.kind === 'template') {
-      await nextTick()
-      cancelTemplateFit = scheduleTemplateFit(
-        () => schemaStore.nodes,
-        () => canvasRef.value?.fitView(),
-      )
-    }
   } catch {
     // initError already set by useDuckDB
+    return
+  }
+  // Before anything runs: variable values are kept per workspace.
+  await wsReady
+  loadParams(exploreKey.value)
+  let restored = false
+  let loadedOk = false
+  try {
+    restored = await loadAll()
+    loadedOk = true
+  } catch (e) {
+    console.error('[sql.garden] Failed to load saved canvas:', e)
+    loadError.value = `Failed to load canvas: ${e instanceof Error ? e.message : String(e)}`
+  }
+  if (loadedOk && !restored) {
+    if (IS_DESKTOP) {
+      showDatasetPicker.value = true
+    } else {
+      // Web: seed the canvas with the Quickstart guide so new users aren't
+      // staring at a blank screen. The Samples picker can be opened manually.
+      schemaStore.addMarkdownNode({
+        id: 'web_quickstart',
+        name: 'quickstart',
+        x: 60,
+        y: 60,
+        content: WEB_QUICKSTART,
+      })
+    }
+  }
+
+  // Re-register any QueryNodes that were published as views before the session
+  // ended. DuckDB is in-memory so views don't survive a restart.
+  const viewNodes = schemaStore.nodes
+    .filter((n) => n.kind === 'query')
+    .map((n) => n as import('./stores/schema').QueryNode)
+    .filter((n) => n.isView && n.sql.trim())
+  await Promise.allSettled(
+    viewNodes.map((n) =>
+      // Async, so a variable without a value fails only its own view.
+      (async () => exec(`CREATE OR REPLACE VIEW "${n.name.replace(/"/g, '""')}" AS ${boundSql(n)}`))(),
+    ),
+  )
+
+  await queryPanelRef.value?.refreshStats().catch((e) => console.warn('[sql.garden] refreshStats failed:', e))
+  if (loadedOk) startAutoSave()
+  markAppReady()
+  if (loadedOk) {
+    canvasReady = true
+    takeWorkspaceReview().catch(console.warn)
+  }
+  await wsReady
+  if (restored && workspace.value?.kind === 'template') {
+    await nextTick()
+    cancelTemplateFit = scheduleTemplateFit(
+      () => schemaStore.nodes,
+      () => canvasRef.value?.fitView(),
+    )
   }
 })
 onUnmounted(async () => {

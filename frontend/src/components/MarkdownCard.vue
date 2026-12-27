@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, nextTick, watch, onMounted } from 'vue'
+import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
 import { renderMarkdown } from '../lib/markdown'
 import type { MarkdownNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
@@ -38,12 +38,19 @@ function reportHeight() {
   autoSize.fitMeasured(props.node.id, measureContentHeight(renderedRef.value))
 }
 onMounted(() => nextTick(reportHeight))
-watch([rendered, isEditing, () => props.node.w], () => nextTick(reportHeight), { flush: 'post' })
+watch(
+  () => (isEditing.value ? null : [rendered.value, props.node.w] as const),
+  (v) => { if (v) nextTick(reportHeight) },
+  { flush: 'post' },
+)
 
 let contentTimer: ReturnType<typeof setTimeout> | null = null
 function onContentInput() {
   if (contentTimer) clearTimeout(contentTimer)
-  contentTimer = setTimeout(() => schemaStore.updateMarkdownContent(props.node.id, localContent.value), 400)
+  contentTimer = setTimeout(() => {
+    contentTimer = null
+    schemaStore.updateMarkdownContent(props.node.id, localContent.value)
+  }, 400)
 }
 
 function enterEdit() {
@@ -85,6 +92,15 @@ function onDeleteClick(e: MouseEvent) {
     schemaStore.removeNode(props.node.id)
   }
 }
+
+onUnmounted(() => {
+  if (contentTimer) {
+    clearTimeout(contentTimer)
+    contentTimer = null
+    if (props.node.content !== localContent.value) schemaStore.updateMarkdownContent(props.node.id, localContent.value)
+  }
+  if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
+})
 
 // ── Inline rename ─────────────────────────────────────────────────────────────
 const isRenaming = ref(false)

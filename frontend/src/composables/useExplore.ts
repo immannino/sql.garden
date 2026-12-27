@@ -79,7 +79,8 @@ async function run(id: string, sql: string, target?: Target): Promise<void> {
   r.last = undefined
   let stopped = false
   let abort = () => {}
-  cancels.set(id, () => { stopped = true; abort() })
+  const onCancel = () => { stopped = true; abort() }
+  cancels.set(id, onCancel)
   try {
     // A timer repeats this, with the values it ran with.
     const whole = states[id]?.sql ?? text
@@ -96,7 +97,7 @@ async function run(id: string, sql: string, target?: Target): Promise<void> {
     r.running = false
     r.cancelled = stopped
     r.finishedAt = Date.now()
-    cancels.delete(id)
+    if (cancels.get(id) === onCancel) cancels.delete(id)
   }
 }
 
@@ -179,6 +180,11 @@ function closeTab(id: string) {
   const i = tabs.value.findIndex((t) => t.id === id)
   if (i < 0 || tabs.value.length < 2) return
   for (const p of paneIds(tabs.value[i].tree)) {
+    cancel(p)
+    delete states[p]; delete results[p]; delete runs[p]; delete every[p]
+  }
+  for (const spot of closed[id] ?? []) {
+    const p = spot.pane.id
     cancel(p)
     delete states[p]; delete results[p]; delete runs[p]; delete every[p]
   }

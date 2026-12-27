@@ -4,15 +4,24 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 export const HEADER_H = 34
 
+function defaultWidth(node: Exclude<CanvasNode, { kind: 'section' }>): number {
+  switch (node.kind) {
+    case 'table':    return 240
+    case 'data':     return 220
+    case 'query':    return 360
+    case 'chart':    return 340
+    case 'markdown': return 300
+    case 'ingest':   return 340
+    case 'exercise': return 720
+    case 'test':     return 400
+  }
+}
+
 /** Canvas-space bounds of a node, matching how each card sizes itself. */
 export function getNodeCanvasBounds(node: CanvasNode): Rect {
   if (node.kind === 'section') return { x: node.x, y: node.y, w: node.w, h: node.h }
   if (node.viewMode === 'collapsed') {
-    const w = node.kind === 'table' ? (node.w ?? 240)
-            : node.kind === 'query' ? (node.w ?? 280)
-            : node.kind === 'chart' ? (node.w ?? 340)
-            : (node.w ?? 300)
-    return { x: node.x, y: node.y, w, h: HEADER_H }
+    return { x: node.x, y: node.y, w: node.w ?? defaultWidth(node), h: HEADER_H }
   }
   if (node.kind === 'chart' && node.viewMode === 'chart-only') {
     return { x: node.x, y: node.y, w: node.w ?? 340, h: HEADER_H + (node.h ?? 180) + 24 }

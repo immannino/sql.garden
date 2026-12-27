@@ -11,7 +11,7 @@ import { IS_DESKTOP } from '../lib/env'
 
 const { panelNodeId, closePanel } = useDataPanel()
 const schemaStore = useSchemaStore()
-const { exec, getTableInfo, query } = useDuckDB()
+const { exec, getTableInfo, query, queryPreview } = useDuckDB()
 const { setResult } = useQueryResults()
 
 const node = computed(() => {
@@ -22,6 +22,11 @@ const node = computed(() => {
 })
 
 watch(node, (n) => { if (!n) closePanel() })
+watch(() => node.value?.id, () => {
+  editingCol.value = null
+  editExpr.value = ''
+  editError.value = null
+})
 
 // ── Edit state ────────────────────────────────────────────────────────────────
 const editingCol = ref<string | null>(null)
@@ -73,30 +78,41 @@ async function applyEdit() {
   // Held: the panel can move to another node while this runs.
   const target = node.value
   if (!colName || !target) return
+  const castType = editType.value
+  const castExpr = editExpr.value.trim()
   editError.value = null
   isApplying.value = true
   const safe = target.name.replace(/"/g, '""')
   const safeCol = colName.replace(/"/g, '""')
-  const alterSQL = editExpr.value.trim()
-    ? `ALTER TABLE "${safe}" ALTER COLUMN "${safeCol}" TYPE ${editType.value} USING (${editExpr.value.trim()})`
-    : `ALTER TABLE "${safe}" ALTER COLUMN "${safeCol}" TYPE ${editType.value}`
+  const alterSQL = castExpr
+    ? `ALTER TABLE "${safe}" ALTER COLUMN "${safeCol}" TYPE ${castType} USING (${castExpr})`
+    : `ALTER TABLE "${safe}" ALTER COLUMN "${safeCol}" TYPE ${castType}`
   try {
     await exec(alterSQL)
     const columns = await getTableInfo(target.name)
-    const newCasts = { ...(target.columnCasts ?? {}), [colName]: { type: editType.value, expr: editExpr.value.trim() } }
+    const newCasts = { ...(target.columnCasts ?? {}), [colName]: { type: castType, expr: castExpr } }
     if (target.kind === 'data') {
       schemaStore.updateDataNode(target.id, { columns, columnCasts: newCasts })
     } else {
       schemaStore.updateTableNode(target.id, { columns, columnCasts: newCasts })
     }
-    setResult(target.id, { columns: [], rows: [], error: null, isRunning: false })
+    const preview = await queryPreview(`SELECT * FROM "${safe}"`)
+    setResult(target.id, {
+      columns: preview.columns,
+      columnTypes: preview.columnTypes,
+      rows: preview.rows,
+      totalRows: preview.rowCount,
+      truncated: preview.truncated,
+      error: null,
+      isRunning: false,
+    })
     if (node.value?.id === target.id) editingCol.value = null
     if (IS_DESKTOP) {
       const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(target.name).catch(console.warn)
     }
   } catch (err) {
-    editError.value = err instanceof Error ? err.message : String(err)
+    if (node.value?.id === target.id) editError.value = err instanceof Error ? err.message : String(err)
   } finally {
     isApplying.value = false
   }
@@ -110,7 +126,6 @@ async function removeCast(colName: string) {
 
   const newCasts = { ...(n.columnCasts ?? {}) }
   delete newCasts[colName]
-  schemaStore.updateDataNode(n.id, { columnCasts: newCasts })
 
   // Re-materialize from source to restore the original column type
   const sourceNode = n.sourceId
@@ -130,22 +145,33 @@ async function removeCast(colName: string) {
           : `ALTER TABLE "${safe}" ALTER COLUMN "${sc}" TYPE ${cast.type}`
         await exec(s).catch(console.warn)
       }
-      const [columns, countResult] = await Promise.all([
+      const [columns, countResult, preview] = await Promise.all([
         getTableInfo(n.name),
         query(`SELECT COUNT(*) AS n FROM "${safe}"`),
+        queryPreview(`SELECT * FROM "${safe}"`),
       ])
-      schemaStore.updateDataNode(n.id, { columns, rowCount: Number(countResult.rows[0]?.n ?? 0) })
-      setResult(n.id, { columns: [], rows: [], error: null, isRunning: false })
+      schemaStore.updateDataNode(n.id, { columns, rowCount: Number(countResult.rows[0]?.n ?? 0), columnCasts: newCasts })
+      setResult(n.id, {
+        columns: preview.columns,
+        columnTypes: preview.columnTypes,
+        rows: preview.rows,
+        totalRows: preview.rowCount,
+        truncated: preview.truncated,
+        error: null,
+        isRunning: false,
+      })
       if (IS_DESKTOP) {
         const { SaveTableData } = await import('../../bindings/sql.garden/app')
         await SaveTableData(n.name).catch(console.warn)
       }
     } catch (err) {
-      editError.value = err instanceof Error ? err.message : String(err)
+      if (node.value?.id === n.id) editError.value = err instanceof Error ? err.message : String(err)
     }
+  } else {
+    schemaStore.updateDataNode(n.id, { columnCasts: newCasts })
   }
 
-  if (!editError.value) editingCol.value = null // keep the form to show why
+  if (!editError.value && node.value?.id === n.id) editingCol.value = null // keep the form to show why
   isRemoving.value = false
 }
 
