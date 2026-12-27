@@ -1,6 +1,6 @@
-# Explore tab (beta)
+# Explore tab
 
-The Explore tab lets you work with queries, tables, and charts in tiled panes alongside your canvas tabs. Enable it in **Settings → Beta → Explore tab**. It's available in both the desktop app and the web sandbox, and its behavior may change while in beta.
+The Explore tab lets you work with queries, tables, and charts in tiled panes alongside your canvas tabs. It's on by default in both the desktop app and the web sandbox; turn it off in **Settings → Appearance → Explore**.
 
 ## Panes
 

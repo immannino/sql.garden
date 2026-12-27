@@ -6,7 +6,7 @@ interface Tab { id: string; name: string }
 const props = defineProps<{
   canvases: Tab[]
   activeId: string
-  /** The Explore tabs (beta); none when it's turned off. */
+  /** The Explore tabs; none when they're turned off. */
   explore?: Tab[]
   /** The one on screen, if Explore is. */
   exploreActive?: string
@@ -123,7 +123,6 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
           @mousedown.stop
         />
         <span v-else class="tab-name">{{ tab.name }}</span>
-        <span class="beta-badge">beta</span>
       </div>
       <button v-if="exploreActive" class="tab-add explore-add" title="New Explore tab (Ctrl+B c)" aria-label="New Explore tab" @click="emit('exploreAdd')" @dblclick.stop>
         <svg viewBox="0 0 10 10" fill="none">
@@ -237,7 +236,6 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
 
 .tab-split { width: 1px; flex-shrink: 0; margin: 0 4px; background: var(--border); }
 .explore-add { border-right: 1px solid var(--border); }
-.beta-badge { font-size: 9px; color: var(--text-muted); border: 1px solid var(--border); border-radius: 3px; padding: 0 3px; }
 
 /* Close button — left, slides in on hover */
 .tab-close {

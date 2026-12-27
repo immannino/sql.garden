@@ -506,16 +506,16 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connecti
   }
 }
 
-// ── Explore tab (beta) ──
-const { exploreBeta } = usePrefs()
+// ── Explore tabs ──
+const { showExplore } = usePrefs()
 const exploreOpen = ref(false)
-const exploring = computed(() => exploreBeta.value && exploreOpen.value)
+const exploring = computed(() => showExplore.value && exploreOpen.value)
 const exploreKey = computed(() => workspace.value?.path || 'app')
 watch(exploreKey, useExerciseResults().loadProgress, { immediate: true })
 const explore = useExplore()
 const { tabs: exploreTabs, activeId: exploreTabId } = explore
 // The tab bar lists the Explore tabs before Explore is first opened.
-watch([exploreKey, exploreBeta], ([key, on]) => { if (on) explore.load(key) }, { immediate: true })
+watch([exploreKey, showExplore], ([key, on]) => { if (on) explore.load(key) }, { immediate: true })
 
 function openExplore(id?: string) {
   if (id) explore.selectTab(id)
@@ -2176,7 +2176,7 @@ onUnmounted(async () => {
     <CanvasTabs
       :canvases="schemaStore.canvases"
       :active-id="exploring ? '' : schemaStore.activeCanvasId"
-      :explore="exploreBeta ? exploreTabs : undefined"
+      :explore="showExplore ? exploreTabs : undefined"
       :explore-active="exploring ? exploreTabId : undefined"
       @explore="openExplore"
       @explore-add="explore.addTab()"
