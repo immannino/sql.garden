@@ -110,7 +110,8 @@ onMounted(() => {
 
 // ── Chart cards ─────────────────────────────────────────────────────────────
 // The real chart card, drawn read-only at the pane's size.
-const CARD_CHROME = 70
+// The chart areas add up to this much padding to the height they're given.
+const AREA_PADDING = 36
 const stage = ref<HTMLElement | null>(null)
 const size = ref({ w: 0, h: 0 })
 let observer: ResizeObserver | null = null
@@ -122,7 +123,7 @@ watch(stage, (el) => {
 })
 const chart = computed<ChartNode | undefined>(() =>
   node.value?.kind === 'chart' && size.value.w
-    ? { ...node.value, x: 0, y: 0, viewMode: 'default', w: Math.max(240, size.value.w - 12), h: Math.max(100, size.value.h - CARD_CHROME - 12) }
+    ? { ...node.value, x: 0, y: 0, viewMode: 'default', w: Math.max(240, size.value.w), h: Math.max(100, size.value.h - AREA_PADDING) }
     : undefined)
 
 onUnmounted(() => { clearInterval(clock); observer?.disconnect() })
@@ -163,7 +164,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     </template>
 
     <div v-else ref="stage" class="stage">
-      <ChartCard v-if="chart" :key="chart.id" :node="chart" preview />
+      <ChartCard v-if="chart" :key="chart.id" :node="chart" preview bare />
     </div>
   </div>
 </template>
@@ -174,7 +175,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .meta { font-size: 11px; color: var(--text-muted); }
 .editor { flex: 0 0 35%; min-height: 60px; overflow: hidden; border-bottom: 1px solid var(--border); }
 .results { flex: 1; overflow: auto; min-height: 0; }
-.stage { flex: 1; min-height: 0; overflow: hidden; padding: 6px; }
+.stage { flex: 1; min-height: 0; overflow: hidden; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
 .error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }
 table { border-collapse: collapse; font-size: 11.5px; font-family: var(--font-mono, ui-monospace, monospace); }

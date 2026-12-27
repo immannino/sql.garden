@@ -30,7 +30,9 @@ import { withDateColumn, bandAxisFit } from '../lib/chartData'
 // so the card can't be moved, resized or changed from its header there.
 // data: rows to draw, supplied by whoever shows the card (Explore). A card
 // given them never runs anything itself.
-const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; data?: ChartResult | null }>()
+// bare: just the chart, for a pane that has its own title and controls. The
+// header's buttons float over it on hover.
+const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; bare?: boolean; data?: ChartResult | null }>()
 const supplied = props.data !== undefined
 const emit = defineEmits<{
   dragStart: [{ id: string; mouseX: number; mouseY: number; shiftKey: boolean }]
@@ -955,7 +957,7 @@ onUnmounted(() => {
 <template>
   <div
     class="chart-card"
-    :class="{ selected, preview }"
+    :class="{ selected, preview, bare }"
     :data-node-id="node.id"
     :style="{ left: `${node.x}px`, top: `${node.y}px`, width: `${node.w ?? 340}px` }"
     @mousedown="onMouseDown"
@@ -1256,6 +1258,12 @@ onUnmounted(() => {
 }
 .chart-card:active { cursor: grabbing; }
 .chart-card.preview { position: relative; cursor: default; user-select: text; }
+.chart-card.bare { border: none; border-radius: 0; box-shadow: none; background: transparent; }
+.chart-card.bare .card-header { position: absolute; top: 4px; right: 4px; z-index: 2; padding: 2px 4px; border-radius: 5px; background: rgba(0, 0, 0, 0.55) !important; opacity: 0; }
+.chart-card.bare:hover .card-header, .chart-card.bare .card-header:focus-within { opacity: 1; }
+.chart-card.bare .card-header:not(:has(button)) { display: none; }
+.chart-card.bare .card-icon, .chart-card.bare .card-name, .chart-card.bare .chart-footer { display: none; }
+.chart-card.bare .truncated-badge { top: 4px; right: auto; left: 10px; }
 .chart-card.selected {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.2), 0 4px 16px rgba(0, 0, 0, 0.4);
