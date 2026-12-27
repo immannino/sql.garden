@@ -15,7 +15,7 @@ import { useContextMenu } from '../composables/useContextMenu'
 const { openNodeMenu } = useContextMenu()
 import { useDuckDB } from '../composables/useDuckDB'
 import { useQueryResults } from '../composables/useQueryResults'
-import { useChartResults } from '../composables/useChartResults'
+import { useChartResults, type ChartResult } from '../composables/useChartResults'
 import { useChartPanel } from '../composables/useChartPanel'
 import { useAppReady } from '../composables/useAppReady'
 import { exportData, type ExportFormat } from '../lib/exportData'
@@ -28,7 +28,10 @@ import { withDateColumn, bandAxisFit } from '../lib/chartData'
 
 // preview: drawn in the chart preview window from a draft copy of the node,
 // so the card can't be moved, resized or changed from its header there.
-const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean }>()
+// data: rows to draw, supplied by whoever shows the card (Explore). A card
+// given them never runs anything itself.
+const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; data?: ChartResult | null }>()
+const supplied = props.data !== undefined
 const emit = defineEmits<{
   dragStart: [{ id: string; mouseX: number; mouseY: number; shiftKey: boolean }]
   resizeStart: [{ id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }]
@@ -107,6 +110,7 @@ function onRenameKeydown(e: KeyboardEvent) {
 const isRunning = ref(false)
 
 const effectiveData = computed(() => {
+  if (supplied) return props.data && !props.data.error && !props.data.isRunning ? props.data : null
   if (props.node.sourceId) {
     const r = queryResults[props.node.sourceId]
     return (r && !r.error && !r.isRunning) ? r : null
@@ -914,15 +918,16 @@ async function downloadPng() {
 }
 
 // Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
-watch(() => isStale(props.node.id), (s) => { if (s && takeStale(props.node.id)) void (props.node.sourceId ? runLinked() : runInline()) }, { immediate: true })
+watch(() => isStale(props.node.id), (s) => { if (!supplied && s && takeStale(props.node.id)) void (props.node.sourceId ? runLinked() : runInline()) }, { immediate: true })
 
-watch(() => connectionKey(props.node.connection), () => { if (!props.node.sourceId) runInline() })
+watch(() => connectionKey(props.node.connection), () => { if (!supplied && !props.node.sourceId) runInline() })
 
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
 function closeExportMenu() { showExportMenu.value = false }
 
 onMounted(() => {
   window.addEventListener('mousedown', closeExportMenu)
+  if (supplied) return
   if (props.node.sourceId) {
     if (queryResults[props.node.sourceId]) return
     // A query file's card waits for Run, so a chart of it doesn't run it either.
@@ -1010,7 +1015,7 @@ onUnmounted(() => {
       </template>
 
       <!-- Export: the chart as an image, its data as a file -->
-      <div v-if="!preview && (canExportImage || hasRows)" class="export-img-wrap">
+      <div v-if="(!preview || supplied) && (canExportImage || hasRows)" class="export-img-wrap">
         <button
           class="collapse-btn"
           title="Export the chart or its data"
@@ -1102,7 +1107,7 @@ onUnmounted(() => {
           <polyline points="6,22 11,14 16,18 22,10 26,13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span>{{ !effectiveData ? 'Run a query to load data' : 'Set columns in the properties panel' }}</span>
-        <button class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
+        <button v-if="!preview" class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
       </div>
     </div>
 
@@ -1117,7 +1122,7 @@ onUnmounted(() => {
           <path d="M16 6v20M6 16h20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
         </svg>
         <span>{{ !effectiveData ? 'Run a query to load data' : 'Set a Value column in the properties panel' }}</span>
-        <button class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
+        <button v-if="!preview" class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
       </div>
     </div>
 
@@ -1135,7 +1140,7 @@ onUnmounted(() => {
           <path d="M12 16l3 3 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span>{{ !effectiveData ? 'Run a query to load data' : 'Set a Value column in the properties panel' }}</span>
-        <button class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
+        <button v-if="!preview" class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
       </div>
     </div>
 
@@ -1153,7 +1158,7 @@ onUnmounted(() => {
           <path d="M4 24h6l4-8 6 4h8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
         <span>{{ !effectiveData ? 'Run a query to load data' : 'Set Source and Target columns in the properties panel' }}</span>
-        <button class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
+        <button v-if="!preview" class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
       </div>
     </div>
 
@@ -1168,7 +1173,7 @@ onUnmounted(() => {
           <rect x="17" y="17" width="13" height="13" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
         </svg>
         <span>{{ !effectiveData ? 'Run a query to load data' : 'Select 2+ columns in the properties panel' }}</span>
-        <button class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
+        <button v-if="!preview" class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
       </div>
     </div>
 
@@ -1210,7 +1215,7 @@ onUnmounted(() => {
           <line x1="11" y1="4" x2="11" y2="28" stroke="currentColor" stroke-width="1"/>
         </svg>
         <span>Run a query to load data</span>
-        <button class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
+        <button v-if="!preview" class="open-props-btn" @mousedown.stop @click.stop="openPanel(node.id)">Open properties</button>
       </div>
     </div>
 

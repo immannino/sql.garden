@@ -7,8 +7,13 @@ import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
 import { useDuckDB, type QueryResult } from './useDuckDB'
 import { isTree, pane, restore, split, type Spot, type Tree } from '../lib/paneTree'
+import type { ChartNode } from '../stores/schema'
 
-export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string; chartType?: string; x?: string; y?: string
+export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string
+  /** A chart pane's chart, as the canvas would hold it. */
+  chart?: ChartNode
+  /** What a chart pane saved before it had every setting; read once. */
+  chartType?: string; x?: string; y?: string
   /** The query file this pane shows, and its SQL as last loaded or saved. */
   file?: string; base?: string }
 

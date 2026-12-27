@@ -4,6 +4,7 @@
 // the draft to the chart as one undo step; Cancel or Esc throws it away.
 import { computed, onMounted, onUnmounted, reactive, ref, toRaw, watchEffect } from 'vue'
 import ChartCard from './ChartCard.vue'
+import { DISPLAY_KEYS } from '../lib/chartConfig'
 import ChartPropertiesPanel from './ChartPropertiesPanel.vue'
 import { useSchemaStore, type ChartNode } from '../stores/schema'
 import { useChartPanel } from '../composables/useChartPanel'
@@ -14,11 +15,7 @@ const { previewChartId, closePreview, panelChartId, openPanel, closePanel } = us
 const { chartResults, setChartResult, clearChartResult } = useChartResults()
 
 // The settings the window edits: everything updateChartConfig takes.
-const CONFIG_KEYS = [
-  'sourceId', 'sql', 'chartType', 'xColumn', 'yColumn', 'colorColumn', 'labelColumn',
-  'chartLabel', 'trueText', 'falseText', 'trueColor', 'falseColor',
-  'conditions', 'mermaidCode', 'matrixColumns', 'tableColumnConfigs', 'connection',
-] as const
+const CONFIG_KEYS = ['sourceId', 'sql', ...DISPLAY_KEYS, 'connection'] as const
 type ConfigKey = typeof CONFIG_KEYS[number]
 type Config = Partial<Pick<ChartNode, ConfigKey>>
 
