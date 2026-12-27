@@ -23,42 +23,49 @@ type Connection struct {
 // CanvasAction describes an action that creates or updates a canvas node
 // (as stored in sampledata/<id>/canvas.json and emitted by MCP / AI tools).
 type CanvasAction struct {
-	Type             string           `json:"type"`
-	NodeID           string           `json:"nodeId,omitempty"`
-	CanvasID         string           `json:"canvasId,omitempty"`
-	Name             string           `json:"name"`
-	SQL              string           `json:"sql,omitempty"`
-	AsTable          bool             `json:"asTable,omitempty"`
-	Connection       *Connection      `json:"connection,omitempty"`
-	Content          string           `json:"content,omitempty"`
-	SourceID         string           `json:"sourceId,omitempty"`
-	ChartType        string           `json:"chartType,omitempty"`
-	XColumn          string           `json:"xColumn,omitempty"`
-	YColumn          string           `json:"yColumn,omitempty"`
-	ColorColumn      string           `json:"colorColumn,omitempty"`
-	LabelColumn      string           `json:"labelColumn,omitempty"`
-	MatrixColumns    []string         `json:"matrixColumns,omitempty"`
-	MermaidCode      string           `json:"mermaidCode,omitempty"`
-	Columns          []CanvasColumn   `json:"columns,omitempty"`
-	RowCount         int64            `json:"rowCount,omitempty"`
-	HasPosition      bool             `json:"hasPosition,omitempty"`
-	X                float64          `json:"x,omitempty"`
-	Y                float64          `json:"y,omitempty"`
-	Width            float64          `json:"width,omitempty"`
-	Height           float64          `json:"height,omitempty"`
-	Color            string           `json:"color,omitempty"`
-	Mode             string           `json:"mode,omitempty"`
-	URL              string           `json:"url,omitempty"`
-	TargetTable      string           `json:"targetTable,omitempty"`
-	ConflictMode     string           `json:"conflictMode,omitempty"`
-	Interval         float64          `json:"interval,omitempty"`
-	AssertionMode    string           `json:"assertionMode,omitempty"`
-	Operator         string           `json:"operator,omitempty"`
-	ExpectedValue    *float64         `json:"expectedValue,omitempty"`
-	Checks           []map[string]any `json:"checks,omitempty"`
-	RevealHintsAfter int              `json:"revealHintsAfter,omitempty"`
-	SuccessText      string           `json:"successText,omitempty"`
-	NextID           string           `json:"nextId,omitempty"`
+	Type               string                 `json:"type"`
+	NodeID             string                 `json:"nodeId,omitempty"`
+	CanvasID           string                 `json:"canvasId,omitempty"`
+	Name               string                 `json:"name"`
+	SQL                string                 `json:"sql,omitempty"`
+	AsTable            bool                   `json:"asTable,omitempty"`
+	Connection         *Connection            `json:"connection,omitempty"`
+	Content            string                 `json:"content,omitempty"`
+	SourceID           string                 `json:"sourceId,omitempty"`
+	ChartType          string                 `json:"chartType,omitempty"`
+	XColumn            string                 `json:"xColumn,omitempty"`
+	YColumn            string                 `json:"yColumn,omitempty"`
+	ColorColumn        string                 `json:"colorColumn,omitempty"`
+	LabelColumn        string                 `json:"labelColumn,omitempty"`
+	MatrixColumns      []string               `json:"matrixColumns,omitempty"`
+	MermaidCode        string                 `json:"mermaidCode,omitempty"`
+	ChartLabel         string                 `json:"chartLabel,omitempty"`
+	TrueText           string                 `json:"trueText,omitempty"`
+	FalseText          string                 `json:"falseText,omitempty"`
+	TrueColor          string                 `json:"trueColor,omitempty"`
+	FalseColor         string                 `json:"falseColor,omitempty"`
+	Conditions         []ChartCondition       `json:"conditions,omitempty"`
+	TableColumnConfigs map[string]TableColumn `json:"tableColumnConfigs,omitempty"`
+	Columns            []CanvasColumn         `json:"columns,omitempty"`
+	RowCount           int64                  `json:"rowCount,omitempty"`
+	HasPosition        bool                   `json:"hasPosition,omitempty"`
+	X                  float64                `json:"x,omitempty"`
+	Y                  float64                `json:"y,omitempty"`
+	Width              float64                `json:"width,omitempty"`
+	Height             float64                `json:"height,omitempty"`
+	Color              string                 `json:"color,omitempty"`
+	Mode               string                 `json:"mode,omitempty"`
+	URL                string                 `json:"url,omitempty"`
+	TargetTable        string                 `json:"targetTable,omitempty"`
+	ConflictMode       string                 `json:"conflictMode,omitempty"`
+	Interval           float64                `json:"interval,omitempty"`
+	AssertionMode      string                 `json:"assertionMode,omitempty"`
+	Operator           string                 `json:"operator,omitempty"`
+	ExpectedValue      *float64               `json:"expectedValue,omitempty"`
+	Checks             []map[string]any       `json:"checks,omitempty"`
+	RevealHintsAfter   int                    `json:"revealHintsAfter,omitempty"`
+	SuccessText        string                 `json:"successText,omitempty"`
+	NextID             string                 `json:"nextId,omitempty"`
 }
 
 // NodesFromActions converts a sequence of CanvasActions into persisted
@@ -267,6 +274,20 @@ func NodesFromActions(actions []CanvasAction) []Node {
 			}
 			if len(a.MatrixColumns) > 0 {
 				n["matrixColumns"] = append([]string(nil), a.MatrixColumns...)
+			}
+			for key, v := range map[string]string{
+				"chartLabel": a.ChartLabel, "trueText": a.TrueText, "falseText": a.FalseText,
+				"trueColor": a.TrueColor, "falseColor": a.FalseColor,
+			} {
+				if v != "" {
+					n[key] = v
+				}
+			}
+			if len(a.Conditions) > 0 {
+				n["conditions"] = asNodeValue(a.Conditions)
+			}
+			if len(a.TableColumnConfigs) > 0 {
+				n["tableColumnConfigs"] = asNodeValue(a.TableColumnConfigs)
 			}
 			if a.Connection != nil {
 				n["connection"] = map[string]any{"catalog": a.Connection.Catalog, "schema": a.Connection.Schema}

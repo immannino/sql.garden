@@ -80,8 +80,14 @@ type canvasAction struct {
 	TargetTable   string                            `json:"targetTable"`
 	ConflictMode  string                            `json:"conflictMode"`
 	Interval      float64                           `json:"interval"`
-	SuccessText   string                            `json:"successText"`
-	NextID        string                            `json:"nextId"`
+
+	ChartLabel         string                    `json:"chartLabel"`
+	TrueText           string                    `json:"trueText"`
+	FalseColor         string                    `json:"falseColor"`
+	Conditions         []map[string]any          `json:"conditions"`
+	TableColumnConfigs map[string]map[string]any `json:"tableColumnConfigs"`
+	SuccessText        string                    `json:"successText"`
+	NextID             string                    `json:"nextId"`
 }
 
 type actionBuffer struct {
@@ -560,6 +566,65 @@ func (r *runner) runAll() {
 		}
 		if act.ChartType != "number" {
 			return fmt.Errorf("want chartType=number, got %q", act.ChartType)
+		}
+		return nil
+	})
+
+	r.run("add_chart_node takes the settings each chart type has", func() error {
+		add := func(args map[string]any) (canvasAction, error) {
+			args["sql"] = "SELECT 1 AS v"
+			args["y_column"] = "v"
+			_, actions, err := r.call("add_chart_node", args)
+			if err != nil {
+				return canvasAction{}, err
+			}
+			if len(actions) != 1 {
+				return canvasAction{}, fmt.Errorf("expected 1 canvas action, got %d", len(actions))
+			}
+			return actions[0], nil
+		}
+		status, err := add(map[string]any{"name": "status", "chart_type": "conditional",
+			"conditions": []any{map[string]any{"match": "> 0", "label": "OK", "color": "#10b981"}, map[string]any{"match": "*", "label": "Down"}}})
+		if err != nil {
+			return err
+		}
+		if got := fmt.Sprint(status.Conditions); got != "[map[color:#10b981 label:OK match:> 0] map[color:#6b7280 label:Down match:*]]" {
+			return fmt.Errorf("conditions = %s", got)
+		}
+		grid, err := add(map[string]any{"name": "grid", "chart_type": "table",
+			"table_columns": []any{map[string]any{"column": "v", "label": "Value", "format": "currency", "decimals": 0}}})
+		if err != nil {
+			return err
+		}
+		if got := fmt.Sprint(grid.TableColumnConfigs); got != "map[v:map[decimals:0 formatType:currency label:Value]]" {
+			return fmt.Errorf("tableColumnConfigs = %s", got)
+		}
+		badge, err := add(map[string]any{"name": "badge", "chart_type": "boolean", "true_text": "Up", "false_color": "#ef4444", "chart_label": "x"})
+		if err != nil {
+			return err
+		}
+		if badge.TrueText != "Up" || badge.FalseColor != "#ef4444" || badge.ChartLabel != "x" {
+			return fmt.Errorf("badge = %v", badge)
+		}
+		return nil
+	})
+
+	r.run("add_chart_node refuses settings it can't use", func() error {
+		for name, args := range map[string]map[string]any{
+			"a colour":   {"chart_type": "boolean", "true_color": "red;x"},
+			"a match":    {"chart_type": "conditional", "conditions": []any{map[string]any{"label": "a"}}},
+			"a column":   {"chart_type": "table", "table_columns": []any{map[string]any{"label": "a"}}},
+			"a format":   {"chart_type": "table", "table_columns": []any{map[string]any{"column": "v", "format": "money"}}},
+			"not a list": {"chart_type": "conditional", "conditions": "> 0"},
+		} {
+			args["name"], args["sql"], args["y_column"] = "bad", "SELECT 1 AS v", "v"
+			resp, actions, err := r.call("add_chart_node", args)
+			if err != nil {
+				return err
+			}
+			if !strings.HasPrefix(resp, "error:") || len(actions) != 0 {
+				return fmt.Errorf("%s was accepted: %s", name, resp)
+			}
 		}
 		return nil
 	})
