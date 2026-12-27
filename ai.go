@@ -115,24 +115,31 @@ type CanvasColumn struct {
 }
 
 type CanvasAction struct {
-	Type          string                `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
-	NodeID        string                `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
-	CanvasID      string                `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
-	Name          string                `json:"name"`
-	SQL           string                `json:"sql,omitempty"`
-	Connection    *workspace.Connection `json:"connection,omitempty"`
-	AsTable       bool                  `json:"asTable,omitempty"`
-	Content       string                `json:"content,omitempty"`   // markdown body
-	SourceID      string                `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
-	ChartType     string                `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
-	XColumn       string                `json:"xColumn,omitempty"`
-	YColumn       string                `json:"yColumn,omitempty"`
-	ColorColumn   string                `json:"colorColumn,omitempty"`
-	LabelColumn   string                `json:"labelColumn,omitempty"`
-	MermaidCode   string                `json:"mermaidCode,omitempty"`
-	MatrixColumns []string              `json:"matrixColumns,omitempty"`
-	Columns       []CanvasColumn        `json:"columns,omitempty"`  // table import: column schema
-	RowCount      int64                 `json:"rowCount,omitempty"` // table import: row count
+	Type               string                           `json:"type"`               // "query"|"chart"|"markdown"|"table"|"clear"|"add_canvas"|"remove_canvas"|"rename_canvas"|"switch_canvas"
+	NodeID             string                           `json:"nodeId,omitempty"`   // stable id returned to Claude so it can reference this node
+	CanvasID           string                           `json:"canvasId,omitempty"` // target canvas for node actions; subject canvas for tab lifecycle actions
+	Name               string                           `json:"name"`
+	SQL                string                           `json:"sql,omitempty"`
+	Connection         *workspace.Connection            `json:"connection,omitempty"`
+	AsTable            bool                             `json:"asTable,omitempty"`
+	Content            string                           `json:"content,omitempty"`   // markdown body
+	SourceID           string                           `json:"sourceId,omitempty"`  // id of a query node whose data this chart uses
+	ChartType          string                           `json:"chartType,omitempty"` // "barY"|"barX"|"lineY"|"areaY"|"dot"|"cell"|"pie"|"donut"|"histogram"|"boxplot"|"sankey"|"waterfall"|"heatmap"|"scatter-matrix"|"number"|"boolean"|"conditional"|"mermaid"|"table"
+	XColumn            string                           `json:"xColumn,omitempty"`
+	YColumn            string                           `json:"yColumn,omitempty"`
+	ColorColumn        string                           `json:"colorColumn,omitempty"`
+	LabelColumn        string                           `json:"labelColumn,omitempty"`
+	MermaidCode        string                           `json:"mermaidCode,omitempty"`
+	MatrixColumns      []string                         `json:"matrixColumns,omitempty"`
+	ChartLabel         string                           `json:"chartLabel,omitempty"`
+	TrueText           string                           `json:"trueText,omitempty"`
+	FalseText          string                           `json:"falseText,omitempty"`
+	TrueColor          string                           `json:"trueColor,omitempty"`
+	FalseColor         string                           `json:"falseColor,omitempty"`
+	Conditions         []workspace.ChartCondition       `json:"conditions,omitempty"`
+	TableColumnConfigs map[string]workspace.TableColumn `json:"tableColumnConfigs,omitempty"`
+	Columns            []CanvasColumn                   `json:"columns,omitempty"`  // table import: column schema
+	RowCount           int64                            `json:"rowCount,omitempty"` // table import: row count
 	// Explicit canvas position — used by sample datasets for designed layouts.
 	// When HasPosition is false the frontend falls back to auto-placement.
 	HasPosition bool    `json:"hasPosition,omitempty"`
@@ -327,12 +334,16 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 			}
 		}
 		id := mcpNodeID(n)
-		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "chart", CanvasID: cid})
-		*actions = append(*actions, CanvasAction{
+		action := CanvasAction{
 			Type: "chart", Connection: connectionArg(input), NodeID: id, Name: n, SQL: s, SourceID: sid,
 			ChartType: ct, XColumn: xc, YColumn: yc, ColorColumn: cc, LabelColumn: lc,
 			MermaidCode: mc, MatrixColumns: matrixCols, CanvasID: cid,
-		})
+		}
+		if err := chartSettings(input, &action); err != nil {
+			return "error: " + err.Error()
+		}
+		a.mcpNodeRegistry.Store(id, mcpNodeEntry{ID: id, Name: n, Kind: "chart", CanvasID: cid})
+		*actions = append(*actions, action)
 		return fmt.Sprintf("Added chart node name=%q id=%q", n, id)
 	case "add_markdown_node":
 		n, _ := input["name"].(string)

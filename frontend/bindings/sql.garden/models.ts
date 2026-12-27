@@ -105,6 +105,13 @@ export interface CanvasAction {
     "labelColumn"?: string;
     "mermaidCode"?: string;
     "matrixColumns"?: string[] | null;
+    "chartLabel"?: string;
+    "trueText"?: string;
+    "falseText"?: string;
+    "trueColor"?: string;
+    "falseColor"?: string;
+    "conditions"?: workspace$0.ChartCondition[] | null;
+    "tableColumnConfigs"?: { [_ in string]?: workspace$0.TableColumn } | null;
 
     /**
      * table import: column schema

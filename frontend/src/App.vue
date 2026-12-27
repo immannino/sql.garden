@@ -36,7 +36,7 @@ import { menuCommands, matchesAccel, singleKeyCommands, accelLabel } from './lib
 import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
-import { useSchemaStore } from './stores/schema'
+import { useSchemaStore, type ChartNode } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
 import { useUpdater } from './composables/useUpdater'
@@ -1274,6 +1274,13 @@ function handleCanvasAction(action: main.CanvasAction) {
       labelColumn: action.labelColumn || undefined,
       mermaidCode: action.mermaidCode || undefined,
       matrixColumns: action.matrixColumns?.length ? action.matrixColumns : undefined,
+      chartLabel: action.chartLabel || undefined,
+      trueText: action.trueText || undefined,
+      falseText: action.falseText || undefined,
+      trueColor: action.trueColor || undefined,
+      falseColor: action.falseColor || undefined,
+      conditions: action.conditions?.length ? action.conditions : undefined,
+      tableColumnConfigs: (action.tableColumnConfigs ?? undefined) as ChartNode['tableColumnConfigs'],
     }))
   } else if (action.type === 'markdown') {
     withTarget(() => schemaStore.addMarkdownNode({ id, name: action.name, ...pos, content: action.content ?? '' }))
