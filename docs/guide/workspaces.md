@@ -13,6 +13,7 @@ All workspace commands live in the **File** menu:
 | **Open Recent** | Lists recently opened workspace folders. |
 | **Save as Workspace Folder…** (⇧⌘S) | Copies your current canvases and saved tables into a new folder and switches to it. Your canvases in the app's database remain unchanged. |
 | **Open Workspace Folder in New Window…** (⌥⌘O) | Opens a workspace folder in a new window. |
+| **Open from Git URL…** | Clones a [shared workspace](#shared-workspaces) and opens it. |
 | **Close Workspace Folder** | Switches the window back to the app's local database without modifying the folder. If another window already shows the app's canvases, this window closes and brings that one to the front. |
 
 From the terminal, [`sqlgarden open`](/cli/open) opens an existing workspace in the app, and `sqlgarden init --open` creates and opens a new one.
@@ -45,6 +46,14 @@ User-level configuration stays in the app rather than inside a workspace folder:
 - Saved connections, with credentials in the OS credential store ([details](/guide/connections#where-secrets-are-stored)). The folder records only the non-secret connection metadata its queries reference; see [`connections.yml`](#connections-yml).
 - App settings, including S3 credentials and AI API keys.
 - Recent workspaces list.
+
+## Shared workspaces
+
+A team can keep a workspace folder in a git repository. **File → Open from Git URL…** takes the repository's https or SSH address, asks where to put it, clones it into a new folder there and opens it. You see its SQL before anything runs.
+
+sql.garden runs your own `git`, so your SSH keys and credential helpers apply, and it stores no tokens. Keep tokens and passwords out of the address. `garden.yml` must be at the root of the repository. Symlinks arrive as plain files, and submodules aren't fetched.
+
+The clone is an ordinary git repository: pull, commit and push with git, and open windows [pick up the changes](#editing-outside-the-app). SQL that arrives this way is shown to you before its cards are restored. `data/` is left out of the repository by default, so shared queries work best against [connections](/guide/connections#workspace-connections) or files loaded from a URL.
 
 ## Editing outside the app
 

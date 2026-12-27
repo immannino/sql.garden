@@ -75,6 +75,15 @@ export function ClipboardSet(text: string): $CancellablePromise<void> {
 }
 
 /**
+ * CloneWorkspace asks where to put a shared workspace, clones it there and
+ * returns the folder, or "" if cancelled. The window then opens it like any
+ * folder it hasn't seen.
+ */
+export function CloneWorkspace(address: string): $CancellablePromise<string> {
+    return $Call.ByID(2871547963, address);
+}
+
+/**
  * CloseWorkspaceFolder switches this window back to the app's own canvases.
  * The folder is left as it is. If another window already shows the app's
  * canvases, that window is focused and this one closes (Kind ""). The
