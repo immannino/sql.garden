@@ -2377,6 +2377,7 @@ onUnmounted(async () => {
       @close="showDatasetPicker = false"
       @load="loadDataset"
       @load-learn="loadLearnTrack"
+      @open-link="showDatasetPicker = false; commands['workspace-open-git']?.()"
     />
 
     <!-- Chart properties panel (Figma-style right rail) -->

@@ -21,8 +21,10 @@ async function clone() {
   error.value = ''
   try {
     const { CloneWorkspace } = await import('../../bindings/sql.garden/app') // desktop only
-    const path = await CloneWorkspace(address.value)
-    if (path) emit('cloned', path)
+    const opened = await CloneWorkspace(address.value)
+    // A template has already opened in its own window; a workspace opens here.
+    if (opened.path) emit('cloned', opened.path)
+    else if (opened.template) emit('close')
   } catch (e) {
     error.value = String(e instanceof Error ? e.message : e)
   } finally {
@@ -35,12 +37,12 @@ async function clone() {
   <div class="clone-backdrop" @mousedown.self="close" @keydown.esc="close">
     <form class="clone-modal" role="dialog" aria-label="Open from Git URL" @submit.prevent="clone">
       <h2>Open from Git URL</h2>
-      <p>Clone a shared workspace with your own git. You'll see its SQL before anything runs.</p>
+      <p>A shared workspace or a template, fetched with your own git. A workspace shows you its SQL before anything runs; a template opens with file and network access off.</p>
       <input
         ref="input"
         v-model="address"
         class="clone-input"
-        placeholder="https://github.com/team/queries.git"
+        placeholder="https://github.com/team/queries"
         spellcheck="false"
         autocapitalize="off"
         :disabled="busy"
@@ -49,7 +51,7 @@ async function clone() {
       <div class="clone-actions">
         <button type="button" class="clone-btn" :disabled="busy" @click="close">Cancel</button>
         <button type="submit" class="clone-btn primary" :disabled="busy || !address.trim()">
-          {{ busy ? 'Cloning…' : 'Choose folder and clone' }}
+          {{ busy ? 'Fetching…' : 'Open' }}
         </button>
       </div>
     </form>

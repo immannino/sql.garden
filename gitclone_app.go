@@ -3,9 +3,11 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"os/exec"
@@ -15,9 +17,11 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"sql.garden/internal/template"
 )
 
-// Opening a shared workspace from a git repository. The user's own git does
+// Opening a shared workspace or a template from a git repository. The user's own git does
 // the cloning, so their keys and credential helpers apply and sql.garden
 // stores no tokens. What arrives is someone else's: its SQL is reviewed before
 // anything runs, and it can't bring symlinks, hooks or submodules.
@@ -62,15 +66,43 @@ func parseGitURL(raw string) (repo, name string, err error) {
 	return repo, name, nil
 }
 
-// gitClone clones repo into dest, which must not exist.
-func gitClone(ctx context.Context, repo, dest string) error {
+// repoLink is what a pasted address points at.
+type repoLink struct {
+	repo, name string
+	ref, sub   string // a folder within a branch or tag, from a browser address
+}
+
+// A folder's address as GitHub and GitLab show it in the browser.
+var folderLink = regexp.MustCompile(`^(https://github\.com/[^/]+/[^/]+|https://[^?#]+?/-)/tree/([A-Za-z0-9_.][A-Za-z0-9_.-]*)/([^?#]+?)/?$`)
+
+// parseRepoLink reads a repository address, or a folder's in the browser.
+func parseRepoLink(raw string) (repoLink, error) {
+	address := strings.TrimSpace(raw)
+	var out repoLink
+	if m := folderLink.FindStringSubmatch(address); m != nil {
+		folder, err := url.PathUnescape(m[3])
+		if err != nil || !filepath.IsLocal(filepath.FromSlash(folder)) {
+			return out, errors.New("that link's folder isn't inside the repository")
+		}
+		address, out.ref, out.sub = strings.TrimSuffix(m[1], "/-"), m[2], filepath.FromSlash(folder)
+	}
+	repo, name, err := parseGitURL(address)
+	out.repo, out.name = repo, name
+	return out, err
+}
+
+// gitClone clones repo into dest, which must not exist, at ref if one is given.
+func gitClone(ctx context.Context, repo, dest, ref string) error {
 	ctx, cancel := context.WithTimeout(ctx, cloneTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "clone", "--quiet", "--no-recurse-submodules",
+	args := []string{"clone", "--quiet", "--no-recurse-submodules",
 		// Kept in the clone's config, so later updates follow them too: a
 		// symlink arrives as a plain file, and no hook runs.
-		"-c", "core.symlinks=false", "-c", "core.hooksPath="+os.DevNull,
-		"--", repo, dest)
+		"-c", "core.symlinks=false", "-c", "core.hooksPath=" + os.DevNull}
+	if ref != "" {
+		args = append(args, "--branch="+ref)
+	}
+	cmd := exec.CommandContext(ctx, "git", append(args, "--", repo, dest)...)
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL="+gitProtocols)
 	var said bytes.Buffer
 	cmd.Stderr = &said
@@ -90,9 +122,54 @@ func gitClone(ctx context.Context, repo, dest string) error {
 	return nil
 }
 
-// cloneWorkspace clones repo into a new folder under parent and leaves it
-// untrusted. A repository that isn't a workspace is removed again.
-func (a *App) cloneWorkspace(ctx context.Context, repo, name, parent string) (string, error) {
+// OpenedRepo says what an address turned out to hold.
+type OpenedRepo struct {
+	Path     string `json:"path"`     // the cloned workspace, for the window to open
+	Template bool   `json:"template"` // a template, already opened in its own window
+}
+
+// openRepo clones link to a temporary folder to see what it is. A workspace
+// goes where pickParent says, untrusted. A template's files are cached and
+// opened locked. An empty result means the user cancelled.
+func (a *App) openRepo(ctx context.Context, link repoLink, pickParent func() (string, error)) (OpenedRepo, error) {
+	var none OpenedRepo
+	tmp, err := os.MkdirTemp("", "sqlgarden-clone-")
+	if err != nil {
+		return none, err
+	}
+	defer os.RemoveAll(tmp) //nolint:errcheck // a temporary folder
+	clone := filepath.Join(tmp, link.name)
+	if err := gitClone(ctx, link.repo, clone, link.ref); err != nil {
+		return none, err
+	}
+	dir := filepath.Join(clone, link.sub)
+	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
+		return none, fmt.Errorf("the repository has no folder %q", filepath.ToSlash(link.sub))
+	}
+
+	switch {
+	case isWorkspace(dir):
+		if link.sub != "" {
+			return none, errors.New("a workspace has to be at its repository's root; only templates can be opened from a folder")
+		}
+		parent, err := pickParent()
+		if err != nil || parent == "" {
+			return none, err
+		}
+		dest, err := a.placeClone(clone, parent, link.name)
+		return OpenedRepo{Path: dest}, err
+	case exists(dir, "template.json"):
+		name := link.name
+		if link.sub != "" {
+			name = filepath.Base(link.sub)
+		}
+		return OpenedRepo{Template: true}, a.openRepoTemplate(ctx, dir, name)
+	}
+	return none, errors.New("there's no sql.garden workspace (garden.yml) or template (template.json) there")
+}
+
+// placeClone moves a cloned workspace into a new folder under parent.
+func (a *App) placeClone(clone, parent, name string) (string, error) {
 	parent, err := filepath.EvalSymlinks(parent)
 	if err != nil {
 		return "", err
@@ -101,13 +178,12 @@ func (a *App) cloneWorkspace(ctx context.Context, repo, name, parent string) (st
 	if _, err := os.Lstat(dest); !errors.Is(err, os.ErrNotExist) {
 		return "", fmt.Errorf("%s already exists; open it with Open Workspace Folder, or choose another place", dest)
 	}
-	if err := gitClone(ctx, repo, dest); err != nil {
-		os.RemoveAll(dest) //nolint:errcheck // it's ours: it didn't exist
-		return "", err
-	}
-	if !isWorkspace(dest) {
-		os.RemoveAll(dest) //nolint:errcheck
-		return "", errors.New("that repository isn't a sql.garden workspace: it has no garden.yml at its root")
+	if err := os.Rename(clone, dest); err != nil {
+		// The temporary folder is on another disk.
+		if err := os.CopyFS(dest, os.DirFS(clone)); err != nil {
+			os.RemoveAll(dest) //nolint:errcheck // it's ours: it didn't exist
+			return "", err
+		}
 	}
 	// Whatever was at this path before, this content hasn't been seen.
 	a.forgetTrust(dest)
@@ -115,22 +191,74 @@ func (a *App) cloneWorkspace(ctx context.Context, repo, name, parent string) (st
 	return dest, nil
 }
 
-// CloneWorkspace asks where to put a shared workspace, clones it there and
-// returns the folder, or "" if cancelled. The window then opens it like any
-// folder it hasn't seen.
-func (a *App) CloneWorkspace(ctx context.Context, address string) (string, error) {
-	if a.locked(ctx) {
-		return "", errors.New("a template window can't fetch anything; open the repository from another window")
-	}
-	repo, name, err := parseGitURL(address)
+// templateFiles reads a template's files from dir, within the limits a
+// downloaded template has. A repository holds other things too, such as a
+// license, so only what a template can be made of is taken.
+func templateFiles(dir string) (map[string][]byte, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	parent, err := pickCloneParent()
-	if err != nil || parent == "" {
-		return "", err
+	files := map[string][]byte{}
+	var total int64
+	for _, e := range entries {
+		name := e.Name()
+		part := name == "template.json" || name == "canvas.json" || name == "README.md" || strings.HasSuffix(name, ".csv")
+		if !part || !e.Type().IsRegular() {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			return nil, err
+		}
+		if total += info.Size(); total > template.MaxTotalBytes || len(files) == communityMaxFiles {
+			return nil, errors.New("that template is too big: it can have 64 files and 5 MB")
+		}
+		if files[e.Name()], err = os.ReadFile(filepath.Join(dir, e.Name())); err != nil {
+			return nil, err
+		}
 	}
-	return a.cloneWorkspace(ctx, repo, name, parent)
+	return files, nil
+}
+
+// openRepoTemplate caches the template in dir and opens it in a new window,
+// with file and network access off.
+func (a *App) openRepoTemplate(ctx context.Context, dir, name string) error {
+	files, err := templateFiles(dir)
+	if err != nil {
+		return err
+	}
+	// The folder is named for what's in it, so the same template is one window.
+	sum := sha256.New()
+	for _, f := range slices.Sorted(maps.Keys(files)) {
+		fmt.Fprintf(sum, "%s\x00%d\x00", f, len(files[f]))
+		sum.Write(files[f])
+	}
+	root, err := a.communityCacheRoot()
+	if err != nil {
+		return err
+	}
+	cached, err := filepath.Abs(filepath.Join(root, fmt.Sprintf("git-%s-%x", name, sum.Sum(nil))))
+	if err != nil {
+		return err
+	}
+	if err := ensureCachedTemplateDir(root, cached, name, files); err != nil {
+		return err
+	}
+	return a.openTemplateWindow(ctx, cached)
+}
+
+// CloneWorkspace opens what a repository address holds: a shared workspace,
+// cloned where the user says, or a template.
+func (a *App) CloneWorkspace(ctx context.Context, address string) (OpenedRepo, error) {
+	if a.locked(ctx) {
+		return OpenedRepo{}, errors.New("a template window can't fetch anything; open the link from another window")
+	}
+	link, err := parseRepoLink(address)
+	if err != nil {
+		return OpenedRepo{}, err
+	}
+	return a.openRepo(ctx, link, pickCloneParent)
 }
 
 // forgetTrust makes dir a folder sql.garden hasn't seen.

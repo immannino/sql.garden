@@ -15,6 +15,7 @@ const emit = defineEmits<{
   close: []
   load: [id: string]
   loadLearn: [id: string]
+  openLink: []
 }>()
 
 type Section = 'builtin' | 'learn' | 'community'
@@ -255,6 +256,7 @@ async function selectLearn(id: string) {
           <div v-if="communityTemplates.length === 0" class="community-state">
             <h3>No community templates yet</h3>
             <p>Published templates will appear here once they are added to the catalog.</p>
+            <button type="button" class="community-link" @click="emit('openLink')">Have a link? Open it…</button>
           </div>
 
           <template v-else>
@@ -266,6 +268,7 @@ async function selectLearn(id: string) {
                 placeholder="Search templates…"
                 aria-label="Search community templates"
               />
+              <button type="button" class="community-link" @click="emit('openLink')">Have a link? Open it…</button>
               <div v-if="availableTags.length > 0" class="community-tag-bar">
                 <button
                   type="button"
@@ -571,6 +574,17 @@ async function selectLearn(id: string) {
   outline: none;
 }
 .community-search:focus { border-color: var(--accent); }
+
+.community-link {
+  align-self: flex-start;
+  padding: 0;
+  font-size: 11.5px;
+  color: var(--accent);
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.community-link:hover { text-decoration: underline; }
 
 .community-tag-bar {
   display: flex;

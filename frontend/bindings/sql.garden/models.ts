@@ -263,6 +263,21 @@ export interface MCPConfigStatus {
 }
 
 /**
+ * OpenedRepo says what an address turned out to hold.
+ */
+export interface OpenedRepo {
+    /**
+     * the cloned workspace, for the window to open
+     */
+    "path": string;
+
+    /**
+     * a template, already opened in its own window
+     */
+    "template": boolean;
+}
+
+/**
  * QueryFileEntry is a query file as the app lists it.
  */
 export interface QueryFileEntry {
