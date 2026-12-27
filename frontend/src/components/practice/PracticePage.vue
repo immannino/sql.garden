@@ -16,7 +16,7 @@ const { query } = useDuckDB()
 const { sqlSchema } = useSchemaCompletions()
 const {
   sqlDraft, studentRows, studentCols, runError, checkResults, isValidating, attemptCount,
-  hintsRevealed, allPassed, anyRan, truncatedRows, runAndValidate,
+  hintsRevealed, allPassed, anyRan, hasRan, truncatedRows, runAndValidate,
 } = useExerciseRun(() => props.node)
 
 // Unrun typing is kept when the page is left.
@@ -98,7 +98,7 @@ watch(() => tableNames.value.join('\n'), async () => {
         </div>
         <span class="muted">{{ studentRows.length }} row{{ studentRows.length !== 1 ? 's' : '' }}<template v-if="studentRows.length > 100">, first 100 shown</template></span>
       </template>
-      <span v-else-if="anyRan" class="muted">Query returned no rows</span>
+      <span v-else-if="hasRan" class="muted">Query returned no rows</span>
     </main>
 
     <aside v-if="samples.length" class="tables">

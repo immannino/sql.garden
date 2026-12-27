@@ -28,6 +28,8 @@ export function useExerciseRun(node: () => ExerciseNode) {
   }
 
   const checkResults = ref<Map<string, CheckResult>>(new Map())
+  /** The SQL has run, whether or not there are checks to judge it. */
+  const hasRan = ref(false)
   const isValidating = ref(false)
   const attemptCount = computed(() => getResult(node().id).attempts)
   const hintsRevealed = ref(false)
@@ -61,8 +63,12 @@ export function useExerciseRun(node: () => ExerciseNode) {
       const result = await runQuery(sqlDraft.value)
       studentRows.value = result.rows ?? []
       studentCols.value = result.columns ?? []
+      hasRan.value = true
     } catch (e) {
       runError.value = e instanceof Error ? e.message : String(e)
+      studentRows.value = [] // rows of other SQL
+      studentCols.value = []
+      hasRan.value = false
       checkResults.value = new Map() // the last verdict was about other SQL
       isValidating.value = false
       return
@@ -145,7 +151,7 @@ export function useExerciseRun(node: () => ExerciseNode) {
 
           case 'column_value': {
             if (!chk.expression?.trim()) { result = { passed: false, message: 'No expression configured' }; break }
-            const wrapSql = `WITH _student AS (${studentSql}) SELECT (${chk.expression}) AS _val FROM _student`
+            const wrapSql = `WITH _student AS (${studentSql.replace(/;+\s*$/, '')}) SELECT (${chk.expression}) AS _val FROM _student`
             let valRows: Record<string, unknown>[] = []
             try { valRows = (await runQuery(wrapSql)).rows ?? [] }
             catch (e) { result = { passed: false, message: `Expression error: ${e instanceof Error ? e.message : String(e)}` }; break }
@@ -200,6 +206,7 @@ export function useExerciseRun(node: () => ExerciseNode) {
 
   function resetState() {
     checkResults.value = new Map()
+    hasRan.value = false
     hintsRevealed.value = false
     studentRows.value = []
     studentCols.value = []
@@ -210,6 +217,6 @@ export function useExerciseRun(node: () => ExerciseNode) {
 
   return {
     sqlDraft, studentRows, studentCols, runError, checkResults, isValidating, attemptCount,
-    hintsRevealed, allPassed, anyRan, truncatedRows, runAndValidate, resetState,
+    hintsRevealed, allPassed, anyRan, hasRan, truncatedRows, runAndValidate, resetState,
   }
 }

@@ -91,7 +91,7 @@ const otherAssertions = computed(() =>
 
 const {
   sqlDraft, studentRows, studentCols, runError, checkResults, isValidating, attemptCount,
-  hintsRevealed, allPassed, anyRan, truncatedRows, runAndValidate, resetState,
+  hintsRevealed, allPassed, anyRan, hasRan, truncatedRows, runAndValidate, resetState,
 } = useExerciseRun(() => props.node)
 
 // ── Check editor ──────────────────────────────────────────────────────────────
@@ -220,7 +220,7 @@ function moveCheck(id: string, dir: -1 | 1) {
 
           <!-- Results table -->
           <div class="results-section" @mousedown.stop>
-            <div v-if="!anyRan && !runError" class="results-placeholder">
+            <div v-if="!hasRan && !runError" class="results-placeholder">
               Press <kbd>⌘ Enter</kbd> or click Run &amp; Validate to see results
             </div>
             <template v-else-if="studentRows.length === 0 && !runError">
