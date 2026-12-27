@@ -22,6 +22,8 @@ var (
 	openAIEndpoint    = "https://api.openai.com/v1/chat/completions"
 )
 
+const aiStoppedNote = "I stopped after 10 steps without finishing. Changes made so far were kept; ask me to continue."
+
 // ── System prompt ─────────────────────────────────────────────────────────────
 
 const AISystemPrompt = `You are a data exploration assistant embedded in sql.garden — a canvas-based data analysis tool powered by DuckDB.
@@ -1448,7 +1450,8 @@ func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt stri
 		msgs = append(msgs, anthropicMsg{Role: "user", Content: results})
 	}
 	if !finished {
-		return AIResponse{}, fmt.Errorf("assistant exceeded maximum tool turns (10)")
+		// What its tools already did still reaches the canvas.
+		finalText = aiStoppedNote
 	}
 
 	return AIResponse{Content: finalText, CanvasActions: canvasActions}, nil
@@ -1601,7 +1604,8 @@ func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string,
 		}
 	}
 	if !finished {
-		return AIResponse{}, fmt.Errorf("assistant exceeded maximum tool turns (10)")
+		// What its tools already did still reaches the canvas.
+		finalText = aiStoppedNote
 	}
 
 	return AIResponse{Content: finalText, CanvasActions: canvasActions}, nil

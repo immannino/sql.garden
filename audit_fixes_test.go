@@ -195,12 +195,12 @@ func TestAnthropicLoopMultiBlockBadInputTurnCapCancelAndStatus(t *testing.T) {
 		t.Fatal("expected invalid tool input error sent back to model")
 	}
 
-	// 2. Hitting 10-turn cap returns an error (not stale text).
+	// 2. Hitting the 10-turn cap says so, and keeps what was done.
 	aiHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return fakeHTTPResp(200, `{"stop_reason":"tool_use","content":[{"type":"text","text":"stale"},{"type":"tool_use","id":"tu","name":"list_tables","input":{}}]}`), nil
 	})}
-	if _, err := a.runAnthropicLoop(bg, AISettings{Model: "m", APIKey: "k"}, "sys", []AIChatMessage{{Role: "user", Content: "hi"}}); err == nil {
-		t.Fatal("expected error when hitting 10-turn cap")
+	if res, err := a.runAnthropicLoop(bg, AISettings{Model: "m", APIKey: "k"}, "sys", []AIChatMessage{{Role: "user", Content: "hi"}}); err != nil || res.Content != aiStoppedNote {
+		t.Fatalf("at the 10-turn cap: %q, %v", res.Content, err)
 	}
 
 	// 3. Non-2xx status without JSON error body returns error.
@@ -258,12 +258,12 @@ func TestOpenAILoopBadInputTurnCapCancelAndStatus(t *testing.T) {
 		t.Fatalf("res=%+v sawToolErr=%v", res, sawToolErr.Load())
 	}
 
-	// 2. Hitting 10-turn cap returns an error.
+	// 2. Hitting the 10-turn cap says so, and keeps what was done.
 	aiHTTPClient = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		return fakeHTTPResp(200, `{"choices":[{"finish_reason":"tool_calls","message":{"role":"assistant","tool_calls":[{"id":"c1","type":"function","function":{"name":"list_tables","arguments":"{}"}}]}}]}`), nil
 	})}
-	if _, err := a.runOpenAILoop(bg, AISettings{Model: "m", APIKey: "k"}, "sys", []AIChatMessage{{Role: "user", Content: "hi"}}); err == nil {
-		t.Fatal("expected error when hitting 10-turn cap")
+	if res, err := a.runOpenAILoop(bg, AISettings{Model: "m", APIKey: "k"}, "sys", []AIChatMessage{{Role: "user", Content: "hi"}}); err != nil || res.Content != aiStoppedNote {
+		t.Fatalf("at the 10-turn cap: %q, %v", res.Content, err)
 	}
 
 	// 3. Non-2xx status without JSON error body returns error.
