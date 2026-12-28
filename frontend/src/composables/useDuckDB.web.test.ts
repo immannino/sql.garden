@@ -4,7 +4,7 @@ vi.mock('@duckdb/duckdb-wasm', () => ({}))
 vi.mock('@duckdb/duckdb-wasm/dist/duckdb-eh.wasm?url', () => ({ default: '' }))
 vi.mock('@duckdb/duckdb-wasm/dist/duckdb-browser-eh.worker.js?url', () => ({ default: '' }))
 
-const { decimalToNumber, inferUrlExt } = await import('./useDuckDB.web')
+const { decimalToNumber, inferUrlExt, temporalToText } = await import('./useDuckDB.web')
 
 describe('decimalToNumber', () => {
   it('places the decimal point by the scale', () => {
@@ -22,6 +22,16 @@ describe('decimalToNumber', () => {
   it('reads Arrow decimal values through String()', () => {
     const arrowLike = { toString: () => '-1999' }
     expect(decimalToNumber(arrowLike, 2)).toBe(-19.99)
+  })
+})
+
+describe('temporalToText', () => {
+  it('writes dates and timestamps as text, and leaves the rest', () => {
+    const ms = Date.UTC(2026, 1, 1, 13, 5)
+    expect(temporalToText(ms, 'Date32<DAY>')).toBe('2026-02-01')
+    expect(temporalToText(ms, 'Timestamp<MICROSECOND>')).toBe('2026-02-01T13:05:00Z')
+    expect(temporalToText(ms, 'Int64')).toBe(ms)
+    expect(temporalToText(null, 'Date32<DAY>')).toBeNull()
   })
 })
 
