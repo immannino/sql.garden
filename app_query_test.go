@@ -144,3 +144,43 @@ func TestQueryCancel(t *testing.T) {
 		t.Fatalf("after cancelling: %+v %v", r, err)
 	}
 }
+
+// Column profile SELECTs run cleanly against local tables even when the engine is locked (template session).
+func TestColumnProfileQueriesInLockedSession(t *testing.T) {
+	a := newTestApp(t)
+	if err := a.Exec(bg, `CREATE TABLE "my ""tbl""" AS SELECT * FROM (VALUES
+		(10.0::DOUBLE, DATE '2024-01-01', TIMESTAMP '2024-01-01 08:00:00', 'alpha'),
+		(20.0::DOUBLE, DATE '2024-01-05', TIMESTAMP '2024-01-01 12:00:00', 'beta'),
+		(30.0::DOUBLE, DATE '2024-01-10', TIMESTAMP '2024-01-02 18:00:00', 'alpha'),
+		('NaN'::DOUBLE, NULL, NULL, NULL),
+		('Infinity'::DOUBLE, DATE '2024-01-10', TIMESTAMP '2024-01-02 18:00:00', '')
+	) t("price ""usd""", "day", "ts", "label")`); err != nil {
+		t.Fatal(err)
+	}
+	if err := lockEngine(bg, a.sess(bg).duck); err != nil {
+		t.Fatal(err)
+	}
+
+	// Numeric summary + top values + histogram (must filter NaN/Infinity cleanly)
+	sumRes, err := a.Query(bg, `SELECT COUNT(*) AS total_rows, COUNT(*) - COUNT("price ""usd""") AS null_count, COUNT(DISTINCT "price ""usd""") AS distinct_count, CAST(MIN("price ""usd""") AS VARCHAR) AS min_val, CAST(MAX("price ""usd""") AS VARCHAR) AS max_val, AVG(CAST("price ""usd""" AS DOUBLE)) AS mean_val FROM "my ""tbl"""`)
+	if err != nil || sumRes.RowCount != 1 {
+		t.Fatalf("numeric summary: %+v %v", sumRes, err)
+	}
+	topRes, err := a.Query(bg, `SELECT CAST("label" AS VARCHAR) AS value, COUNT(*) AS count FROM "my ""tbl""" WHERE "label" IS NOT NULL GROUP BY "label" ORDER BY count DESC, value ASC LIMIT 10`)
+	if err != nil || topRes.RowCount != 3 || topRes.Rows[0]["value"] != "alpha" {
+		t.Fatalf("top values: %+v %v", topRes, err)
+	}
+	numHist, err := a.Query(bg, `WITH vals AS (SELECT CAST("price ""usd""" AS DOUBLE) AS v FROM "my ""tbl""" WHERE "price ""usd""" IS NOT NULL AND isfinite(CAST("price ""usd""" AS DOUBLE))), bounds AS (SELECT MIN(v) AS lo, MAX(v) AS hi FROM vals) SELECT CASE WHEN b.hi = b.lo THEN 0 ELSE LEAST(GREATEST(CAST(FLOOR(((vals.v - b.lo) / (b.hi - b.lo)) * 12) AS INTEGER), 0), 11) END AS bucket, COUNT(*) AS count, b.lo AS range_min, b.hi AS range_max FROM vals, bounds b WHERE b.lo IS NOT NULL GROUP BY bucket, b.lo, b.hi ORDER BY bucket`)
+	if err != nil || numHist.RowCount == 0 {
+		t.Fatalf("numeric histogram: %+v %v", numHist, err)
+	}
+
+	// Date and timestamp histograms via EPOCH
+	for _, col := range []string{`"day"`, `"ts"`} {
+		q := `WITH vals AS (SELECT CAST(EPOCH(` + col + `) AS DOUBLE) AS v FROM "my ""tbl""" WHERE ` + col + ` IS NOT NULL AND isfinite(CAST(EPOCH(` + col + `) AS DOUBLE))), bounds AS (SELECT MIN(v) AS lo, MAX(v) AS hi FROM vals) SELECT CASE WHEN b.hi = b.lo THEN 0 ELSE LEAST(GREATEST(CAST(FLOOR(((vals.v - b.lo) / (b.hi - b.lo)) * 12) AS INTEGER), 0), 11) END AS bucket, COUNT(*) AS count, b.lo AS range_min, b.hi AS range_max FROM vals, bounds b WHERE b.lo IS NOT NULL GROUP BY bucket, b.lo, b.hi ORDER BY bucket`
+		r, err := a.Query(bg, q)
+		if err != nil || r.RowCount == 0 {
+			t.Fatalf("date histogram %s: %+v %v", col, r, err)
+		}
+	}
+}

@@ -3,17 +3,20 @@
 import { nextTick, onBeforeUnmount, ref } from 'vue'
 import { COLUMN_TYPES } from '../lib/columns'
 import { useColumnOps } from '../composables/useColumnOps'
+import ColumnProfile from './ColumnProfile.vue'
 
-const props = defineProps<{ table: string; column: string }>()
+const props = defineProps<{ table: string; column: string; type?: string }>()
 const { renameColumn, changeType, dropColumn, cardsUsing } = useColumnOps()
 
 const menu = ref<{ x: number; y: number } | null>(null)
+const profile = ref<{ x: number; y: number } | null>(null)
 /** Set while the menu asks before dropping: the cards that name the column. */
 const dropping = ref<string[] | null>(null)
 const failed = ref('')
 
 const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu() } }
 function openMenu(x: number, y: number) {
+  profile.value = null
   menu.value = { x: Math.max(0, Math.min(x, window.innerWidth - 200)), y: Math.max(0, Math.min(y, window.innerHeight - 330)) }
   dropping.value = null
   failed.value = ''
@@ -44,6 +47,11 @@ async function act(job: () => Promise<void>) {
 const retype = (type: string) => act(() => changeType(props.table, props.column, type))
 const drop = () => act(() => dropColumn(props.table, props.column))
 const askDrop = () => { dropping.value = cardsUsing(props.table, props.column) }
+function openProfile() {
+  const pos = menu.value ?? { x: 0, y: 0 }
+  closeMenu()
+  profile.value = pos
+}
 function rename() { closeMenu(); start() }
 const copy = () => { void navigator.clipboard.writeText(props.column).catch(() => {}); closeMenu() }
 
@@ -99,6 +107,7 @@ function typed() { error.value = ''; warned.value = [] }
           <button role="menuitem" @click="closeMenu">Cancel</button>
         </template>
         <template v-else>
+          <button role="menuitem" @click="openProfile">Profile</button>
           <button role="menuitem" @click="rename">Rename</button>
           <button role="menuitem" @click="copy">Copy name</button>
           <p>Change type to</p>
@@ -108,6 +117,15 @@ function typed() { error.value = ''; warned.value = [] }
         <p v-if="failed" class="failed" role="alert">{{ failed }}</p>
       </div>
     </Teleport>
+    <ColumnProfile
+      v-if="profile"
+      :table="table"
+      :column="column"
+      :type="type"
+      :x="profile.x"
+      :y="profile.y"
+      @close="profile = null"
+    />
   </span>
   <span v-else class="column-rename" @mousedown.stop @click.stop @dblclick.stop>
     <input
