@@ -188,6 +188,12 @@ export interface CanvasAction {
     "newName"?: string;
     "newType"?: string;
     "expr"?: string;
+
+    /**
+     * Explore tab fields: rows of card ids, side by side within a row.
+     */
+    "rows"?: (string[] | null)[] | null;
+    "dashboard"?: boolean;
 }
 
 /**

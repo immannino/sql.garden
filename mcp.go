@@ -569,6 +569,19 @@ var mcpToolDefs = []map[string]any{
 		},
 	},
 	{
+		"name":        "add_explore_tab",
+		"description": "Show query and chart cards together in an Explore tab, a tiled dashboard beside the canvases. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced, so call it again to change the layout. Explore tabs are kept on this computer; they are not part of the canvas or the workspace folder.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":      map[string]any{"type": "string", "description": "Tab name"},
+				"rows":      map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; cards in a row sit side by side. Up to 24 cards", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+				"dashboard": map[string]any{"type": "boolean", "description": "Open the tab view-only, as a dashboard"},
+			},
+			"required": []string{"name", "rows"},
+		},
+	},
+	{
 		"name":        "focus_node",
 		"description": "Pan and zoom the canvas viewport to centre on a specific node. Call after adding nodes to direct the user's attention.",
 		"inputSchema": map[string]any{

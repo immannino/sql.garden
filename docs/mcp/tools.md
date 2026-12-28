@@ -93,6 +93,19 @@ Return the cards on the canvases with their kind, ID, name, canvas ID, and (when
 
 ---
 
+## Explore
+
+### `add_explore_tab`
+Show query and chart cards together in an [Explore](/guide/explore) tab. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced; otherwise the new tab gets a number after its name. Explore tabs are kept on this computer, not in the canvas or the workspace folder.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `name` | string | ✓ | Tab name |
+| `rows` | string[][] | ✓ | Rows of card ids, top to bottom; cards in a row sit side by side. Up to 24 cards, each once |
+| `dashboard` | boolean | | Open the tab view-only, as a dashboard |
+
+---
+
 ## Canvas tab management
 
 ### `create_canvas`

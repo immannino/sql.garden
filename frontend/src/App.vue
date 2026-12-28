@@ -1347,6 +1347,17 @@ function handleCanvasAction(action: main.CanvasAction) {
     }
     return
   }
+  if (action.type === 'add_explore_tab') {
+    const rows = action.rows ?? []
+    // Explore shows the active canvas's cards, so go to the one holding these.
+    const ids = new Set(rows.flat())
+    const shown = (c: { nodes: { id: string }[] }) => c.nodes.filter((n) => ids.has(n.id)).length
+    const home = [...schemaStore.canvases].sort((a, b) => shown(b) - shown(a))[0]
+    if (home && shown(home) && home.id !== schemaStore.activeCanvasId) onTabSwitch(home.id)
+    openExplore()
+    explore.addCardTab(action.name, rows.map((r) => r ?? []), action.dashboard)
+    return
+  }
   if (action.type === 'focus_node') {
     if (action.nodeId) {
       const node = action.nodeId

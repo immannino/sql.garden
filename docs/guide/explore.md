@@ -4,7 +4,7 @@ The Explore tab lets you work with queries, tables, and charts in tiled panes al
 
 ## Adding cards from a canvas
 
-Right-click a query or chart card and choose **Add to Explore tab** to show it in the tab you last used. With several selected, **New Explore tab with … cards** lays them out in a tab of their own. A [template](/guide/templates) can also come with Explore tabs.
+Right-click a query or chart card and choose **Add to Explore tab** to show it in the tab you last used. With several selected, **New Explore tab with … cards** lays them out in a tab of their own. A [template](/guide/templates) can also come with Explore tabs, and an agent can make one over [MCP](/mcp/tools#add-explore-tab) or from the assistant. Tabs are kept on this computer: they aren't written to the workspace folder, so they aren't shared with it.
 
 ## Panes
 
