@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { classifyColumnType } from './columnType'
+import { createPivotConfig, type PivotConfig } from './pivot'
 
 export type SortDir = 'asc' | 'desc'
 
@@ -13,6 +14,7 @@ export interface ResultsTableState {
   filters: Record<string, string>
   hidden: Set<string>
   showFilters: boolean
+  pivot: PivotConfig
 }
 
 export function createResultsTableState(): ResultsTableState {
@@ -21,6 +23,7 @@ export function createResultsTableState(): ResultsTableState {
     filters: {},
     hidden: new Set<string>(),
     showFilters: false,
+    pivot: createPivotConfig(),
   }
 }
 

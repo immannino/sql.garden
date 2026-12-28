@@ -131,4 +131,42 @@ describe('QueryCard', () => {
 
     w.unmount()
   })
+
+  it('toggles Pivot view without altering node SQL and copies DuckDB PIVOT SQL', async () => {
+    const writeText = vi.fn(async (_t: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    const store = useSchemaStore()
+    store.addQueryNode({
+      id: 'q_piv',
+      name: 'q_piv',
+      x: 0,
+      y: 0,
+      sql: 'SELECT region, amt FROM sales',
+      isView: false,
+    })
+    useQueryResults().setResult('q_piv', {
+      columns: ['region', 'amt'],
+      columnTypes: ['VARCHAR', 'DOUBLE'],
+      rows: [{ region: 'East', amt: 10 }, { region: 'East', amt: 15 }],
+      totalRows: 5000,
+      truncated: true,
+      error: null,
+      isRunning: false,
+    })
+    const node = store.nodes[0] as QueryNode
+    const w = mount(QueryCard, { props: { node }, global: { stubs: { teleport: true } } })
+
+    await w.findAll('.card-tab').find((b) => b.text().includes('Results'))!.trigger('click')
+    await w.find('.card-results button.rt-pivot-btn').trigger('click')
+    expect(w.find('.card-results .rt-trunc-notice').text()).toContain('Pivoting the first 2 rows of 5,000')
+    expect(w.findAll('.card-results tbody tr')[0].findAll('td').map((td) => td.text())).toEqual(['East', '25'])
+
+    await w.find('.card-results button.rt-pivot-sql-btn').trigger('click')
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('SELECT region, amt FROM sales'))
+    // Never rewrites the user's SQL
+    expect(node.sql).toBe('SELECT region, amt FROM sales')
+
+    w.unmount()
+  })
 })

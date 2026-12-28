@@ -168,6 +168,7 @@ function setEvery(e: Event) {
         :more="result.more"
         :truncated="result.truncated"
         :max-display-rows="SHOWN"
+        :sql="state?.last?.sql ?? sql"
       />
       <p v-else class="hint">{{ readonly ? (sql.trim() ? 'Press Run to load this.' : 'No query here.') : 'Write a query and press Run.' }}</p>
     </div>

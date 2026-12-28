@@ -1,9 +1,21 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ClipboardSet } from '../../bindings/sql.garden/app'
+import AppSelect from './AppSelect.vue'
 import { classifyColumnType } from '../lib/columnType'
 import { IS_DESKTOP } from '../lib/env'
 import { rowCountLabel } from '../lib/rows'
+import {
+  buildDuckDbPivotSql,
+  buildPivotTable,
+  formatPivotValue,
+  MAX_PIVOT_COLUMNS,
+  nextPivotSort,
+  pickDefaultValueColumn,
+  PIVOT_AGGS,
+  reconcilePivotConfig,
+  type PivotAgg,
+} from '../lib/pivot'
 import {
   createResultsTableState,
   filterAndSortRows,
@@ -29,9 +41,14 @@ const props = withDefaults(defineProps<{
   stateKey?: string
   /** Show "— export for full data" on the row-cap notice (QueryCard). */
   exportHint?: boolean
+  /** Source SQL for generating a full-dataset DuckDB PIVOT query on copy. */
+  sql?: string
+  /** Max distinct pivoted column values before grouping overflow into Other. */
+  maxPivotColumns?: number
 }>(), {
   maxDisplayRows: 500,
   exportHint: false,
+  maxPivotColumns: MAX_PIVOT_COLUMNS,
 })
 
 const localState = reactive(createResultsTableState()) as ResultsTableState
@@ -124,11 +141,148 @@ function onFilterEsc(col: string, e: KeyboardEvent) {
   }
 }
 
+const filteredRows = computed(() =>
+  filterAndSortRows(props.rows, props.columns, props.columnTypes, state.value.filters, null),
+)
+
 const processedRows = computed(() =>
-  filterAndSortRows(props.rows, props.columns, props.columnTypes, state.value.filters, activeSort.value),
+  state.value.pivot.enabled
+    ? filteredRows.value
+    : filterAndSortRows(props.rows, props.columns, props.columnTypes, state.value.filters, activeSort.value),
 )
 
 const displayRows = computed(() => processedRows.value.slice(0, props.maxDisplayRows))
+
+// ── Pivot view ───────────────────────────────────────────────────────────────
+const pivot = computed(() => state.value.pivot)
+
+watch(
+  [() => pivot.value.enabled, () => props.columns, () => props.columnTypes],
+  ([enabled]) => {
+    if (enabled) reconcilePivotConfig(pivot.value, props.columns, props.columnTypes)
+  },
+  { immediate: true },
+)
+
+function togglePivot() {
+  pivot.value.enabled = !pivot.value.enabled
+  if (pivot.value.enabled) {
+    reconcilePivotConfig(pivot.value, props.columns, props.columnTypes)
+    closeMenu(false)
+  }
+}
+
+const availableRowFields = computed(() =>
+  props.columns.filter((c) => !pivot.value.rows.includes(c)),
+)
+
+function addPivotRow(col: string) {
+  if (!col || !props.columns.includes(col) || pivot.value.rows.includes(col)) return
+  pivot.value.rows.push(col)
+  pivot.value.sort = null
+}
+
+function removePivotRow(col: string) {
+  pivot.value.rows = pivot.value.rows.filter((c) => c !== col)
+  pivot.value.sort = null
+}
+
+function setPivotColumn(col: string) {
+  pivot.value.column = col
+  pivot.value.sort = null
+}
+
+function setPivotValue(col: string) {
+  pivot.value.value = col
+  if (!col && pivot.value.agg !== 'count') {
+    pivot.value.agg = 'count'
+  }
+}
+
+function setPivotAgg(agg: PivotAgg) {
+  pivot.value.agg = agg
+  if (agg !== 'count' && !pivot.value.value) {
+    pivot.value.value = pickDefaultValueColumn(
+      props.columns,
+      props.columnTypes,
+      [...pivot.value.rows, pivot.value.column].filter(Boolean),
+    )
+  }
+}
+
+function togglePivotSort(target: string) {
+  pivot.value.sort = nextPivotSort(pivot.value.sort, target)
+}
+
+function pivotAriaSort(target: string): 'ascending' | 'descending' | 'none' {
+  const s = pivot.value.sort
+  if (!s || s.target !== target) return 'none'
+  return s.dir === 'asc' ? 'ascending' : 'descending'
+}
+
+const pivotResult = computed(() => {
+  if (!pivot.value.enabled) return null
+  return buildPivotTable(
+    filteredRows.value,
+    props.columns,
+    props.columnTypes,
+    pivot.value,
+    props.maxPivotColumns,
+  )
+})
+
+const pivotDisplayRows = computed(() =>
+  pivotResult.value ? pivotResult.value.rows.slice(0, props.maxDisplayRows) : [],
+)
+
+const showPivotRowTotal = computed(() =>
+  Boolean(pivot.value.showTotals && pivotResult.value?.columnField),
+)
+
+const showPivotColTotals = computed(() =>
+  Boolean(
+    pivot.value.showTotals &&
+    pivotResult.value &&
+    pivotResult.value.rowFields.length > 0 &&
+    pivotResult.value.rows.length > 0,
+  ),
+)
+
+const pivotGridCols = computed(() => {
+  if (!pivotResult.value) return 0
+  return (
+    pivotResult.value.rowFields.length +
+    pivotResult.value.valueColumns.length +
+    (showPivotRowTotal.value ? 1 : 0)
+  )
+})
+
+const pivotGridRows = computed(() =>
+  pivotDisplayRows.value.length + (showPivotColTotals.value ? 1 : 0),
+)
+
+const pivotColCapNotice = computed(() => {
+  const res = pivotResult.value
+  if (!res || !res.columnsCapped) return ''
+  const shown = res.totalDistinctColumns - res.omittedColumnCount
+  return `Column limit (${shown}): showing ${shown} of ${res.totalDistinctColumns.toLocaleString()} distinct "${res.columnField}" values (${res.omittedColumnCount.toLocaleString()} grouped in Other).`
+})
+
+const copiedSql = ref(false)
+let sqlCopyTimer: ReturnType<typeof setTimeout> | null = null
+
+async function copyPivotSql() {
+  const sqlText = buildDuckDbPivotSql(pivot.value, props.sql)
+  const ok = await writeClipboard(sqlText)
+  if (!ok) return
+  copiedSql.value = true
+  liveStatus.value = 'Copied DuckDB PIVOT SQL'
+  if (sqlCopyTimer) clearTimeout(sqlCopyTimer)
+  sqlCopyTimer = setTimeout(() => {
+    copiedSql.value = false
+    liveStatus.value = ''
+  }, 1500)
+}
 
 // ── Row caps & truncation notices ────────────────────────────────────────────
 const effectiveTotal = computed(() => props.totalRows ?? props.rows.length)
@@ -139,19 +293,34 @@ const isLoadedTruncated = computed(() =>
 )
 
 const truncationScopeNotice = computed(() => {
-  if (!isLoadedTruncated.value || (!isSorted.value && !isFiltered.value)) return ''
+  if (!isLoadedTruncated.value) return ''
   const loaded = props.rows.length.toLocaleString()
   const unit = props.rows.length === 1 ? 'row' : 'rows'
+  const suffix = props.totalRows !== undefined || props.more ? ` of ${totalLabel.value}` : ''
+
+  if (pivot.value.enabled) {
+    if (isFiltered.value) {
+      return `Pivoting ${filteredRows.value.length.toLocaleString()} matched rows from the first ${loaded} ${unit}${suffix} — copy DuckDB PIVOT SQL for full data`
+    }
+    return `Pivoting the first ${loaded} ${unit}${suffix} — copy DuckDB PIVOT SQL for full data`
+  }
+
+  if (!isSorted.value && !isFiltered.value) return ''
   const verb = isFiltered.value && isSorted.value
     ? 'Filtering & sorting'
     : isSorted.value
       ? 'Sorting'
       : 'Filtering'
-  const suffix = props.totalRows !== undefined || props.more ? ` of ${totalLabel.value}` : ''
   return `${verb} the first ${loaded} ${unit}${suffix}`
 })
 
 const capNotice = computed(() => {
+  if (pivot.value.enabled) {
+    if (pivotResult.value && pivotResult.value.rows.length > props.maxDisplayRows) {
+      return `Showing ${props.maxDisplayRows.toLocaleString()} of ${pivotResult.value.rows.length.toLocaleString()} pivot rows`
+    }
+    return ''
+  }
   if (isFiltered.value) {
     if (processedRows.value.length > props.maxDisplayRows) {
       return `Showing ${props.maxDisplayRows.toLocaleString()} of ${processedRows.value.length.toLocaleString()} matching rows`
@@ -241,10 +410,15 @@ let copyTimer: ReturnType<typeof setTimeout> | null = null
 
 const activeCell = ref<{ row: number; col: number }>({ row: 0, col: 0 })
 
-watch([() => displayRows.value.length, () => visibleColumns.value.length], ([rowsLen, colsLen]) => {
-  if (activeCell.value.row >= rowsLen) activeCell.value.row = Math.max(0, rowsLen - 1)
-  if (activeCell.value.col >= colsLen) activeCell.value.col = Math.max(0, colsLen - 1)
-})
+watch(
+  [() => pivot.value.enabled, () => displayRows.value.length, () => visibleColumns.value.length, pivotGridRows, pivotGridCols],
+  ([inPivot, rowsLen, colsLen, pRows, pCols]) => {
+    const rLen = inPivot ? pRows : rowsLen
+    const cLen = inPivot ? pCols : colsLen
+    if (activeCell.value.row >= rLen) activeCell.value.row = Math.max(0, rLen - 1)
+    if (activeCell.value.col >= cLen) activeCell.value.col = Math.max(0, cLen - 1)
+  },
+)
 
 async function writeClipboard(text: string): Promise<boolean> {
   try {
@@ -260,8 +434,8 @@ async function writeClipboard(text: string): Promise<boolean> {
   return false
 }
 
-async function copyCell(rowIdx: number, colIdx: number, value: unknown) {
-  const text = formatCellText(value)
+async function copyCellText(rowIdx: number, colIdx: number, text: string) {
+  if (!text) return
   const ok = await writeClipboard(text)
   if (!ok) return
   copiedCell.value = { row: rowIdx, colIndex: colIdx }
@@ -273,12 +447,23 @@ async function copyCell(rowIdx: number, colIdx: number, value: unknown) {
   }, 1200)
 }
 
+async function copyCell(rowIdx: number, colIdx: number, value: unknown) {
+  await copyCellText(rowIdx, colIdx, formatCellText(value))
+}
+
 function onCellClick(rowIdx: number, colIdx: number, value: unknown) {
   activeCell.value = { row: rowIdx, col: colIdx }
   // Respect manual text selection if the user dragged across part of a cell.
   const sel = typeof window !== 'undefined' ? window.getSelection()?.toString() : ''
   if (sel) return
   void copyCell(rowIdx, colIdx, value)
+}
+
+function onPivotCellClick(rowIdx: number, colIdx: number, text: string) {
+  activeCell.value = { row: rowIdx, col: colIdx }
+  const sel = typeof window !== 'undefined' ? window.getSelection()?.toString() : ''
+  if (sel) return
+  void copyCellText(rowIdx, colIdx, text)
 }
 
 function focusCell(row: number, col: number) {
@@ -305,12 +490,29 @@ function onCellKeydown(e: KeyboardEvent, rowIdx: number, colIdx: number, value: 
   else if (e.key === 'End') { e.preventDefault(); focusCell(rowIdx, maxCol) }
 }
 
+function onPivotCellKeydown(e: KeyboardEvent, rowIdx: number, colIdx: number, text: string) {
+  const maxRow = pivotGridRows.value - 1
+  const maxCol = pivotGridCols.value - 1
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    void copyCellText(rowIdx, colIdx, text)
+    return
+  }
+  if (e.key === 'ArrowRight' && colIdx < maxCol) { e.preventDefault(); focusCell(rowIdx, colIdx + 1) }
+  else if (e.key === 'ArrowLeft' && colIdx > 0) { e.preventDefault(); focusCell(rowIdx, colIdx - 1) }
+  else if (e.key === 'ArrowDown' && rowIdx < maxRow) { e.preventDefault(); focusCell(rowIdx + 1, colIdx) }
+  else if (e.key === 'ArrowUp' && rowIdx > 0) { e.preventDefault(); focusCell(rowIdx - 1, colIdx) }
+  else if (e.key === 'Home') { e.preventDefault(); focusCell(rowIdx, 0) }
+  else if (e.key === 'End') { e.preventDefault(); focusCell(rowIdx, maxCol) }
+}
+
 onBeforeUnmount(() => {
   window.removeEventListener('mousedown', onWindowMousedown)
   window.removeEventListener('keydown', onWindowKeydown)
   window.removeEventListener('scroll', onWindowScroll, true)
   window.removeEventListener('resize', onWindowResize)
   if (copyTimer) clearTimeout(copyTimer)
+  if (sqlCopyTimer) clearTimeout(sqlCopyTimer)
 })
 </script>
 
@@ -337,6 +539,24 @@ onBeforeUnmount(() => {
       <span class="rt-spacer" />
 
       <button
+        type="button"
+        class="rt-tool-btn rt-pivot-btn"
+        :class="{ active: pivot.enabled }"
+        :aria-pressed="pivot.enabled"
+        aria-label="Toggle pivot table"
+        title="Pivot loaded rows"
+        @click.stop="togglePivot"
+      >
+        <svg viewBox="0 0 14 14" fill="none" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="11" height="11" rx="1.2" stroke="currentColor" stroke-width="1.1"/>
+          <line x1="1.5" y1="5" x2="12.5" y2="5" stroke="currentColor" stroke-width="1.1"/>
+          <line x1="5.5" y1="1.5" x2="5.5" y2="12.5" stroke="currentColor" stroke-width="1.1"/>
+        </svg>
+        <span>Pivot</span>
+      </button>
+
+      <button
+        v-if="!pivot.enabled"
         ref="filterBtnRef"
         type="button"
         class="rt-tool-btn"
@@ -353,6 +573,7 @@ onBeforeUnmount(() => {
       </button>
 
       <button
+        v-if="!pivot.enabled"
         ref="eyeBtnRef"
         type="button"
         class="rt-tool-btn rt-eye-btn"
@@ -376,13 +597,278 @@ onBeforeUnmount(() => {
 
     <slot name="below-toolbar" />
 
-    <!-- Truncated sort/filter scope warning -->
+    <!-- Pivot configuration bar -->
+    <div v-if="pivot.enabled" class="rt-pivot-bar" @mousedown.stop>
+      <div class="rt-pivot-group">
+        <span class="rt-pivot-label">Rows</span>
+        <span
+          v-for="rowCol in pivot.rows"
+          :key="`prow:${rowCol}`"
+          class="rt-pivot-chip"
+        >
+          <span class="rt-pivot-chip-text">{{ rowCol }}</span>
+          <button
+            type="button"
+            class="rt-pivot-chip-remove"
+            :aria-label="`Remove row field ${rowCol}`"
+            title="Remove row field"
+            @click.stop="removePivotRow(rowCol)"
+          >×</button>
+        </span>
+        <AppSelect
+          v-if="availableRowFields.length"
+          class="rt-pivot-select"
+          :value="''"
+          aria-label="Add pivot row field"
+          @change="addPivotRow(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="" disabled>+ Row</option>
+          <option v-for="col in availableRowFields" :key="`addrow:${col}`" :value="col">{{ col }}</option>
+        </AppSelect>
+      </div>
+
+      <div class="rt-pivot-group">
+        <span class="rt-pivot-label">Columns</span>
+        <AppSelect
+          class="rt-pivot-select"
+          :value="pivot.column"
+          aria-label="Pivot column field"
+          @change="setPivotColumn(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">None</option>
+          <option v-for="col in columns" :key="`pcol:${col}`" :value="col">{{ col }}</option>
+        </AppSelect>
+      </div>
+
+      <div class="rt-pivot-group">
+        <span class="rt-pivot-label">Value</span>
+        <AppSelect
+          class="rt-pivot-select rt-pivot-agg-select"
+          :value="pivot.agg"
+          aria-label="Pivot aggregate"
+          @change="setPivotAgg(($event.target as HTMLSelectElement).value as PivotAgg)"
+        >
+          <option v-for="agg in PIVOT_AGGS" :key="`agg:${agg}`" :value="agg">{{ agg }}</option>
+        </AppSelect>
+        <AppSelect
+          class="rt-pivot-select"
+          :value="pivot.value"
+          aria-label="Pivot value field"
+          @change="setPivotValue(($event.target as HTMLSelectElement).value)"
+        >
+          <option value="">* (rows)</option>
+          <option v-for="col in columns" :key="`pval:${col}`" :value="col">{{ col }}</option>
+        </AppSelect>
+      </div>
+
+      <label class="rt-pivot-totals-toggle">
+        <input
+          type="checkbox"
+          :checked="pivot.showTotals"
+          @change="pivot.showTotals = ($event.target as HTMLInputElement).checked"
+        />
+        <span>Totals</span>
+      </label>
+
+      <span class="rt-spacer" />
+
+      <button
+        type="button"
+        class="rt-tool-btn rt-pivot-sql-btn"
+        :class="{ copied: copiedSql }"
+        title="Copy a DuckDB PIVOT query for the full dataset"
+        @click.stop="copyPivotSql"
+      >
+        {{ copiedSql ? 'Copied SQL' : 'Copy DuckDB PIVOT SQL' }}
+      </button>
+    </div>
+
+    <!-- Truncated sort/filter/pivot scope warning -->
     <div v-if="truncationScopeNotice" class="rt-trunc-notice" role="status">
       {{ truncationScopeNotice }}
     </div>
 
+    <!-- Pivot output column cap notice -->
+    <div v-if="pivotColCapNotice" class="rt-pivot-notice" role="status">
+      {{ pivotColCapNotice }}
+    </div>
+
+    <!-- Pivot table -->
+    <div v-if="pivot.enabled && pivotResult" class="rt-scroll">
+      <table ref="tableEl" class="rt-table rt-pivot-table" role="grid">
+        <thead>
+          <tr>
+            <th
+              v-for="(rowCol, rFieldIdx) in pivotResult.rowFields"
+              :key="`ph-row:${rowCol}:${rFieldIdx}`"
+              scope="col"
+              class="rt-pivot-row-head"
+              :aria-sort="pivotAriaSort(`row:${rFieldIdx}`)"
+            >
+              <button
+                type="button"
+                class="rt-sort-btn"
+                :class="{ sorted: pivot.sort?.target === `row:${rFieldIdx}` }"
+                :title="`Sort by ${rowCol}`"
+                @click.stop="togglePivotSort(`row:${rFieldIdx}`)"
+              >
+                <span class="col-name">{{ rowCol }}</span>
+                <span class="rt-sort-ind" aria-hidden="true">
+                  <template v-if="pivot.sort?.target === `row:${rFieldIdx}` && pivot.sort.dir === 'asc'">▲</template>
+                  <template v-else-if="pivot.sort?.target === `row:${rFieldIdx}` && pivot.sort.dir === 'desc'">▼</template>
+                </span>
+              </button>
+            </th>
+            <th
+              v-for="vCol in pivotResult.valueColumns"
+              :key="`ph-val:${vCol.key}`"
+              scope="col"
+              class="rt-pivot-val-head"
+              :class="{ 'is-null-head': vCol.isNull, 'is-other-head': vCol.isOther }"
+              :aria-sort="pivotAriaSort(`col:${vCol.key}`)"
+            >
+              <button
+                type="button"
+                class="rt-sort-btn rt-sort-btn-num"
+                :class="{ sorted: pivot.sort?.target === `col:${vCol.key}` }"
+                :title="`Sort by ${vCol.label}`"
+                @click.stop="togglePivotSort(`col:${vCol.key}`)"
+              >
+                <span class="col-name">{{ vCol.label }}</span>
+                <span class="rt-sort-ind" aria-hidden="true">
+                  <template v-if="pivot.sort?.target === `col:${vCol.key}` && pivot.sort.dir === 'asc'">▲</template>
+                  <template v-else-if="pivot.sort?.target === `col:${vCol.key}` && pivot.sort.dir === 'desc'">▼</template>
+                </span>
+              </button>
+            </th>
+            <th
+              v-if="showPivotRowTotal"
+              scope="col"
+              class="rt-pivot-total-head"
+              :aria-sort="pivotAriaSort('total')"
+            >
+              <button
+                type="button"
+                class="rt-sort-btn rt-sort-btn-num"
+                :class="{ sorted: pivot.sort?.target === 'total' }"
+                title="Sort by Total"
+                @click.stop="togglePivotSort('total')"
+              >
+                <span class="col-name">Total</span>
+                <span class="rt-sort-ind" aria-hidden="true">
+                  <template v-if="pivot.sort?.target === 'total' && pivot.sort.dir === 'asc'">▲</template>
+                  <template v-else-if="pivot.sort?.target === 'total' && pivot.sort.dir === 'desc'">▼</template>
+                </span>
+              </button>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-if="!pivotDisplayRows.length" class="rt-no-matches">
+            <td :colspan="Math.max(1, pivotGridCols)">
+              <span>{{ isFiltered ? 'No matching rows' : 'No rows to pivot' }}</span>
+              <button v-if="isFiltered" type="button" class="rt-reset-link" @click.stop="clearFilters">Clear filters</button>
+            </td>
+          </tr>
+          <tr v-for="(pRow, rIdx) in pivotDisplayRows" :key="pRow.key">
+            <td
+              v-for="(rv, rfIdx) in pRow.rowValues"
+              :key="`pr:${rIdx}:${rfIdx}`"
+              :data-row="rIdx"
+              :data-col="rfIdx"
+              :tabindex="activeCell.row === rIdx && activeCell.col === rfIdx ? 0 : -1"
+              class="rt-pivot-row-cell"
+              :class="{
+                'is-null': rv == null,
+                'is-copied': copiedCell?.row === rIdx && copiedCell?.colIndex === rfIdx,
+              }"
+              :title="`${formatCellText(rv)} — click to copy`"
+              @click="onPivotCellClick(rIdx, rfIdx, formatCellText(rv))"
+              @focus="activeCell = { row: rIdx, col: rfIdx }"
+              @keydown="onPivotCellKeydown($event, rIdx, rfIdx, formatCellText(rv))"
+            >{{ formatCellText(rv) }}</td>
+            <td
+              v-for="(val, vIdx) in pRow.cells"
+              :key="`pv:${rIdx}:${vIdx}`"
+              :data-row="rIdx"
+              :data-col="pivotResult.rowFields.length + vIdx"
+              :tabindex="activeCell.row === rIdx && activeCell.col === pivotResult.rowFields.length + vIdx ? 0 : -1"
+              class="rt-pivot-num"
+              :class="{
+                'is-empty': val === null,
+                'is-other': pivotResult.valueColumns[vIdx]?.isOther,
+                'is-copied': copiedCell?.row === rIdx && copiedCell?.colIndex === pivotResult.rowFields.length + vIdx,
+              }"
+              :title="val === null ? '' : `${formatPivotValue(val, pivotResult.agg)} — click to copy`"
+              @click="onPivotCellClick(rIdx, pivotResult.rowFields.length + vIdx, formatPivotValue(val, pivotResult.agg))"
+              @focus="activeCell = { row: rIdx, col: pivotResult.rowFields.length + vIdx }"
+              @keydown="onPivotCellKeydown($event, rIdx, pivotResult.rowFields.length + vIdx, formatPivotValue(val, pivotResult.agg))"
+            >{{ formatPivotValue(val, pivotResult.agg) }}</td>
+            <td
+              v-if="showPivotRowTotal"
+              :data-row="rIdx"
+              :data-col="pivotResult.rowFields.length + pivotResult.valueColumns.length"
+              :tabindex="activeCell.row === rIdx && activeCell.col === pivotResult.rowFields.length + pivotResult.valueColumns.length ? 0 : -1"
+              class="rt-pivot-num rt-pivot-total-cell"
+              :class="{
+                'is-empty': pRow.total === null,
+                'is-copied': copiedCell?.row === rIdx && copiedCell?.colIndex === pivotResult.rowFields.length + pivotResult.valueColumns.length,
+              }"
+              :title="pRow.total === null ? '' : `${formatPivotValue(pRow.total, pivotResult.agg)} — click to copy`"
+              @click="onPivotCellClick(rIdx, pivotResult.rowFields.length + pivotResult.valueColumns.length, formatPivotValue(pRow.total, pivotResult.agg))"
+              @focus="activeCell = { row: rIdx, col: pivotResult.rowFields.length + pivotResult.valueColumns.length }"
+              @keydown="onPivotCellKeydown($event, rIdx, pivotResult.rowFields.length + pivotResult.valueColumns.length, formatPivotValue(pRow.total, pivotResult.agg))"
+            >{{ formatPivotValue(pRow.total, pivotResult.agg) }}</td>
+          </tr>
+          <tr v-if="showPivotColTotals" class="rt-pivot-total-row">
+            <td
+              v-for="(_, rfIdx) in pivotResult.rowFields"
+              :key="`pt-lbl:${rfIdx}`"
+              :data-row="pivotDisplayRows.length"
+              :data-col="rfIdx"
+              :tabindex="activeCell.row === pivotDisplayRows.length && activeCell.col === rfIdx ? 0 : -1"
+              class="rt-pivot-row-cell rt-pivot-total-label"
+              @focus="activeCell = { row: pivotDisplayRows.length, col: rfIdx }"
+              @keydown="onPivotCellKeydown($event, pivotDisplayRows.length, rfIdx, rfIdx === 0 ? 'Total' : '')"
+            >{{ rfIdx === 0 ? 'Total' : '' }}</td>
+            <td
+              v-for="(cTot, vIdx) in pivotResult.columnTotals"
+              :key="`pt-val:${vIdx}`"
+              :data-row="pivotDisplayRows.length"
+              :data-col="pivotResult.rowFields.length + vIdx"
+              :tabindex="activeCell.row === pivotDisplayRows.length && activeCell.col === pivotResult.rowFields.length + vIdx ? 0 : -1"
+              class="rt-pivot-num rt-pivot-total-cell"
+              :class="{
+                'is-empty': cTot === null,
+                'is-copied': copiedCell?.row === pivotDisplayRows.length && copiedCell?.colIndex === pivotResult.rowFields.length + vIdx,
+              }"
+              :title="cTot === null ? '' : `${formatPivotValue(cTot, pivotResult.agg)} — click to copy`"
+              @click="onPivotCellClick(pivotDisplayRows.length, pivotResult.rowFields.length + vIdx, formatPivotValue(cTot, pivotResult.agg))"
+              @focus="activeCell = { row: pivotDisplayRows.length, col: pivotResult.rowFields.length + vIdx }"
+              @keydown="onPivotCellKeydown($event, pivotDisplayRows.length, pivotResult.rowFields.length + vIdx, formatPivotValue(cTot, pivotResult.agg))"
+            >{{ formatPivotValue(cTot, pivotResult.agg) }}</td>
+            <td
+              v-if="showPivotRowTotal"
+              :data-row="pivotDisplayRows.length"
+              :data-col="pivotResult.rowFields.length + pivotResult.valueColumns.length"
+              :tabindex="activeCell.row === pivotDisplayRows.length && activeCell.col === pivotResult.rowFields.length + pivotResult.valueColumns.length ? 0 : -1"
+              class="rt-pivot-num rt-pivot-total-cell rt-pivot-grand-total"
+              :class="{
+                'is-empty': pivotResult.grandTotal === null,
+                'is-copied': copiedCell?.row === pivotDisplayRows.length && copiedCell?.colIndex === pivotResult.rowFields.length + pivotResult.valueColumns.length,
+              }"
+              :title="pivotResult.grandTotal === null ? '' : `${formatPivotValue(pivotResult.grandTotal, pivotResult.agg)} — click to copy`"
+              @click="onPivotCellClick(pivotDisplayRows.length, pivotResult.rowFields.length + pivotResult.valueColumns.length, formatPivotValue(pivotResult.grandTotal, pivotResult.agg))"
+              @focus="activeCell = { row: pivotDisplayRows.length, col: pivotResult.rowFields.length + pivotResult.valueColumns.length }"
+              @keydown="onPivotCellKeydown($event, pivotDisplayRows.length, pivotResult.rowFields.length + pivotResult.valueColumns.length, formatPivotValue(pivotResult.grandTotal, pivotResult.agg))"
+            >{{ formatPivotValue(pivotResult.grandTotal, pivotResult.agg) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
     <!-- All columns hidden fallback -->
-    <div v-if="!visibleColumns.length && columns.length" class="rt-empty-state">
+    <div v-else-if="!visibleColumns.length && columns.length" class="rt-empty-state">
       <span>All columns are hidden.</span>
       <button type="button" class="rt-reset-link" @click.stop="showAllColumns">Show all columns</button>
     </div>
@@ -609,6 +1095,187 @@ onBeforeUnmount(() => {
   color: var(--warning, #d29922);
   background: rgba(210, 153, 34, 0.08);
   border-bottom: 1px solid rgba(210, 153, 34, 0.25);
+}
+
+.rt-pivot-notice {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.rt-pivot-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-1);
+  flex-shrink: 0;
+  font-size: 10.5px;
+}
+
+.rt-pivot-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rt-pivot-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.rt-pivot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 4px 1px 6px;
+  height: 20px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-primary);
+  max-width: 140px;
+}
+
+.rt-pivot-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rt-pivot-chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rt-pivot-chip-remove:hover {
+  color: var(--text-primary);
+}
+
+.rt-pivot-select {
+  height: 20px;
+  padding: 0 5px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  max-width: 130px;
+}
+
+.rt-pivot-agg-select {
+  max-width: 72px;
+}
+
+.rt-pivot-totals-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.rt-pivot-totals-toggle input {
+  accent-color: var(--accent);
+  margin: 0;
+  cursor: pointer;
+}
+
+.rt-pivot-sql-btn {
+  font-family: var(--font-sans);
+  font-weight: 500;
+  padding: 1px 7px;
+}
+
+.rt-pivot-sql-btn.copied {
+  color: var(--success);
+  border-color: var(--success);
+}
+
+.rt-pivot-table thead th.rt-pivot-val-head {
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+.rt-pivot-table thead th.rt-pivot-val-head .rt-sort-btn-num,
+.rt-pivot-table thead th.rt-pivot-total-head .rt-sort-btn-num {
+  justify-content: flex-end;
+}
+
+.rt-pivot-table thead th.is-null-head .col-name {
+  font-style: italic;
+}
+
+.rt-pivot-table thead th.is-other-head .col-name {
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.rt-pivot-table thead th.rt-pivot-total-head {
+  border-left: 1px solid var(--border);
+}
+
+.rt-pivot-table tbody td.rt-pivot-row-cell {
+  font-weight: 500;
+}
+
+.rt-pivot-table tbody td.rt-pivot-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.rt-pivot-table tbody td.is-empty {
+  cursor: default;
+}
+
+.rt-pivot-table tbody td.is-other {
+  color: var(--text-secondary);
+}
+
+.rt-pivot-table tbody td.rt-pivot-total-cell {
+  font-weight: 600;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+
+.rt-pivot-table tbody tr.rt-pivot-total-row td {
+  font-weight: 600;
+  border-top: 1px solid var(--border);
+  border-left: none;
+  background: var(--surface-1);
+}
+
+.rt-pivot-table tbody tr.rt-pivot-total-row td.rt-pivot-grand-total {
+  border-left: 1px solid var(--border);
+}
+
+.rt-pivot-table tbody tr.rt-pivot-total-row td.rt-pivot-total-label {
+  color: var(--text-secondary);
+  cursor: default;
 }
 
 .rt-scroll {
