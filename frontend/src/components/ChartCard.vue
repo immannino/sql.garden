@@ -24,6 +24,7 @@ import { formatDuration } from '../lib/duration'
 import { connectionKey } from '../lib/connection'
 import { ref, nextTick, watch, computed, watchEffect, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
+import { isReadOnly } from '../lib/sqlText'
 import * as Plot from '@observablehq/plot'
 import type { ChartNode, TableColumnConfig } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
@@ -939,7 +940,7 @@ async function downloadPng() {
 // Run All marks nodes stale: rerun now if mounted, or as soon as remounted.
 watch(() => isStale(props.node.id), (s) => { if (!supplied && s && takeStale(props.node.id)) void (props.node.sourceId ? runLinked() : runInline()) }, { immediate: true })
 
-watch(() => connectionKey(props.node.connection), () => { if (!supplied && !props.node.sourceId) runInline() })
+watch(() => connectionKey(props.node.connection), () => { if (!supplied && !props.node.sourceId && isReadOnly(props.node.sql)) runInline() })
 
 // ── Auto-run on mount ─────────────────────────────────────────────────────────
 function closeExportMenu() { showExportMenu.value = false }
@@ -952,12 +953,13 @@ onMounted(() => {
     if (queryResults[props.node.sourceId]) return
     // A query file's card waits for Run, so a chart of it doesn't run it either.
     const source = schemaStore.nodes.find((n) => n.id === props.node.sourceId)
-    if (source?.kind === 'query' && source.file) return
+    // Nor one that writes: showing a card must not change data.
+    if (source?.kind === 'query' && (source.file || !isReadOnly(source.sql))) return
     if (isAppReady.value) { runLinked(); return }
     stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; runLinked() } })
     return
   }
-  if (!props.node.sql.trim()) return
+  if (!isReadOnly(props.node.sql)) return
   // Remounted after viewport culling / LOD: reuse the result for unchanged SQL.
   const cached = chartResults[props.node.id]
   if (cached && !cached.error && !cached.isRunning && cached.sql === cacheKey()) return
