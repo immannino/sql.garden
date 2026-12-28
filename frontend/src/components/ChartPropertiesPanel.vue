@@ -269,6 +269,14 @@ const FORMAT_TYPES: { value: ColumnFormatType; label: string }[] = [
   { value: 'text',     label: 'Text' },
 ]
 
+const NUMBER_FORMATS = FORMAT_TYPES.filter((f) => f.value !== 'date' && f.value !== 'text')
+
+/** An empty box leaves the format's own number of decimals. */
+function decimalsFrom(e: Event): number | undefined {
+  const text = (e.target as HTMLInputElement).value
+  return text === '' ? undefined : Math.max(0, Math.min(6, Math.round(+text)))
+}
+
 const DATE_PATTERNS: { value: DatePattern; label: string }[] = [
   { value: 'date',     label: 'Local date' },
   { value: 'datetime', label: 'Local datetime' },
@@ -581,6 +589,41 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               @input="update({ chartLabel: ($event.target as HTMLInputElement).value || undefined })"
             />
           </div>
+          <template v-if="node.yColumn">
+            <div class="col-row">
+              <label>Format</label>
+              <AppSelect
+                :value="getColConfig(node.yColumn).formatType ?? 'auto'"
+                @change="setColConfig(node.yColumn, { formatType: ($event.target as HTMLSelectElement).value as ColumnFormatType, decimals: undefined })"
+              >
+                <option v-for="ft in NUMBER_FORMATS" :key="ft.value" :value="ft.value">{{ ft.label }}</option>
+              </AppSelect>
+            </div>
+            <div v-if="getColConfig(node.yColumn).formatType === 'currency'" class="col-row">
+              <label>Symbol</label>
+              <input
+                type="text" maxlength="4" class="text-input"
+                :value="getColConfig(node.yColumn).currencySymbol ?? '$'"
+                @input="setColConfig(node.yColumn, { currencySymbol: ($event.target as HTMLInputElement).value || '$' })"
+              />
+            </div>
+            <div class="col-row">
+              <label>Decimals</label>
+              <input
+                type="number" min="0" max="6" class="text-input" placeholder="auto"
+                :value="getColConfig(node.yColumn).decimals ?? ''"
+                @input="setColConfig(node.yColumn, { decimals: decimalsFrom($event) })"
+              />
+            </div>
+            <label v-if="getColConfig(node.yColumn).formatType !== 'percent'" class="col-row">
+              <span>Compact (1.2M)</span>
+              <input
+                type="checkbox"
+                :checked="getColConfig(node.yColumn).compact ?? false"
+                @change="setColConfig(node.yColumn, { compact: ($event.target as HTMLInputElement).checked || undefined })"
+              />
+            </label>
+          </template>
           <div v-if="!availableColumns.length" class="pp-hint">Run a query to see columns</div>
         </section>
 
@@ -771,6 +814,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                     :value="getColConfig(col).decimals ?? (getColConfig(col).formatType === 'currency' ? 2 : 0)"
                     @input="setColConfig(col, { decimals: Math.max(0, Math.min(6, +($event.target as HTMLInputElement).value)) })"
                   />
+                  <label v-if="getColConfig(col).formatType !== 'percent'" class="tcol-sub-label">
+                    <input
+                      type="checkbox"
+                      :checked="getColConfig(col).compact ?? false"
+                      @change="setColConfig(col, { compact: ($event.target as HTMLInputElement).checked || undefined })"
+                    />
+                    Compact
+                  </label>
                   <template v-if="getColConfig(col).formatType === 'currency'">
                     <label class="tcol-sub-label">Symbol</label>
                     <input

@@ -43,7 +43,7 @@ func chartSettingProps() map[string]any {
 				"color": str("Badge colour as #rrggbb (default grey)"),
 			},
 		}},
-		"table_columns": map[string]any{"type": "array", "description": "table: settings for the columns that need any; unlisted columns show as they are", "items": map[string]any{
+		"table_columns": map[string]any{"type": "array", "description": "table: settings for the columns that need any; unlisted columns show as they are. number: the value column's entry sets how the big figure is formatted", "items": map[string]any{
 			"type": "object", "required": []string{"column"}, "properties": map[string]any{
 				"column":          str("Result column name"),
 				"label":           str("Heading to show instead"),
@@ -51,6 +51,7 @@ func chartSettingProps() map[string]any {
 				"format":          format,
 				"decimals":        map[string]any{"type": "integer", "description": "Decimal places for number, currency and percent"},
 				"currency_symbol": str("Default $"),
+				"compact":         map[string]any{"type": "boolean", "description": "number and currency: shorten large values (1.2M)"},
 				"date_pattern":    stringListArg(workspace.TableDates),
 				"align":           stringListArg(workspace.TableAligns),
 			},

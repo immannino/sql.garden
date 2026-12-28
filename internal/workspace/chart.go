@@ -29,6 +29,7 @@ type TableColumn struct {
 	FormatType     string `json:"formatType,omitempty"`
 	Decimals       *int   `json:"decimals,omitempty"`
 	CurrencySymbol string `json:"currencySymbol,omitempty"`
+	Compact        bool   `json:"compact,omitempty"`
 	DatePattern    string `json:"datePattern,omitempty"`
 	Align          string `json:"align,omitempty"`
 }
@@ -69,6 +70,7 @@ type chartSettingArgs struct {
 		Format         string `json:"format"`
 		Decimals       *int   `json:"decimals"`
 		CurrencySymbol string `json:"currency_symbol"`
+		Compact        bool   `json:"compact"`
 		DatePattern    string `json:"date_pattern"`
 		Align          string `json:"align"`
 	} `json:"table_columns"`
@@ -124,7 +126,7 @@ func ParseChartSettings(raw []byte, strict bool) (ChartSettings, error) {
 		}
 		out.TableColumnConfigs[c.Column] = TableColumn{
 			Label: c.Label, Hidden: c.Hidden, FormatType: c.Format, Decimals: c.Decimals,
-			CurrencySymbol: c.CurrencySymbol, DatePattern: c.DatePattern, Align: c.Align,
+			CurrencySymbol: c.CurrencySymbol, Compact: c.Compact, DatePattern: c.DatePattern, Align: c.Align,
 		}
 	}
 	return out, nil

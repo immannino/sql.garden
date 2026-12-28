@@ -80,7 +80,7 @@ For more room, click **Preview** in the sidebar (or right-click → **Edit with 
 
 | Type | Value | Best for |
 |------|-------|----------|
-| Number | `number` | Single key metric displayed as a large number (first row only) |
+| Number | `number` | Single key metric displayed as a large number (first row only). **Format** shows it as a number, currency or percent (a ratio: `0.42` is 42%), with a chosen symbol and decimals, or compact (`1.2M`) |
 | Badge | `boolean` | Green/red status badge driven by a boolean or truthy value |
 | Status | `conditional` | Color-coded badge driven by custom match rules evaluated top-to-bottom |
 
