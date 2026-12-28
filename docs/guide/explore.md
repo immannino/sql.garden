@@ -4,7 +4,7 @@ The Explore tab lets you work with queries, tables, and charts in tiled panes al
 
 ## Adding cards from a canvas
 
-Right-click a query or chart card and choose **Add to Explore tab** to show it in the tab you last used. With several selected, **New Explore tab with … cards** lays them out in a tab of their own. A [template](/guide/templates) can also come with Explore tabs, and an agent can make one over [MCP](/mcp/tools#add-explore-tab) or from the assistant. Tabs are kept on this computer: they aren't written to the workspace folder, so they aren't shared with it.
+Right-click a query or chart card and choose **Add to Explore tab** to show it in the tab you last used. With several selected, **New Explore tab with … cards** lays them out in a tab of their own. A [template](/guide/templates) can also come with Explore tabs, and an agent can make one over [MCP](/mcp/tools#add-explore-tab) or from the assistant. Tabs are saved with your canvases. In a [workspace folder](/guide/workspaces) each is a file in `explore/`, so committing the folder shares them; `garden.yml` keeps their order, and which tab you're looking at stays on your computer. That includes the SQL typed into query panes. Typed filter values are never written. SQL that arrives in a tab file is shown for [review](/guide/workspaces) before it can run, like a card's. A tab you haven't touched isn't saved.
 
 ## Panes
 

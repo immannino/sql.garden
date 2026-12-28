@@ -99,7 +99,20 @@ func Write(dir string, st State, opts WriteOptions) error {
 			active = folders[i]
 		}
 	}
-	if err := writeYAML(filepath.Join(dir, "garden.yml"), gardenNode(opts.Name, folders, active)); err != nil {
+	var tabFiles []string
+	if st.ExploreTabs != nil {
+		names, err := writeExplore(dir, st.ExploreTabs)
+		if err != nil {
+			return err
+		}
+		tabFiles = names
+	} else if b, err := os.ReadFile(filepath.Join(dir, "garden.yml")); err == nil {
+		var old gardenFile
+		if yaml.Unmarshal(b, &old) == nil {
+			tabFiles = old.Explore
+		}
+	}
+	if err := writeYAML(filepath.Join(dir, "garden.yml"), gardenNode(opts.Name, folders, active, tabFiles)); err != nil {
 		return err
 	}
 
@@ -450,7 +463,7 @@ func writeYAML(path string, n *yaml.Node) error {
 	return writeFileAtomic(path, b)
 }
 
-func gardenNode(name string, folders []string, active string) *yaml.Node {
+func gardenNode(name string, folders []string, active string, tabs []string) *yaml.Node {
 	list := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
 	for _, f := range folders {
 		list.Content = append(list.Content, scalar(f))
@@ -463,6 +476,13 @@ func gardenNode(name string, folders []string, active string) *yaml.Node {
 	)
 	if active != "" {
 		m.Content = append(m.Content, scalar("active"), scalar(active))
+	}
+	if len(tabs) > 0 {
+		files := &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+		for _, t := range tabs {
+			files.Content = append(files.Content, scalar(t))
+		}
+		m.Content = append(m.Content, scalar("explore"), files)
 	}
 	return m
 }
@@ -637,6 +657,7 @@ This folder is a sql.garden workspace. You can read and edit it directly.
 
 - ` + "`garden.yml`" + `: format version, workspace name, canvas folders in tab order.
 - ` + "`canvases/<folder>/canvas.yml`" + `: the canvas id and name, node ` + "`order`" + ` (the document's reading order when ` + "`manual_order: true`" + `, otherwise position decides), and one layout line per node (x, y, w, h, color). Sections are layout entries with a ` + "`section:`" + ` name.
+- ` + "`explore/<name>.yml`" + `: one saved Explore tab each: its tiled layout (` + "`tree`" + `) and what each pane holds (` + "`panes`" + `). ` + "`garden.yml`" + ` lists them in tab order.
 - ` + "`canvases/<folder>/nodes/`" + `: one file per node, named ` + "`<slug>.<kind>.<ext>`" + `:
   - ` + "`*.query.sql`" + `: SQL, with ` + "`-- id:`" + ` / ` + "`-- name:`" + ` header lines.
     Variables are ` + "`$1`" + `, ` + "`$name`" + `, ` + "`@name`" + ` or ` + "`sqlc.arg(name)`" + `; give one a default with a

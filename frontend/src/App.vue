@@ -13,6 +13,7 @@ import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
+import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
 import { isDocumentView, loadCanvasViews, removeCanvasView, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
 import { paneState, useExplore } from './composables/useExplore'
@@ -223,8 +224,9 @@ async function takeWorkspaceReview() {
   const { TakeWorkspaceReview } = await import('../bindings/sql.garden/app')
   const review = await TakeWorkspaceReview()
   if (!review) return
-  const canvases: { nodes?: unknown[] }[] = JSON.parse(review.state).canvases ?? []
-  const nodes = cleanNodes(canvases.flatMap((c) => c.nodes ?? []))
+  const state = JSON.parse(review.state)
+  const canvases: { nodes?: unknown[] }[] = state.canvases ?? []
+  const nodes = cleanNodes([...canvases.flatMap((c) => c.nodes ?? []), ...exploreCode(state.exploreTabs)])
   workspaceReview.value = { id: review.id, path: review.path, nodes }
   if (!codeItems(nodes).length) approveWorkspaceReview() // nothing to show
 }
@@ -2075,6 +2077,8 @@ onMounted(async () => {
 
   await queryPanelRef.value?.refreshStats().catch((e) => console.warn('[sql.garden] refreshStats failed:', e))
   if (loadedOk) startAutoSave()
+  // A layout taken over from this machine is written out at once.
+  if (loadedOk && explore.takeAdopted()) flushCanvas().catch(console.warn)
   markAppReady()
   if (loadedOk) {
     canvasReady = true

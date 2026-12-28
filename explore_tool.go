@@ -50,5 +50,9 @@ func toolAddExploreTab(input map[string]any, actions *[]CanvasAction) string {
 	}
 	dashboard, _ := input["dashboard"].(bool)
 	*actions = append(*actions, CanvasAction{Type: "add_explore_tab", Name: name, Rows: rows, Dashboard: dashboard})
-	return fmt.Sprintf("Added Explore tab %q with %d cards", name, len(seen))
+	cards := "cards"
+	if len(seen) == 1 {
+		cards = "card"
+	}
+	return fmt.Sprintf("Added Explore tab %q with %d %s", name, len(seen), cards)
 }

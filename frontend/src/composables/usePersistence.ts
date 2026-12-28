@@ -117,6 +117,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     return JSON.stringify({
       version: 2,
       activeCanvasId: schemaStore.activeCanvasId,
+      exploreTabs: useExplore().snapshot(),
       canvases: canvases.map(tab => ({
         id: tab.id,
         name: tab.name,
@@ -280,6 +281,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
       schemaStore.switchCanvas(saved.activeCanvasId ?? tabs[0].id)
       schemaStore.resetHistory() // restoring isn't an edit: ⌘Z shouldn't remove restored nodes
       schemaStore.setColorCursor(totalNodes)
+      useExplore().restoreTabs(saved.exploreTabs)
       // A template's own Explore tabs.
       if (Array.isArray(saved.explore)) useExplore().offer(saved.explore)
       return totalNodes > 0

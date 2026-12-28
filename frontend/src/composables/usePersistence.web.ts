@@ -1,3 +1,4 @@
+import { useExplore } from './useExplore'
 import { toRaw } from 'vue'
 import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
 import { useSchemaStore } from '../stores/schema'
@@ -63,6 +64,7 @@ export function usePersistenceWeb() {
     return JSON.stringify({
       version: 2,
       activeCanvasId: schemaStore.activeCanvasId,
+      exploreTabs: useExplore().snapshot(),
       canvases: canvases.map(tab => ({
         id: tab.id,
         name: tab.name,
@@ -193,6 +195,7 @@ export function usePersistenceWeb() {
         total += entries.length
       }
       schemaStore.switchCanvas(saved.activeCanvasId ?? tabs[0].id)
+      useExplore().restoreTabs(saved.exploreTabs)
       schemaStore.resetHistory() // restoring isn't an edit: ⌘Z shouldn't remove restored nodes
       schemaStore.setColorCursor(total)
       return total > 0

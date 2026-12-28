@@ -31,6 +31,9 @@ type State struct {
 	Canvases       []Canvas `json:"canvases"`
 	// Explore is a template's starting Explore tabs; the app keeps the user's own.
 	Explore []ExploreLayout `json:"explore,omitempty"`
+	// ExploreTabs are the saved Explore tabs. nil says nothing about them;
+	// empty says there are none.
+	ExploreTabs []Node `json:"exploreTabs"`
 }
 
 // ExploreLayout is one Explore tab made of canvas cards: rows of node ids,
