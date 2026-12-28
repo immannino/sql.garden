@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasNode } from '../stores/schema'
+import { planGroup, planMove, type OutlineTarget } from './outline'
 import { documentOutline } from './documentOrder'
-import { planMove, type OutlineTarget } from './outline'
+import { outlineTree } from './report'
 
 const note = (id: string, x: number, y: number): CanvasNode =>
   ({ color: '#000', kind: 'markdown', id, name: id, x, y, w: 200, h: 100, content: '' })
@@ -11,8 +12,10 @@ const section = (id: string, x: number, y: number): CanvasNode =>
 // a, then section s holding b and c, then d.
 const nodes = [note('d', 0, 900), section('s', 0, 200), note('c', 10, 360), note('a', 0, 0), note('b', 10, 220)]
 const move = (dragId: string, target: OutlineTarget) => {
-  const m = planMove(documentOutline(nodes), dragId, target)
-  return m && { ids: m.nodes.map((n) => n.id).join(' '), joins: m.joins, leaves: m.leaves }
+  const m = planMove(outlineTree(nodes), [dragId], target)
+  if (!m) return null
+  const to = m.moved.find((x) => x.id === dragId)
+  return { ids: m.nodes.map((n) => n.id).join(' '), joins: to?.to ?? null, leaves: !!to && to.to === null }
 }
 
 describe('planMove', () => {
@@ -62,5 +65,42 @@ describe('documentOutline with a sidebar order', () => {
 
   it('puts a section where the first of it or its cards is', () => {
     expect(ids(nodes, true)).toBe('d s c b a')
+  })
+})
+
+describe('sections inside sections', () => {
+  const box = (id: string, x: number, y: number, w: number, h: number): CanvasNode =>
+    ({ color: '#000', kind: 'section', id, name: id, x, y, w, h })
+  const nested = [box('outer', 0, 0, 600, 600), box('inner', 20, 200, 300, 200), note('top', 20, 40), note('deep', 30, 250)]
+  const show = (items: ReturnType<typeof outlineTree>): string =>
+    items.map((i) => i.node.id + (i.children.length ? `(${show(i.children)})` : '')).join(' ')
+
+  it('nests by what lies inside what', () => {
+    expect(show(outlineTree(nested))).toBe('outer(top inner(deep))')
+    expect(documentOutline(nested).map((b) => [b.section?.id ?? null, b.depth, b.nodes.map((n) => n.id).join()]))
+      .toEqual([['outer', 0, 'top'], ['inner', 1, 'deep']])
+  })
+
+  it('returns to the outer heading\'s depth after an inner one', () => {
+    const after = [...nested, note('tail', 20, 450)]
+    expect(documentOutline(after).map((b) => [b.section?.id ?? null, b.depth, b.nodes.map((n) => n.id).join()]))
+      .toEqual([['outer', 0, 'top'], ['inner', 1, 'deep'], [null, 1, 'tail']])
+  })
+
+  it('moves a section into another, but not into itself', () => {
+    expect(planMove(outlineTree(nested), ['outer'], { id: 'inner', place: 'into' })).toBeNull()
+    expect(planMove(outlineTree(nested), ['inner'], { id: 'outer', place: 'before' })?.moved).toEqual([{ id: 'inner', to: null }])
+  })
+
+  it('moves several at once, in the order they were in', () => {
+    const m = planMove(outlineTree(nested), ['deep', 'top'], { id: 'outer', place: 'before' })
+    expect(m?.nodes.map((n) => n.id)).toEqual(['top', 'deep', 'outer', 'inner'])
+  })
+
+  it('groups where the topmost chosen row is', () => {
+    const made = box('g', 0, 0, 0, 0) as Extract<CanvasNode, { kind: 'section' }>
+    const plan = planGroup(outlineTree(nested), ['deep', 'top'], made)
+    expect(plan?.parent?.id).toBe('outer')
+    expect(plan?.nodes.map((n) => n.id)).toEqual(['outer', 'g', 'top', 'deep', 'inner'])
   })
 })

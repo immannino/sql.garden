@@ -61,38 +61,65 @@ export function readingOrder<T extends { x: number; y: number }>(items: readonly
   return out
 }
 
+/** A card, or a section with what's directly in it. */
+export interface OutlineItem {
+  node: CanvasNode
+  children: OutlineItem[]
+}
+
 /**
- * Report blocks: sections (with their members) and loose nodes. In reading
- * order (by position), or with `manual` in the order of `nodes`, which is the
- * order the user arranged in the sidebar.
+ * The canvas as nested sections and cards. In reading order (by position), or
+ * with `manual` in the order of `nodes`, which is the order the user arranged
+ * in the sidebar.
  */
-export function reportOutline(nodes: readonly CanvasNode[], manual = false): { section: SectionNode | null; nodes: CanvasNode[] }[] {
+export function outlineTree(nodes: readonly CanvasNode[], manual = false): OutlineItem[] {
   const list = [...nodes]
   const membership = sectionMembership(list)
   const inSection = new Set([...membership.values()].flat())
+  const byId = new Map(list.map((n) => [n.id, n]))
+  const index = new Map(list.map((n, i) => [n.id, i]))
+  // A section sits where the first of it or its contents does.
+  const first = (n: CanvasNode): number =>
+    Math.min(index.get(n.id)!, ...(membership.get(n.id) ?? []).map((id) => first(byId.get(id)!)))
   const place = (n: CanvasNode): Placed => {
     const b = getNodeCanvasBounds(n)
     return { node: n, x: b.x, y: b.y }
   }
-  const index = new Map(list.map((n, i) => [n.id, i]))
-  // A section sits where the first of it or its cards does.
-  const first = (n: CanvasNode) => Math.min(index.get(n.id)!, ...(membership.get(n.id) ?? []).map((id) => index.get(id)!))
   const arrange = (items: CanvasNode[]) =>
     manual ? [...items].sort((a, b) => first(a) - first(b)) : readingOrder(items.map(place)).map((p) => p.node)
-  const top = arrange(list.filter((n) => n.kind === 'section' || !inSection.has(n.id)))
-  const byId = new Map(list.map((n) => [n.id, n]))
-  const blocks: { section: SectionNode | null; nodes: CanvasNode[] }[] = []
-  for (const node of top) {
-    if (node.kind === 'section') {
-      const members = (membership.get(node.id) ?? []).map((id) => byId.get(id)!).filter(Boolean)
-      blocks.push({ section: node, nodes: arrange(members) })
-    } else {
+  const item = (node: CanvasNode): OutlineItem => ({
+    node,
+    children: arrange((membership.get(node.id) ?? []).map((id) => byId.get(id)!)).map(item),
+  })
+  return arrange(list.filter((n) => !inSection.has(n.id))).map(item)
+}
+
+/** A heading with its cards, or a run of cards under none of its own. */
+export interface ReportBlock {
+  section: SectionNode | null
+  nodes: CanvasNode[]
+  /** How many sections this is inside. */
+  depth: number
+}
+
+/** The outline as a flat run of blocks, for the report and Document view. */
+export function reportOutline(nodes: readonly CanvasNode[], manual = false): ReportBlock[] {
+  const blocks: ReportBlock[] = []
+  const walk = (items: OutlineItem[], depth: number) => {
+    for (const { node, children } of items) {
+      if (node.kind === 'section') {
+        blocks.push({ section: node, nodes: [], depth })
+        walk(children, depth + 1)
+        continue
+      }
+      // Join the heading just above, or a run of cards at the same depth.
       const last = blocks[blocks.length - 1]
-      if (last && !last.section) last.nodes.push(node)
-      else blocks.push({ section: null, nodes: [node] })
+      if (last && last.depth === (last.section ? depth - 1 : depth)) last.nodes.push(node)
+      else blocks.push({ section: null, nodes: [node], depth })
     }
   }
-  return blocks.filter((b) => b.section || b.nodes.length)
+  walk(outlineTree(nodes, manual), 0)
+  return blocks
 }
 
 export function escapeHtml(s: string): string {
@@ -167,6 +194,7 @@ header p { margin: 0 0 16px; color: #656d76; font-size: 13px; }
 h2 { font-size: 21px; margin: 36px 0 12px; padding-bottom: 4px; border-bottom: 1px solid #eaeef2; }
 h3 { font-size: 16px; margin: 24px 0 8px; }
 .block { break-inside: avoid; }
+section section { margin-left: 20px; }
 .note h1 { font-size: 22px; } .note h2 { font-size: 19px; border: 0; margin-top: 16px; }
 .muted { color: #656d76; font-size: 12px; margin: 4px 0; }
 .error { color: #cf222e; font-family: ui-monospace, monospace; font-size: 12px; }
@@ -187,10 +215,17 @@ footer { margin-top: 48px; color: #8c959f; font-size: 11px; }
 
 /** The whole report page. Scripts can't run in it (CSP), whatever the notes or charts contain. */
 export function buildReport(input: ReportInput): string {
-  const sections = reportOutline(input.nodes, input.manualOrder).map(({ section, nodes }) => {
-    const body = nodes.map((n) => nodeHtml(n, input)).filter(Boolean).map((h) => `<div class="block">${h}</div>`).join('\n')
-    return section ? `<section><h2>${escapeHtml(section.name)}</h2>\n${body}</section>` : body
-  }).join('\n')
+  // Sections are nested as they are on the canvas, so what follows an inner
+  // one reads as part of the outer one.
+  const render = (items: OutlineItem[], depth: number): string => items.map(({ node, children }) => {
+    if (node.kind === 'section') {
+      const level = Math.min(2 + depth, 4)
+      return `<section><h${level}>${escapeHtml(node.name)}</h${level}>\n${render(children, depth + 1)}</section>`
+    }
+    const html = nodeHtml(node, input)
+    return html ? `<div class="block">${html}</div>` : ''
+  }).filter(Boolean).join('\n')
+  const sections = render(outlineTree(input.nodes, input.manualOrder), 0)
   const when = input.generatedAt.toLocaleString()
   return `<!DOCTYPE html>
 <html lang="en">

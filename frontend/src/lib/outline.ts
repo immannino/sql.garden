@@ -1,86 +1,93 @@
-// Moving cards and sections around the sidebar outline (the document's order).
+// Moving and grouping cards and sections in the sidebar outline (the
+// document's order). A group is a section, and sections can hold sections.
 
 import type { CanvasNode, SectionNode } from '../stores/schema'
-import type { DocumentSection } from './documentOrder'
+import type { OutlineItem } from './report'
 
-/** Where a dragged row was dropped. `into` is only meaningful on a section. */
+/** Where dragged rows were dropped. `into` is only meaningful on a section. */
 export interface OutlineTarget {
   /** null: the end of the list, outside any section. */
   id: string | null
   place: 'before' | 'after' | 'into'
 }
 
-export interface OutlineMove {
-  /** Every node, in the new order: each section followed by its cards. */
+export interface OutlineChange {
+  /** Every node, in the new order: each section followed by its contents. */
   nodes: CanvasNode[]
-  /** The section the card moved into, if it wasn't in it before. */
-  joins: string | null
-  /** The card left its section and is in none. */
-  leaves: boolean
+  /** What ended up in a different section, and which (null: none). */
+  moved: { id: string; to: string | null }[]
 }
 
-interface Item {
-  head: CanvasNode
-  members: CanvasNode[]
+export const flatten = (items: readonly OutlineItem[]): CanvasNode[] =>
+  items.flatMap((i) => [i.node, ...flatten(i.children)])
+
+interface Spot {
+  item: OutlineItem
+  list: OutlineItem[]
+  parent: SectionNode | null
 }
 
-/** Sections and loose cards, one entry each. */
-export function outlineItems(blocks: readonly DocumentSection[]): Item[] {
-  return blocks.flatMap((b): Item[] =>
-    b.section ? [{ head: b.section, members: [...b.nodes] }] : b.nodes.map((head) => ({ head, members: [] })),
-  )
+const clone = (items: readonly OutlineItem[]): OutlineItem[] =>
+  items.map((i) => ({ node: i.node, children: clone(i.children) }))
+
+function spots(items: OutlineItem[], parent: SectionNode | null = null): Spot[] {
+  return items.flatMap((item) => [
+    { item, list: items, parent },
+    ...spots(item.children, item.node.kind === 'section' ? item.node : null),
+  ])
 }
 
-const flatten = (items: readonly Item[]) => items.flatMap((i) => [i.head, ...i.members])
+/** The chosen rows, top first, leaving out any inside another chosen one. */
+export function outermost(tree: readonly OutlineItem[], ids: ReadonlySet<string>): OutlineItem[] {
+  return tree.flatMap((i) => (ids.has(i.node.id) ? [i] : outermost(i.children, ids)))
+}
 
-const sectionOf = (items: readonly Item[], id: string): SectionNode | null =>
-  (items.find((i) => i.members.some((m) => m.id === id))?.head as SectionNode | undefined) ?? null
+const holds = (item: OutlineItem, id: string): boolean => item.node.id === id || item.children.some((c) => holds(c, id))
 
 /** The outline after a drop, or null if nothing would change. */
-export function planMove(blocks: readonly DocumentSection[], dragId: string, target: OutlineTarget): OutlineMove | null {
-  if (target.id === dragId) return null
-  const items = outlineItems(blocks)
-  const before = flatten(items)
-  const node = before.find((n) => n.id === dragId)
-  if (!node) return null
-  const from = sectionOf(items, dragId)
+export function planMove(tree: readonly OutlineItem[], dragIds: readonly string[], target: OutlineTarget): OutlineChange | null {
+  const work = clone(tree)
+  const dragged = outermost(work, new Set(dragIds))
+  // Nothing can be dropped on itself or inside itself.
+  if (!dragged.length || (target.id !== null && dragged.some((d) => holds(d, target.id!)))) return null
 
-  let dragged: Item
-  const own = items.findIndex((i) => i.head.id === dragId)
-  if (own >= 0) {
-    // A section takes its cards with it, so it can't be dropped on one of them.
-    if (items[own].members.some((m) => m.id === target.id)) return null
-    dragged = items.splice(own, 1)[0]
-  } else {
-    const host = items.find((i) => i.head.id === from!.id)!
-    host.members = host.members.filter((m) => m.id !== dragId)
-    dragged = { head: node, members: [] }
-  }
+  const before = flatten(work)
+  const from = new Map(spots(work).map((s) => [s.item.node.id, s.parent?.id ?? null]))
+  for (const spot of spots(work).filter((s) => dragged.includes(s.item))) spot.list.splice(spot.list.indexOf(spot.item), 1)
 
-  const isSection = node.kind === 'section'
-  const offset = target.place === 'before' ? 0 : 1
   if (target.id === null) {
-    items.push(dragged)
+    work.push(...dragged)
   } else {
-    const at = items.findIndex((i) => i.head.id === target.id)
-    if (at >= 0) {
-      if (target.place === 'into' && !isSection && items[at].head.kind === 'section') items[at].members.unshift(node)
-      else items.splice(at + offset, 0, dragged)
-    } else {
-      const host = items.findIndex((i) => i.members.some((m) => m.id === target.id))
-      if (host < 0) return null
-      // Sections don't nest: one dropped on a card goes beside that card's section.
-      if (isSection) items.splice(host + offset, 0, dragged)
-      else {
-        const members = items[host].members
-        members.splice(members.findIndex((m) => m.id === target.id) + offset, 0, node)
-      }
-    }
+    const at = spots(work).find((s) => s.item.node.id === target.id)
+    if (!at) return null
+    if (target.place === 'into' && at.item.node.kind === 'section') at.item.children.unshift(...dragged)
+    else at.list.splice(at.list.indexOf(at.item) + (target.place === 'before' ? 0 : 1), 0, ...dragged)
   }
 
-  const nodes = flatten(items)
-  const to = sectionOf(items, dragId)
-  const sameOrder = nodes.every((n, i) => n.id === before[i].id)
-  if (sameOrder && to?.id === from?.id) return null
-  return { nodes, joins: to && to.id !== from?.id ? to.id : null, leaves: !!from && !to }
+  const nodes = flatten(work)
+  const moved = spots(work)
+    .filter((s) => dragged.includes(s.item) && (s.parent?.id ?? null) !== from.get(s.item.node.id))
+    .map((s) => ({ id: s.item.node.id, to: s.parent?.id ?? null }))
+  if (!moved.length && nodes.every((n, i) => n.id === before[i].id)) return null
+  return { nodes, moved }
+}
+
+export interface GroupPlan {
+  nodes: CanvasNode[]
+  /** What goes in the new section, top first. */
+  members: OutlineItem[]
+  /** The section the new one is made in. */
+  parent: SectionNode | null
+}
+
+/** Puts the chosen rows in a new section where the topmost of them is. */
+export function planGroup(tree: readonly OutlineItem[], ids: readonly string[], section: SectionNode): GroupPlan | null {
+  const work = clone(tree)
+  const members = outermost(work, new Set(ids))
+  if (!members.length) return null
+  const at = spots(work).find((s) => s.item === members[0])!
+  const index = at.list.indexOf(at.item)
+  for (const spot of spots(work).filter((s) => members.includes(s.item))) spot.list.splice(spot.list.indexOf(spot.item), 1)
+  at.list.splice(index, 0, { node: section, children: members })
+  return { nodes: flatten(work), members, parent: at.parent }
 }

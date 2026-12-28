@@ -13,7 +13,7 @@ describe('sectionMembership', () => {
     const nodes = [section('outer', 0, 0, 1000, 1000), section('inner', 100, 100, 400, 400), md('a', 150, 150), md('b', 600, 600), md('c', 2000, 2000)]
     const m = sectionMembership(nodes)
     expect(m.get('inner')).toEqual(['a'])
-    expect(m.get('outer')).toEqual(['b'])
+    expect(m.get('outer')).toEqual(['inner', 'b']) // a smaller section is in it too
     expect([...m.values()].flat()).not.toContain('c')
   })
 })

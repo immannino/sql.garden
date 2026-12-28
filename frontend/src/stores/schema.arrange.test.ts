@@ -64,3 +64,69 @@ describe('arrange', () => {
     expect(ids(store)).toBe('s b a s2')
   })
 })
+
+describe('group', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  const note = (store: ReturnType<typeof useSchemaStore>, id: string, x: number, y: number) =>
+    store.addMarkdownNode({ id, name: id, x, y, w: 200, h: 100, content: '' })
+  const held = (store: ReturnType<typeof useSchemaStore>, id: string) => sectionMembership(store.nodes).get(id)
+  const boxOf = (store: ReturnType<typeof useSchemaStore>, id: string) => at(store, id) as { x: number; y: number; w: number; h: number }
+
+  it('draws a section around cards that can stay where they are', () => {
+    const store = useSchemaStore()
+    note(store, 'a', 100, 100)
+    note(store, 'b', 100, 240)
+    note(store, 'c', 900, 100)
+    const id = store.group(['a', 'b'])!
+    expect(held(store, id)).toEqual(['a', 'b'])
+    expect([at(store, 'a').y, at(store, 'b').y]).toEqual([100, 240])
+    expect(at(store, id).name).toBe('Group')
+    expect(ids(store)).toBe(`${id} a b c`)
+  })
+
+  it('gathers cards when a box round them would take in others', () => {
+    const store = useSchemaStore()
+    note(store, 'a', 0, 0)
+    note(store, 'between', 0, 200)
+    note(store, 'b', 0, 400)
+    const id = store.group(['a', 'b'])!
+    expect(held(store, id)).toEqual(['a', 'b'])
+    expect(held(store, id)).not.toContain('between')
+    expect([at(store, 'between').x, at(store, 'between').y]).toEqual([0, 200])
+    expect(ids(store)).toBe(`${id} a b between`)
+  })
+
+  it('nests groups, growing the outer one, and ungroups one level', () => {
+    const store = useSchemaStore()
+    note(store, 'a', 100, 100)
+    note(store, 'b', 100, 240)
+    note(store, 'c', 100, 380)
+    const outer = store.group(['a', 'b', 'c'])!
+    const inner = store.group(['b', 'c'])!
+    expect(held(store, outer)?.sort()).toEqual(['a', inner].sort())
+    expect(held(store, inner)).toEqual(['b', 'c'])
+    const o = boxOf(store, outer)
+    const i = boxOf(store, inner)
+    expect(i.x >= o.x && i.y >= o.y && i.x + i.w <= o.x + o.w && i.y + i.h <= o.y + o.h).toBe(true)
+    expect(at(store, inner).name).toBe('Group 2')
+
+    store.ungroup([inner])
+    expect(held(store, outer)?.sort()).toEqual(['a', 'b', 'c'])
+  })
+
+  it('moves a whole section into another on the canvas, and is one undo step', () => {
+    const store = useSchemaStore()
+    note(store, 'a', 0, 0)
+    note(store, 'b', 1000, 0)
+    const first = store.group(['a'])!
+    const second = `${first}-2`
+    store.addSection({ id: second, name: 'other', x: 940, y: -60, w: 400, h: 200 })
+    const before = [at(store, 'a').x, at(store, 'a').y]
+    store.arrange(first, { id: second, place: 'into' })
+    expect(held(store, second)).toContain(first)
+    expect(held(store, first)).toEqual(['a'])
+    store.undo()
+    expect([at(store, 'a').x, at(store, 'a').y]).toEqual(before)
+  })
+})
