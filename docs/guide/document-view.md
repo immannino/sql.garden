@@ -35,6 +35,14 @@ These are the same moves as in **Layers**, so they keep the order from then on, 
 
 The buttons at the end of the document, and **Add to log** in [Explore](/guide/explore), add to the end.
 
+## Showing and hiding
+
+Hover a row in **Layers** and press the eye to hide that card or section, or right-click it and choose **Hide from Document**. The document and the canvas are hidden separately: the eye changes whichever view you're in. So a setup query can stay on the canvas and out of the write-up.
+
+- Hiding a section hides what's in it.
+- Hidden cards stay in Layers, dimmed, and still run, so charts built on a hidden query keep working.
+- What's hidden from the document is also left out of the exported report and Markdown. It stays in the workspace files.
+
 ## Editing and running in place
 
 - **Notes:** Double-click a note (or click **Edit**) to edit its Markdown in place; press **Esc** or **Done** to return to rendered prose.

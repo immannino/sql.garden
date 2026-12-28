@@ -7,7 +7,8 @@ import DocumentItems from './DocumentItems.vue'
 import { documentContext, type InsertKind } from './context'
 import { appendPosition, partitionReadOnly } from '../../lib/documentOrder'
 import type { OutlineTarget } from '../../lib/outline'
-import { outlineTree } from '../../lib/report'
+import { outlineTree, type OutlineItem } from '../../lib/report'
+import { hiddenIds } from '../../lib/visibility'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { useCardRun } from '../../composables/useCardRun'
 import { useChartPanel } from '../../composables/useChartPanel'
@@ -27,7 +28,12 @@ const canvasName = computed(() =>
   schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas',
 )
 
-const outline = computed(() => outlineTree(schemaStore.nodes, schemaStore.manualOrder))
+const hidden = computed(() => hiddenIds(schemaStore.nodes, 'document'))
+const outline = computed(() => shown(outlineTree(schemaStore.nodes, schemaStore.manualOrder)))
+function shown(items: OutlineItem[]): OutlineItem[] {
+  return items.filter((i) => !hidden.value.has(i.node.id)).map((i) => ({ node: i.node, children: shown(i.children) }))
+}
+const hiddenCards = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section' && hidden.value.has(n.id)).length)
 const cardCount = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section').length)
 
 // ── Run all in order ──────────────────────────────────────────────────────────
@@ -170,7 +176,7 @@ defineExpose({ runAllInOrder, focusNode })
     <div class="doc-topbar">
       <div class="doc-topbar-left">
         <h1 class="doc-title">{{ canvasName }}</h1>
-        <span class="doc-count">{{ cardCount }} {{ cardCount === 1 ? 'card' : 'cards' }}</span>
+        <span class="doc-count">{{ cardCount }} {{ cardCount === 1 ? 'card' : 'cards' }}<template v-if="hiddenCards"> · {{ hiddenCards }} hidden</template></span>
       </div>
       <div class="doc-topbar-right">
         <span v-if="runProgress" class="doc-status" role="status">{{ runProgress }}</span>

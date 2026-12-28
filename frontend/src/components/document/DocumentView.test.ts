@@ -231,3 +231,32 @@ describe('DocumentView composing', () => {
     w.unmount()
   })
 })
+
+describe('DocumentView hidden cards', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('doc-hidden')
+    executed.length = 0
+  })
+
+  it('leaves out what is hidden from the document, and still runs it', async () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'setup', name: 'setup_query', x: 0, y: 0, sql: 'SELECT 1 AS a' })
+    store.addMarkdownNode({ id: 'n', name: 'finding', x: 0, y: 200, content: 'the finding' })
+    store.setHidden(['setup'], 'document', true)
+    const w = mount(DocumentView)
+    await nextTick()
+
+    expect(w.find('[data-doc-node-id="setup"]').exists()).toBe(false)
+    expect(w.text()).toContain('1 hidden')
+    await w.find('.doc-topbar button.primary').trigger('click')
+    await new Promise((r) => setTimeout(r, 10))
+    expect(executed.map((e) => e.sql)).toEqual(['SELECT 1 AS a'])
+
+    store.undo()
+    await nextTick()
+    expect(w.find('[data-doc-node-id="setup"]').exists()).toBe(true)
+    w.unmount()
+  })
+})

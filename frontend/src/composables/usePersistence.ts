@@ -1,3 +1,4 @@
+import { visibility } from '../lib/visibility'
 import { toRaw } from 'vue'
 import { useExplore } from './useExplore'
 import { boundSql } from './useParams'
@@ -122,7 +123,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
         id: tab.id,
         name: tab.name,
         manualOrder: tab.manualOrder || undefined,
-        nodes: tab.nodes.map(serializeNode),
+        nodes: tab.nodes.map((n) => ({ ...serializeNode(n), ...visibility(n) })),
       })),
     })
   }
@@ -247,6 +248,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
         console.warn(`Failed to restore node "${entry.name ?? entry.id}":`, e)
       }
     }
+    schemaStore.restoreVisibility(entries)
   }
 
   async function restoreFromSQLite(raw: string): Promise<boolean> {

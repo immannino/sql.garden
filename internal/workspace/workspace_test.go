@@ -30,7 +30,7 @@ const fixture = `{
          "w": 260.5, "autoSize": true},
         {"kind": "query", "id": "q_1", "name": "Daily Temperature", "x": 320, "y": 52, "color": "#f59e0b",
          "sql": "SELECT date, city,   \n  temp_high_c -- trailing spaces above\nFROM wx_daily\nWHERE note = 'a: b';", "isView": false, "refreshInterval": 0,
-         "w": 720, "h": 284, "viewMode": "normal", "autoSize": true},
+         "w": 720, "h": 284, "viewMode": "normal", "autoSize": true, "hideOnCanvas": true, "hideInDocument": true},
         {"kind": "query", "id": "q_2", "name": "Header-looking SQL", "x": 320, "y": 400, "color": "#f59e0b",
          "sql": "-- name: not a header\nSELECT 1\n", "isView": true},
         {"kind": "query", "id": "q_3", "name": "Bare dashes", "x": 320, "y": 700, "color": "#f59e0b", "sql": "--\nSELECT 2"},
@@ -156,7 +156,7 @@ func TestLayout(t *testing.T) {
 	}
 	// Layout: one line per node, and runtime values kept out of shared files.
 	c := files["canvases/main/canvas.yml"]
-	if !strings.Contains(c, "\n  q_1: {x: 320, y: 52, w: 720, h: 284, color: '#f59e0b', view: normal, auto_size: true}\n") {
+	if !strings.Contains(c, "\n  q_1: {x: 320, y: 52, w: 720, h: 284, color: '#f59e0b', view: normal, auto_size: true, hide_on_canvas: true, hide_in_document: true}\n") {
 		t.Errorf("canvas.yml:\n%s", c)
 	}
 	if !strings.Contains(c, "s_1: {x: 0, y: 0, w: 1200, h: 520, color: '#334155', section: 'Weather: data'}") {

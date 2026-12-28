@@ -2,6 +2,7 @@ import { renderMarkdown } from './markdown'
 import type { CanvasNode, SectionNode } from '../stores/schema'
 import { getNodeCanvasBounds } from './canvasGeometry'
 import { sectionMembership } from './sectionGrow'
+import { hiddenIds } from './visibility'
 
 /**
  * A canvas as one self-contained HTML page: notes, query results, charts
@@ -218,6 +219,7 @@ export function buildReport(input: ReportInput): string {
   // Sections are nested as they are on the canvas, so what follows an inner
   // one reads as part of the outer one.
   const render = (items: OutlineItem[], depth: number): string => items.map(({ node, children }) => {
+    if (hidden.has(node.id)) return ''
     if (node.kind === 'section') {
       const level = Math.min(2 + depth, 4)
       return `<section><h${level}>${escapeHtml(node.name)}</h${level}>\n${render(children, depth + 1)}</section>`
@@ -225,6 +227,7 @@ export function buildReport(input: ReportInput): string {
     const html = nodeHtml(node, input)
     return html ? `<div class="block">${html}</div>` : ''
   }).filter(Boolean).join('\n')
+  const hidden = hiddenIds(input.nodes, 'document')
   const sections = render(outlineTree(input.nodes, input.manualOrder), 0)
   const when = input.generatedAt.toLocaleString()
   return `<!DOCTYPE html>

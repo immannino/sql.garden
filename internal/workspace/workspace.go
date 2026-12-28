@@ -87,6 +87,7 @@ func (p Problem) String() string {
 var layoutFields = []struct{ json, file string }{
 	{"x", "x"}, {"y", "y"}, {"w", "w"}, {"h", "h"},
 	{"color", "color"}, {"viewMode", "view"}, {"autoSize", "auto_size"},
+	{"hideOnCanvas", "hide_on_canvas"}, {"hideInDocument", "hide_in_document"},
 }
 
 // runtimeFields are values produced by running things, not authored. They go

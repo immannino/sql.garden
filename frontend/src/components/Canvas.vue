@@ -25,6 +25,7 @@ import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
 import { useAutoSize } from '../composables/useAutoSize'
 import { descendants, sectionMembership, growSections } from '../lib/sectionGrow'
+import { hiddenIds } from '../lib/visibility'
 import { createFrameScheduler } from '../lib/frameScheduler'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
@@ -126,7 +127,7 @@ function updateMarqueeSelection() {
   // From what was selected when the drag began, so shrinking the box lets go.
   const next = marquee.value!.additive ? new Set(marquee.value!.base) : new Set<string>()
   for (const node of schemaStore.nodes) {
-    if (rectsIntersect(r, nodeViewportBounds(node))) next.add(node.id)
+    if (!hidden.value.has(node.id) && rectsIntersect(r, nodeViewportBounds(node))) next.add(node.id)
   }
   // Only publish when membership changes: every assignment re-renders cards.
   if (!sameSet(selectedIds.value, next)) selectedIds.value = next
@@ -284,10 +285,15 @@ function isMounted(node: CanvasNode): boolean {
   return isPinned(node)
 }
 
+/** What's hidden from the canvas. It still takes up its space. */
+const hidden = computed(() => hiddenIds(schemaStore.nodes, 'canvas'))
+// A hidden card with a timer stays mounted, out of sight, so it keeps running.
+const isShown = (node: CanvasNode) => (hidden.value.has(node.id) ? hasActiveTimer(node) : isMounted(node))
+
 // Biggest first, so a section inside another is drawn over it.
-const renderedSections = computed(() => (schemaStore.nodes.filter(n => n.kind === 'section' && isMounted(n)) as SectionNode[])
+const renderedSections = computed(() => (schemaStore.nodes.filter(n => n.kind === 'section' && isShown(n)) as SectionNode[])
   .sort((a, b) => b.w * b.h - a.w * a.h))
-const renderedNodes = computed(() => schemaStore.nodes.filter(n => n.kind !== 'section' && isMounted(n)))
+const renderedNodes = computed(() => schemaStore.nodes.filter(n => n.kind !== 'section' && isShown(n)))
 
 function usePlaceholder(node: CanvasNode): boolean {
   return lowDetail.value && !isPinned(node)
@@ -550,7 +556,9 @@ function fitView() {
   const vh = viewportRef.value.clientHeight
   if (vw <= 0 || vh <= 0) return
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
-  for (const n of schemaStore.nodes) {
+  const shown = schemaStore.nodes.filter((n) => !hidden.value.has(n.id))
+  if (!shown.length) return
+  for (const n of shown) {
     const b = getNodeCanvasBounds(n)
     if (b.x < minX) minX = b.x
     if (b.y < minY) minY = b.y
@@ -688,7 +696,7 @@ onUnmounted(() => {
         />
       </div>
       <!-- Other nodes -->
-      <div v-for="node in renderedNodes" :key="node.id" class="node-slot" :data-node-id="node.id">
+      <div v-for="node in renderedNodes" :key="node.id" class="node-slot" :class="{ concealed: hidden.has(node.id) }" :data-node-id="node.id">
         <NodePlaceholder
           v-if="usePlaceholder(node)"
           :node="node"
@@ -759,6 +767,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.node-slot.concealed { visibility: hidden; pointer-events: none; }
 .canvas-viewport {
   position: relative;
   flex: 1;

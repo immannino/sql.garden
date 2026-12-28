@@ -4,6 +4,7 @@ import { appendPosition } from '../lib/documentOrder'
 import { outlineTree } from '../lib/report'
 import { planGroup, planMove, type OutlineTarget } from '../lib/outline'
 import { boundsOf, fits, padded } from '../lib/groupBox'
+import { hideKey, visibility, type ViewName, type Visibility } from '../lib/visibility'
 import { descendants, growSections, sectionMembership, SECTION_HEADER, SECTION_PAD } from '../lib/sectionGrow'
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
@@ -18,7 +19,7 @@ export interface Column {
 
 export type ViewMode = 'default' | 'collapsed' | 'chart-only'
 
-export interface TableNode {
+export interface TableNode extends Visibility {
   kind: 'table'
   id: string
   name: string
@@ -40,7 +41,7 @@ export interface SqlHistoryEntry {
   ts: number
 }
 
-export interface QueryNode {
+export interface QueryNode extends Visibility {
   kind: 'query'
   id: string
   name: string
@@ -88,7 +89,7 @@ export interface TableColumnConfig {
   align?: ColumnAlign
 }
 
-export interface ChartNode {
+export interface ChartNode extends Visibility {
   kind: 'chart'
   id: string
   name: string
@@ -126,7 +127,7 @@ export interface ChartNode {
   connection?: Connection
 }
 
-export interface MarkdownNode {
+export interface MarkdownNode extends Visibility {
   kind: 'markdown'
   id: string
   name: string
@@ -141,7 +142,7 @@ export interface MarkdownNode {
   autoSize?: boolean
 }
 
-export interface SectionNode {
+export interface SectionNode extends Visibility {
   kind: 'section'
   id: string
   name: string
@@ -153,7 +154,7 @@ export interface SectionNode {
   viewMode?: ViewMode
 }
 
-export interface DataNode {
+export interface DataNode extends Visibility {
   kind: 'data'
   id: string
   name: string          // also the DuckDB table name
@@ -177,7 +178,7 @@ export interface DataNode {
   droppedColumns?: string[]
 }
 
-export interface IngestNode {
+export interface IngestNode extends Visibility {
   kind: 'ingest'
   id: string
   name: string
@@ -232,7 +233,7 @@ export interface ExerciseCheck {
   mustMatch?: boolean      // true = must match (default), false = must NOT match
 }
 
-export interface ExerciseNode {
+export interface ExerciseNode extends Visibility {
   kind: 'exercise'
   id: string
   name: string
@@ -255,7 +256,7 @@ export interface ExerciseNode {
 export type TestAssertionMode = 'no_rows' | 'scalar_equals' | 'row_count'
 export type TestOperator = '==' | '>=' | '<=' | '>' | '<'
 
-export interface TestNode {
+export interface TestNode extends Visibility {
   kind: 'test'
   id: string
   name: string
@@ -427,6 +428,27 @@ export const useSchemaStore = defineStore('schema', () => {
     const history = [..._undoStack.value]
     change()
     _undoStack.value.splice(0, _undoStack.value.length, ...history)
+  }
+
+  /** Hides or shows cards and sections on the canvas or in the document. */
+  function setHidden(ids: Iterable<string>, view: ViewName, hidden: boolean) {
+    const chosen = new Set(ids)
+    const key = hideKey(view)
+    const changing = nodes.value.filter((n) => chosen.has(n.id) && !!n[key] !== hidden)
+    if (!changing.length) return
+    snapshot()
+    for (const n of changing) {
+      if (hidden) n[key] = true
+      else delete n[key]
+    }
+  }
+
+  /** Puts back what saved cards had hidden; loading isn't an edit. */
+  function restoreVisibility(entries: ReadonlyArray<Visibility & { id: string }>) {
+    for (const entry of entries) {
+      const node = nodes.value.find((n) => n.id === entry.id)
+      if (node) Object.assign(node, visibility(entry))
+    }
   }
 
   function undo() {
@@ -888,7 +910,7 @@ export const useSchemaStore = defineStore('schema', () => {
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     onNodeCanvas, addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
-    moveNodeToIndex, arrange, group, ungroup, asOneStep, manualOrder, bringToFront, sendToBack,
+    moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, restoreVisibility, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
     snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,

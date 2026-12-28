@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { hiddenIds } from '../../lib/visibility'
 import { useSchemaStore } from '../../stores/schema'
 import type { CanvasNode, ChartNode, DataNode } from '../../stores/schema'
 import type { CanvasView } from './types'
 
 const props = defineProps<{ view: CanvasView }>()
 const schemaStore = useSchemaStore()
+
 
 const NODE_DEFAULT_W: Record<string, number> = { query: 360, table: 240, chart: 340, data: 220, markdown: 300, section: 400 }
 
@@ -26,7 +28,9 @@ const edges = computed(() => {
 const links = computed(() => {
   const drag = props.view.dragOffset.value
   const off = (id: string) => (drag && drag.ids.has(id) ? drag : null)
-  return edges.value.map(({ id, src, dst }) => {
+  const hidden = hiddenIds(schemaStore.nodes, 'canvas')
+  const visible = edges.value.filter((e) => !hidden.has(e.src.id) && !hidden.has(e.dst.id))
+  return visible.map(({ id, src, dst }) => {
     const so = off(src.id), d = off(dst.id)
     const srcW = (src as any).w ?? NODE_DEFAULT_W[src.kind] ?? 300
     const x1 = src.x + srcW + (so?.dx ?? 0)

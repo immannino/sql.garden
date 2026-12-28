@@ -14,6 +14,7 @@ import CanvasTabs from './components/CanvasTabs.vue'
 import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
+import { hiddenIds, hideKey } from './lib/visibility'
 import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
 import { isDocumentView, loadCanvasViews, removeCanvasView, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
@@ -478,7 +479,9 @@ async function exportReport() {
 
 async function exportCanvasMarkdown() {
   const parts: string[] = []
+  const hidden = hiddenIds(schemaStore.nodes, 'document')
   for (const node of schemaStore.nodes) {
+    if (hidden.has(node.id)) continue
     if (node.kind === 'markdown') {
       parts.push(`## ${node.name}\n\n${node.content}`)
     } else if (node.kind === 'query') {
@@ -850,6 +853,12 @@ function contextMenuSections(): MenuSection[] {
   if (chosen.some((sid) => schemaStore.nodes.find((n) => n.id === sid)?.kind === 'section')) {
     items.push({ label: 'Ungroup', shortcut: accelLabel('CmdOrCtrl+Shift+G'), action: () => schemaStore.ungroup(chosen) })
   }
+  const view = inDocumentView.value ? 'document' : 'canvas'
+  const hide = !node[hideKey(view)]
+  items.push({
+    label: view === 'canvas' ? (hide ? 'Hide from Canvas' : 'Show on Canvas') : (hide ? 'Hide from Document' : 'Show in Document'),
+    action: () => schemaStore.setHidden(chosen, view, hide),
+  })
   items.push({ divider: true })
 
   if (multiNonSection) {
@@ -2398,7 +2407,7 @@ onUnmounted(async () => {
         </button>
       </nav>
 
-      <Sidebar v-if="showSidebar" ref="sidebarRef" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
+      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas v-if="!inDocumentView" ref="canvasRef" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
