@@ -381,7 +381,7 @@ watch(() => props.node.sql, (v) => {
 watch(() => schemaStore.reloadGeneration, () => {
   clearSqlTimer()
   localSql.value = props.node.sql
-  if (localSql.value.trim()) run()
+  if (isReadOnly(localSql.value)) run()
 })
 
 /** Remakes the view after its SQL or a variable's value changes. */
@@ -497,6 +497,8 @@ onMounted(() => {
   if (!props.node.sql.trim()) return
   // A query file's card waits to be run: its SQL may be aimed at a server.
   if (props.node.file) return
+  // Nor does one that writes: showing a card must not change data.
+  if (!isReadOnly(props.node.sql)) return
   if (isAppReady.value) { run(); return }
   stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; run() } })
 })

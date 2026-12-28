@@ -8,7 +8,7 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
 import ResultsTable from '../ResultsTable.vue'
-import { paneParams, setParamValue } from '../../composables/useParams'
+import { paneParams, paramValues, setParamValue, tabParams } from '../../composables/useParams'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { paneState, useExplore } from '../../composables/useExplore'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
@@ -19,10 +19,14 @@ import { useQueryFiles } from '../../composables/useQueryFiles'
 import { changedOnDisk, showFile, unsaved } from '../../lib/queryFile'
 
 const props = defineProps<{ id: string; readonly?: boolean }>()
-const emit = defineEmits<{ create: [sql: string, connection?: Connection, paramsFrom?: string] }>()
+const emit = defineEmits<{
+  create: [sql: string, connection?: Connection, paramsFrom?: string]
+  'add-to-log': [sql: string, connection?: Connection, paramsFrom?: string]
+}>()
 
 const { isReady } = useDuckDB()
-const { results, runs, run: start, cancel, every, tabEvery } = useExplore()
+const { results, runs, run: start, tabOf, cancel, every, tabEvery } = useExplore()
+const tabOverrides = computed(() => paramValues(tabParams(tabOf(props.id))))
 
 const sql = computed({
   get: () => paneState(props.id).sql ?? '',
@@ -136,7 +140,7 @@ function setEvery(e: Event) {
     </form>
     <p v-if="saveError" class="save-error">{{ saveError }}</p>
     <div v-if="!readonly" class="editor"><SqlEditor ref="editor" v-model="sql" :schema="sqlSchema" :postgres="onServer" @run="run" @selection="hasSelection = $event" /></div>
-    <ParamInputs :sql="sql" :card-id="paneParams(id)" @change="(n, v) => setParamValue(paneParams(id), n, v)" @run="run" />
+    <ParamInputs :sql="sql" :card-id="paneParams(id)" :overrides="tabOverrides" @change="(n, v) => setParamValue(paneParams(id), n, v)" @run="run" />
     <div class="bar">
       <button v-if="running && IS_DESKTOP" class="pane-btn" @click="cancel(id)">Cancel</button>
       <button v-else class="pane-btn primary" :disabled="running || !isReady || !sql.trim()" @click="run">{{ running ? 'Running…' : hasSelection ? 'Run selection' : 'Run' }}</button>
@@ -152,7 +156,10 @@ function setEvery(e: Event) {
       <span v-else-if="result" class="meta">{{ rowCountLabel(result.rowCount, result.more) }} rows · {{ formatDuration(result.durationMs) }}</span>
       <span class="spacer" />
       <button v-if="canCreate && !naming" class="pane-btn" title="Save as a new file under queries/ (⌘S / Ctrl+S)" @click="askName">Save as file…</button>
-      <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim()"
+      <button v-if="!readonly" class="pane-btn" :disabled="!sql.trim()"
+        title="Append this query as a card at the end of the Document log"
+        @click="emit('add-to-log', sql, target, paneParams(id))">Add to log</button>
+      <button v-if="!readonly" class="pane-btn" :disabled="!sql.trim()"
         @click="emit('create', sql, target, paneParams(id))">Add to canvas</button>
     </div>
     <div class="results">

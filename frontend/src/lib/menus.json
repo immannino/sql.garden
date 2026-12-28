@@ -78,6 +78,7 @@
       "items": [
         { "id": "run-all", "label": "Run All", "accel": "CmdOrCtrl+Shift+R" },
         "-",
+        { "id": "document-view", "label": "Document View", "accel": "CmdOrCtrl+Shift+D" },
         { "id": "fit-view", "label": "Fit View", "accel": "CmdOrCtrl+Shift+F", "hint": "F" },
         { "id": "mosaic", "label": "Arrange as Mosaic", "accel": "CmdOrCtrl+Shift+M" },
         "-",

@@ -10,7 +10,7 @@ Right-click a query or chart card and choose **Add to Explore tab** to show it i
 
 Pick a pane type from its header menu:
 
-- **Query:** A SQL editor and results table. Press **⌘↵** (**Ctrl+Enter** on Windows and Linux) to run. Like a [query node](/guide/nodes#results-table), the results table supports clicking headers to sort (ascending, descending, off — numbers and dates by value, `NULL` last), per-column text filters, clicking a cell to copy its value, and an eye menu to show or hide columns. Sorting and filtering run on the loaded rows without changing your SQL (noting when results are truncated), and view state is kept per pane without being saved to the workspace.
+- **Query:** A SQL editor and results table. Press **⌘↵** (**Ctrl+Enter** on Windows and Linux) to run. Like a [query node](/guide/nodes#results-table), the results table supports clicking headers to sort (ascending, descending, off — numbers and dates by value, `NULL` last), per-column text filters, clicking a cell to copy its value, and an eye menu to show or hide columns. Sorting and filtering run on the loaded rows without changing your SQL (noting when results are truncated), and view state is kept per pane without being saved to the workspace. Click **Add to log** to append the query at the end of the active canvas in [Document view](/guide/document-view), or **Add to canvas** to place it on the 2D canvas.
 - **Chart:** A query pane's result as any [chart type](/guide/nodes#chart-node) the canvas has. **Settings** opens the same properties panel as a chart card, and **Add to canvas** takes those settings with it. The chart draws the rows the query pane last returned and never runs anything itself; clicking a bar, slice, cell, or dot lets you inspect matching source rows (see [Chart drill-down](#chart-drill-down)).
 - **Schema:** Lists your tables and columns. Double-click a column of a table inside sql.garden to rename it. Click **Query** on a table to insert a `SELECT` into a query pane. Its **⋯** button, or a right-click, also offers a row count and copying the table or column names. Nothing runs until you press **Run**.
 - **Canvas card:** Displays an existing query or chart node from the active canvas. Edits stay in sync in both places. A [query file](/guide/queries)'s card waits until you run it, here as on the canvas.
@@ -38,9 +38,21 @@ You can open multiple Explore tabs, each with its own pane layout and Explore/Da
 
 ## Dashboard mode
 
-Switch to **Dashboard** at the bottom of the tab to hide SQL editors and pane menus and lock the layout against splits, resizes, or accidental closes. Refreshing, re-run timers, query cancellation, and pane zoom remain available. After a restart, click **Run all** to execute query panes; linked canvas nodes load automatically.
+Switch to **Dashboard** at the bottom of the tab to hide SQL editors and pane menus and lock the layout against splits, resizes, or accidental closes. Tab filters, refreshing, re-run timers, query cancellation, and pane zoom remain available. After a restart, click **Run all** to execute query panes; linked canvas nodes load automatically.
 
 Dashboard mode only locks the UI layout. It doesn't block write statements if a query or node executes one.
+
+## Filters
+
+When any query pane or canvas card on an Explore tab uses named [query variables](/guide/variables) (`@name`, `$name`, `sqlc.arg()` or `sqlc.narg()`), a **Filters** bar appears at the top of the tab in both Explore and Dashboard mode:
+
+- **One input per variable name:** Panes that share a variable name share a single filter input. Positional variables (`$1`, `$2`) stay per pane.
+- **Types and validation:** Filters use the variable's declared type (`text`, `int`, `number`, or `bool`). Invalid values are shown on the bar and stop **Apply** before anything runs.
+- **Apply:** Nothing runs on open, tab switch, or typing. Click **Apply** (or press **Enter**) to bind the filter values and re-run only the affected read-only panes. Write statements and query files that haven't been run yet are skipped.
+- **Reset:** Clears the tab's filters so panes fall back to their own values and SQL defaults, and restores filtered panes.
+- **Canvas cards stay separate:** While a tab filter overrides a variable on a **Canvas card** pane, its filtered results stay scoped to that pane and don't overwrite the card's results on the canvas tab.
+
+Filter values are never written to workspace folders and last until you close the workspace. Filters work in both the desktop app and the web sandbox.
 
 ## Querying a connection
 
@@ -96,4 +108,4 @@ You can also press **Ctrl+B** (including on macOS), followed by:
 
 You can also use the header buttons on each pane and drag pane borders to resize.
 
-Pane layouts and unsaved SQL are stored locally per workspace. They aren't written to workspace folders, and nothing runs automatically on launch.
+Pane layouts, tab filter values, and unsaved SQL are stored locally per workspace. They aren't written to workspace folders, and nothing runs automatically on launch.

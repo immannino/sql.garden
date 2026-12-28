@@ -13,7 +13,8 @@ vi.mock('../../composables/useQueryFiles', () => ({ useQueryFiles: () => ({ file
 vi.mock('../SqlEditor.vue', () => ({ default: { props: ['modelValue'], emits: ['update:modelValue', 'run', 'selection'], template: '<div />' } }))
 
 const { default: QueryPane } = await import('./QueryPane.vue')
-const { useExplore } = await import('../../composables/useExplore')
+const { paneState, useExplore } = await import('../../composables/useExplore')
+const { clearParamValues, loadParams, setParamValue, setParamValues, paneParams, tabParams } = await import('../../composables/useParams')
 
 describe('QueryPane', () => {
   const writeText = vi.fn(async (_t: string) => {})
@@ -53,6 +54,57 @@ describe('QueryPane', () => {
     // Click cell to copy
     await w.find('tbody td').trigger('click')
     expect(writeText).toHaveBeenCalledWith('2')
+
+    w.unmount()
+  })
+
+  it('emits add-to-log with SQL and pane params when Add to log is clicked', async () => {
+    const { paneState } = await import('../../composables/useExplore')
+    paneState('pane-log').sql = 'SELECT 1 AS ok'
+
+    const w = mount(QueryPane, { props: { id: 'pane-log' } })
+    await nextTick()
+
+    const btn = w.findAll('button').find((b) => b.text() === 'Add to log')
+    expect(btn).toBeTruthy()
+    await btn!.trigger('click')
+    expect(w.emitted('add-to-log')).toEqual([['SELECT 1 AS ok', undefined, 'pane:pane-log']])
+
+    w.unmount()
+  })
+
+  it('hides Add to log in readonly (Dashboard) mode', async () => {
+    const { paneState } = await import('../../composables/useExplore')
+    paneState('pane-ro').sql = 'SELECT 1'
+
+    const w = mount(QueryPane, { props: { id: 'pane-ro', readonly: true } })
+    await nextTick()
+
+    expect(w.findAll('button').find((b) => b.text() === 'Add to log')).toBeUndefined()
+    w.unmount()
+  })
+
+  it('shows active tab filter overrides in ParamInputs and unlocks when cleared', async () => {
+    localStorage.clear()
+    loadParams('qp-override')
+    const explore = useExplore()
+    explore.load('qp-override')
+    const tabId = explore.activeId.value
+    paneState('query-1').sql = '-- param: region = US\nSELECT @region'
+    setParamValue(paneParams('query-1'), 'region', 'CA')
+    setParamValues(tabParams(tabId), { region: 'EU' })
+
+    const w = mount(QueryPane, { props: { id: 'query-1' } })
+    await nextTick()
+
+    const input = w.find('.params input')
+    expect((input.element as HTMLInputElement).value).toBe('EU')
+    expect((input.element as HTMLInputElement).disabled).toBe(true)
+
+    clearParamValues(tabParams(tabId))
+    await nextTick()
+    expect((input.element as HTMLInputElement).value).toBe('CA')
+    expect((input.element as HTMLInputElement).disabled).toBe(false)
 
     w.unmount()
   })
