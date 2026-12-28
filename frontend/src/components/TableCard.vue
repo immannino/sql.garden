@@ -167,15 +167,7 @@ function typeColor(type: string) {
       <span class="card-count">{{ table.columns.length }}</span>
 
 
-      <button class="collapse-btn" title="Edit column types" @mousedown.stop @click.stop="openPanel(table.id)">
-        <svg viewBox="0 0 10 10" fill="none">
-          <line x1="1" y1="3" x2="9" y2="3" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
-          <line x1="1" y1="5" x2="9" y2="5" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
-          <line x1="1" y1="7" x2="9" y2="7" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
-          <circle cx="3.5" cy="3" r="1.2" fill="white"/>
-          <circle cx="6.5" cy="7" r="1.2" fill="white"/>
-        </svg>
-      </button>
+      <button class="columns-btn" title="Edit columns" @mousedown.stop @click.stop="openPanel(table.id)">Columns</button>
 
       <NodeColorPicker :color="table.color" @pick="schemaStore.setNodeColor(table.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
@@ -258,6 +250,8 @@ function typeColor(type: string) {
 </template>
 
 <style scoped>
+.columns-btn { flex-shrink: 0; border: 1px solid rgba(255, 255, 255, 0.4); background: none; color: white; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; cursor: pointer; }
+.columns-btn:hover { background: rgba(255, 255, 255, 0.18); }
 .table-card {
   position: absolute;
   width: 240px; /* overridden by inline style when w is set */

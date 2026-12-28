@@ -172,6 +172,8 @@ export interface CanvasAction {
     "nextId"?: string;
     "column"?: string;
     "newName"?: string;
+    "newType"?: string;
+    "expr"?: string;
 }
 
 /**

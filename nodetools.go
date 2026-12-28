@@ -154,6 +154,40 @@ func (a *App) toolRenameColumn(ctx context.Context, input map[string]any, action
 	return fmt.Sprintf("Renamed column %q of %q to %q. SQL in cards isn't changed; update any that uses the old name.", column, table, newName)
 }
 
+var columnTypes = []string{"VARCHAR", "DOUBLE", "DECIMAL(18,2)", "BIGINT", "DATE", "TIMESTAMP", "BOOLEAN"}
+
+func (a *App) toolSetColumnType(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
+	table, _ := input["table"].(string)
+	column, _ := input["column"].(string)
+	newType, _ := input["type"].(string)
+	if !slices.Contains(columnTypes, newType) {
+		return "error: type must be one of " + strings.Join(columnTypes, ", ")
+	}
+	if !a.tableExists(ctx, table) {
+		return fmt.Sprintf("error: no table %q; only tables inside sql.garden can be changed", table)
+	}
+	cols, err := a.GetTableInfo(ctx, table)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	i := slices.IndexFunc(cols, func(c ColumnInfo) bool { return c.Name == column })
+	if i < 0 {
+		return fmt.Sprintf("error: table %q has no column %q", table, column)
+	}
+	quote := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+	// The same expression as lib/columns.ts defaultCastExpr.
+	expr, using := "", ""
+	if cols[i].Type == "VARCHAR" && (newType == "DOUBLE" || newType == "BIGINT" || strings.HasPrefix(newType, "DECIMAL")) {
+		expr = "regexp_replace(" + quote(column) + `, '[$€£¥%,\s]', '', 'g')::` + newType
+		using = " USING (" + expr + ")"
+	}
+	if err := a.Exec(ctx, "ALTER TABLE "+quote(table)+" ALTER COLUMN "+quote(column)+" TYPE "+newType+using); err != nil {
+		return "error: " + err.Error()
+	}
+	*actions = append(*actions, CanvasAction{Type: "set_column_type", TargetTable: table, Column: column, NewType: newType, Expr: expr})
+	return fmt.Sprintf("Column %q of %q is now %s.", column, table, newType)
+}
+
 // editToolDefs are the editing tools, for both lists.
 func editToolDefs(schemaKey string) []map[string]any {
 	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
@@ -179,6 +213,10 @@ func editToolDefs(schemaKey string) []map[string]any {
 		{"name": "rename_column", "description": "Rename a column of a table inside sql.garden. SQL in cards isn't changed, so update any that uses the old name.",
 			schemaKey: map[string]any{"type": "object", "required": []string{"table", "column", "new_name"}, "properties": map[string]any{
 				"table": str("Table name, from list_tables"), "column": str("The column's current name"), "new_name": str("Its new name")}}},
+		{"name": "set_column_type", "description": "Change the type of a column of a table inside sql.garden. Text read as a number loses currency signs and commas; a value that still isn't one is an error.",
+			schemaKey: map[string]any{"type": "object", "required": []string{"table", "column", "type"}, "properties": map[string]any{
+				"table": str("Table name, from list_tables"), "column": str("Column name"),
+				"type": map[string]any{"type": "string", "enum": columnTypes}}}},
 		tool("remove_node", "Remove one card from its canvas, when the user asked for that. Cards holding data (tables) can't be removed this way.", map[string]any{}),
 	}
 }
