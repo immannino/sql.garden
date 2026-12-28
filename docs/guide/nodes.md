@@ -115,6 +115,7 @@ Right-click any node to open its context menu (available actions depend on the n
 - **Fit to Contents** / **Mosaic Contents:** Resize or arrange nodes inside a section (sections).
 - **Group** (**⌘G**) / **Ungroup** (**⇧⌘G**): Put the selection in a [section](#section), or remove the chosen sections and keep what they held.
 - **Arrange as Mosaic:** Lay out multiple selected nodes.
+- **Hide from Canvas** / **Show on Canvas:** Also the eye beside each row in Layers. See [showing and hiding](/guide/document-view#showing-and-hiding).
 - **Fit to Content:** Resize an expanded node to match its content.
 - **Duplicate** (`⌘D` / `Ctrl+D`): Copy the node in place.
 - **Copy to "…":** Copy selected nodes to another canvas tab.

@@ -9,6 +9,7 @@ import type { CanvasNode } from '../stores/schema'
 import { outlineTree, type OutlineItem } from '../lib/report'
 import type { OutlineTarget } from '../lib/outline'
 import { useContextMenu } from '../composables/useContextMenu'
+import { hiddenIds, hideKey, type ViewName } from '../lib/visibility'
 import {
   ListConnections,
   SaveConnection,
@@ -30,6 +31,11 @@ import {
 } from '../../bindings/sql.garden/app'
 import type * as main from '../../bindings/sql.garden/models'
 import { IS_DESKTOP } from '../lib/env'
+
+const props = withDefaults(defineProps<{
+  /** Whose show/hide the eye on each row changes. */
+  view?: ViewName
+}>(), { view: 'canvas' })
 
 const emit = defineEmits<{
   focusNode: [id: string]
@@ -69,6 +75,16 @@ const rows = computed<Row[]>((previous) => {
   })
   return same ? previous! : out
 })
+
+const hidden = computed(() => hiddenIds(schemaStore.nodes, props.view))
+const eyeTitle = (node: CanvasNode) =>
+  `${node[hideKey(props.view)] ? 'Show' : 'Hide'} ${props.view === 'canvas' ? 'on the canvas' : 'in the document'}`
+
+/** The eye acts on the whole selection when its row is part of it. */
+function toggleHidden(node: CanvasNode) {
+  const ids = selectedIds.value.has(node.id) ? [...selectedIds.value] : [node.id]
+  schemaStore.setHidden(ids, props.view, !node[hideKey(props.view)])
+}
 
 function toggleSection(id: string) {
   const next = new Set(collapsed.value)
@@ -645,7 +661,7 @@ onMounted(async () => {
         <template v-for="row in rows" :key="row.node.id">
           <div
             class="layer-item"
-            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId !== null && dragIds.includes(row.node.id) }, dropClass(row.node.id)]"
+            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId !== null && dragIds.includes(row.node.id), concealed: hidden.has(row.node.id) }, dropClass(row.node.id)]"
             :style="row.depth ? { paddingLeft: `${10 + row.depth * 18}px` } : undefined"
             :data-layer-id="row.node.id"
             draggable="true"
@@ -689,6 +705,20 @@ onMounted(async () => {
               <button class="layer-act-btn" title="Move up" :disabled="!row.prev" @click.stop="schemaStore.arrange(row.node.id, { id: row.prev, place: 'before' })">↑</button>
               <button class="layer-act-btn" title="Move down" :disabled="!row.next" @click.stop="schemaStore.arrange(row.node.id, { id: row.next, place: 'after' })">↓</button>
             </div>
+            <button
+              class="layer-eye"
+              :class="{ off: row.node[hideKey(view)] }"
+              :title="eyeTitle(row.node)"
+              :aria-label="eyeTitle(row.node)"
+              :aria-pressed="!!row.node[hideKey(view)]"
+              @click.stop="toggleHidden(row.node)"
+            >
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
+                <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z" />
+                <circle cx="8" cy="8" r="1.8" />
+                <line v-if="row.node[hideKey(view)]" x1="2.5" y1="13.5" x2="13.5" y2="2.5" />
+              </svg>
+            </button>
           </div>
         </template>
         <div v-if="dragId !== null" class="layer-end" :class="{ 'drop-before': dropAt?.id === null }" @dragover="onDragOverEnd" />
@@ -899,6 +929,25 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.layer-item.concealed .node-name,
+.layer-item.concealed .node-icon,
+.layer-item.concealed .layer-color-dot { opacity: 0.45; }
+
+.layer-eye {
+  flex-shrink: 0;
+  display: flex;
+  padding: 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+}
+.layer-item:hover .layer-eye,
+.layer-eye.off,
+.layer-eye:focus-visible { opacity: 1; }
+.layer-eye:hover { color: var(--text-primary); }
+
 .sidebar {
   position: relative;
   flex-shrink: 0;
