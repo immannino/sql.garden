@@ -64,7 +64,7 @@ const tableName = (d: Dataset) => d.title.split('/').pop()!
         <div class="head">
           <strong>{{ d.title }}</strong>
           <button v-if="d.page" class="link" @click="openExternal(d.page)">Page ↗</button>
-          <button v-if="d.source !== 'Kaggle'" class="link" @click="showFiles(d)">{{ open[`${d.source}/${d.id}`] ? 'Hide' : 'Files' }}</button>
+          <button v-if="d.source !== 'Kaggle'" class="files-toggle" :aria-expanded="!!open[`${d.source}/${d.id}`]" @click="showFiles(d)">Files <span aria-hidden="true">{{ open[`${d.source}/${d.id}`] ? '▴' : '▾' }}</span></button>
         </div>
         <p v-if="d.description">{{ d.description }}</p>
         <p class="note">License: {{ d.license || 'not stated' }}</p>
@@ -101,6 +101,7 @@ p { margin: 3px 0; }
 .note { color: var(--text-muted); font-size: 11px; }
 .head { display: flex; gap: 8px; align-items: baseline; }
 .head strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.files-toggle { padding: 2px 8px; white-space: nowrap; }
 .link { border: none; background: none; color: var(--accent); padding: 0; }
 ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 160px; overflow-y: auto; }
 li { display: flex; gap: 8px; align-items: center; padding: 2px 0; }
