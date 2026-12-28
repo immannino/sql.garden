@@ -56,6 +56,10 @@ export function cleanNodes(raw: unknown[]): BundleNode[] {
       const casts = node.columnCasts && typeof node.columnCasts === 'object' ? Object.entries(node.columnCasts as BundleNode) : []
       node.columnCasts = Object.fromEntries(casts.filter(([, c]) => typeof c?.type === 'string' && (c.expr === undefined || typeof c.expr === 'string')))
     }
+    if (node.columnRenames !== undefined) {
+      const renames = node.columnRenames && typeof node.columnRenames === 'object' ? Object.entries(node.columnRenames as BundleNode) : []
+      node.columnRenames = Object.fromEntries(renames.filter(([, to]) => typeof to === 'string'))
+    }
     return node
   })
 }

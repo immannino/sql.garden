@@ -1,11 +1,12 @@
 <script setup lang="ts">
+import ColumnName from '../ColumnName.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { sqlName, useTables } from '../../composables/useTables'
+import { isLocal, sqlName, useTables } from '../../composables/useTables'
 
 defineProps<{ readonly?: boolean }>()
 const emit = defineEmits<{ pick: [table: string, sql?: string] }>()
 const { tables: all, error, refresh } = useTables()
-const tables = computed(() => all.value.map((t) => ({ name: sqlName(t), columns: t.columns })))
+const tables = computed(() => all.value.map((t) => ({ name: sqlName(t), table: t.table, local: isLocal(t), columns: t.columns })))
 const open = ref(new Set<string>())
 
 function toggle(name: string) {
@@ -73,7 +74,11 @@ onBeforeUnmount(() => {
           <button v-if="!readonly" class="pane-btn more" title="Table actions" :aria-label="`Actions for ${t.name}`" aria-haspopup="menu" @mousedown.stop @click="openFromButton(t, $event)">⋯</button>
         </div>
         <ul v-if="open.has(t.name)">
-          <li v-for="c in t.columns" :key="c.name" class="column"><span>{{ c.name }}</span><em>{{ c.type }}</em></li>
+          <li v-for="c in t.columns" :key="c.name" class="column">
+            <ColumnName v-if="t.local && !readonly" :table="t.table" :column="c.name" />
+            <span v-else>{{ c.name }}</span>
+            <em>{{ c.type }}</em>
+          </li>
         </ul>
       </li>
     </ul>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ColumnName from './ColumnName.vue'
 import { ref, computed, nextTick, onUnmounted } from 'vue'
 import type { TableNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
@@ -210,7 +211,7 @@ function typeColor(type: string) {
           </svg>
         </span>
         <span v-else class="col-spacer" />
-        <span class="col-name" :class="{ 'is-pk': col.primaryKey }">{{ col.name }}</span>
+        <ColumnName class="col-name" :class="{ 'is-pk': col.primaryKey }" :table="table.name" :column="col.name" />
         <span class="col-type" :style="{ color: typeColor(col.type) }">{{ col.type }}</span>
         <span v-if="col.references" class="col-fk" title="Foreign Key">
           <svg viewBox="0 0 10 10" fill="none">

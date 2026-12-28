@@ -20,7 +20,7 @@ Switching [environments](/guide/connections#environments) triggers **Run All** a
 
 ## Table node
 
-Created when you import a file, URL, S3 object, or pasted data. Displays the table's schema (column names and types) and row count, with a **Query** button to open a query against it. Tables opened from the **Connections** sidebar open as query nodes instead.
+Created when you import a file, URL, S3 object, or pasted data. Displays the table's schema (column names and types) and row count, with a **Query** button to open a query against it. Double-click a column's name to rename it; if cards' SQL uses the old name, they're listed before you confirm, and their SQL isn't changed. Tables opened from the **Connections** sidebar open as query nodes instead.
 
 ## Data node
 

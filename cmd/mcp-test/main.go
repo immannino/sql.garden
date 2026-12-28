@@ -342,7 +342,7 @@ func (r *runner) runAll() {
 			"resize_node", "move_node",
 			"focus_node", "update_query_node",
 			"set_node_color", "add_section", "add_ingest_node",
-			"update_chart_node", "update_markdown_node", "remove_node",
+			"update_chart_node", "update_markdown_node", "remove_node", "rename_column",
 			"add_exercise_node", "add_test_node",
 			"clear_canvas", "fit_view", "run_canvas",
 		}
@@ -942,6 +942,37 @@ func (r *runner) runAll() {
 			}
 			if !strings.HasPrefix(resp, "error:") || len(actions) != 0 {
 				return fmt.Errorf("%s %v was accepted: %s", c.tool, c.args, resp)
+			}
+		}
+		return nil
+	})
+
+	r.run("rename_column renames a table's column and tells the canvas", func() error {
+		if _, _, err := r.call("import_csv_data", map[string]any{"table_name": "mcp_rename", "csv_text": "a,b\n1,2\n"}); err != nil {
+			return err
+		}
+		resp, actions, err := r.call("rename_column", map[string]any{"table": "mcp_rename", "column": "a", "new_name": "amount"})
+		if err != nil {
+			return err
+		}
+		if len(actions) != 1 || actions[0].Type != "rename_column" {
+			return fmt.Errorf("rename: %s %+v", resp, actions)
+		}
+		if resp, _, err = r.call("run_query", map[string]any{"sql": "SELECT amount FROM mcp_rename"}); err != nil || strings.HasPrefix(resp, "error") {
+			return fmt.Errorf("new name not queryable: %s %v", resp, err)
+		}
+		for _, args := range []map[string]any{
+			{"table": "mcp_rename", "column": "amount"},
+			{"table": "nope", "column": "a", "new_name": "x"},
+			{"table": "mcp_rename", "column": "nope", "new_name": "x"},
+			{"table": "mcp_rename", "column": "amount", "new_name": "b"},
+		} {
+			resp, actions, err := r.call("rename_column", args)
+			if err != nil {
+				return err
+			}
+			if !strings.HasPrefix(resp, "error:") || len(actions) != 0 {
+				return fmt.Errorf("rename_column %v was accepted: %s", args, resp)
 			}
 		}
 		return nil
