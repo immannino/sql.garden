@@ -57,7 +57,7 @@ const runQuery = () => {
 // A query card shows its result without being asked, as it does on the canvas.
 // A query file's card waits for Run. Never auto-runs tab-filtered SQL on open.
 watch([() => query.value?.id, isAppReady], () => {
-  if (query.value && !query.value.file && isAppReady.value && !results[query.value.id]) {
+  if (query.value && !query.value.file && isReadOnly(query.value.sql) && isAppReady.value && !results[query.value.id]) {
     lastRun = Date.now()
     void runNodePane(
       props.id,

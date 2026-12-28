@@ -3,7 +3,7 @@ import { useTables } from '../composables/useTables'
 import AppSelect from './AppSelect.vue'
 import { ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue'
 import { useSchemaStore } from '../stores/schema'
-import { runAll } from '../composables/useRunAll'
+import { readingNodes, runAll } from '../composables/useRunAll'
 import { useSelection } from '../composables/useSelection'
 import type { CanvasNode } from '../stores/schema'
 import {
@@ -434,7 +434,7 @@ async function refreshWorkspaceConnections() {
     changed = true
   }
   // The canvas showed the old environment's data: rerun it.
-  if (changed) runAll(schemaStore.nodes)
+  if (changed) runAll(readingNodes(schemaStore.nodes))
 }
 
 async function switchEnvironment(name: string) {

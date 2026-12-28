@@ -1,4 +1,5 @@
 import { reactive } from 'vue'
+import { isReadOnly } from '../lib/sqlText'
 import type { CanvasNode } from '../stores/schema'
 
 /**
@@ -23,6 +24,14 @@ export function runnableIds(nodes: readonly CanvasNode[]): string[] {
     }
   }
   return ids
+}
+
+/**
+ * The nodes without those that write, for a Run All the app starts itself, as
+ * after switching environments.
+ */
+export function readingNodes(nodes: readonly CanvasNode[]): CanvasNode[] {
+  return nodes.filter((n) => (n.kind !== 'query' && n.kind !== 'test' && !(n.kind === 'chart' && !n.sourceId)) || isReadOnly(n.sql))
 }
 
 /** Marks the canvas's runnable nodes stale and returns how many. */

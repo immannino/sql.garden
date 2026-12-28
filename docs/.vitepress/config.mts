@@ -71,6 +71,7 @@ export default defineConfig({
           { text: 'Query files', link: '/guide/queries' },
           { text: 'Menus and Shortcuts', link: '/guide/menus-shortcuts' },
           { text: 'Explore tab', link: '/guide/explore' },
+          { text: 'Document view', link: '/guide/document-view' },
           { text: 'Connections', link: '/guide/connections' },
           { text: 'Import Data', link: '/guide/import' },
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },

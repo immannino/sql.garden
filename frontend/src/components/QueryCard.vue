@@ -381,7 +381,7 @@ watch(() => props.node.sql, (v) => {
 watch(() => schemaStore.reloadGeneration, () => {
   clearSqlTimer()
   localSql.value = props.node.sql
-  if (localSql.value.trim()) run()
+  if (isReadOnly(localSql.value)) run()
 })
 
 /** Remakes the view after its SQL or a variable's value changes. */
@@ -414,6 +414,11 @@ function onSqlChange(value: string) {
 const isRunning = ref(false)
 const runError = ref<string | null>(null)
 const runSummary = ref<string | null>(null)
+
+/** The card's SQL with its variables filled in, for copying; as written if one is missing. */
+const copySql = computed(() => {
+  try { return boundSql(props.node, localSql.value) } catch { return localSql.value }
+})
 
 async function run(e?: MouseEvent) {
   e?.stopPropagation()
@@ -497,6 +502,8 @@ onMounted(() => {
   if (!props.node.sql.trim()) return
   // A query file's card waits to be run: its SQL may be aimed at a server.
   if (props.node.file) return
+  // Nor does one that writes: showing a card must not change data.
+  if (!isReadOnly(props.node.sql)) return
   if (isAppReady.value) { run(); return }
   stopReadyWatch = watch(isAppReady, (ready) => { if (ready) { stopReadyWatch?.(); stopReadyWatch = null; run() } })
 })
@@ -720,7 +727,7 @@ onUnmounted(() => {
         :more="nodeResult.more"
         :truncated="nodeResult.truncated"
         :max-display-rows="TABLE_DISPLAY_CAP"
-        :sql="localSql"
+        :sql="copySql"
         export-hint
       >
         <template #toolbar-left>
@@ -990,7 +997,7 @@ onUnmounted(() => {
                 :more="nodeResult.more"
                 :truncated="nodeResult.truncated"
                 :max-display-rows="TABLE_DISPLAY_CAP"
-                :sql="localSql"
+                :sql="copySql"
                 export-hint
               >
                 <template #toolbar-left>
