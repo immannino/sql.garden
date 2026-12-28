@@ -21,8 +21,8 @@ export function usePersistenceWeb() {
       return { kind, id, name, x, y, color, columns, columnCasts, w, h, viewMode, autoSize }
     }
     if (node.kind === 'data') {
-      const { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, w, h, viewMode, autoSize } = node
-      return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, w, h, viewMode, autoSize }
+      const { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, droppedColumns, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, droppedColumns, w, h, viewMode, autoSize }
     }
     if (node.kind === 'ingest') {
       const { kind, id, name, x, y, color, mode, sql, url, targetTable, conflictMode, interval, w, h, viewMode, autoSize } = node
@@ -96,7 +96,7 @@ export function usePersistenceWeb() {
             w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode,
           }
           if (kind === 'table') schemaStore.addTable(shared)
-          else schemaStore.addDataNode({ ...shared, rowCount: table!.rowCount ?? entry.rowCount, sourceId: entry.sourceId, sourceSql: entry.sourceSql, sourceConnection: entry.sourceConnection, columnRenames: entry.columnRenames })
+          else schemaStore.addDataNode({ ...shared, rowCount: table!.rowCount ?? entry.rowCount, sourceId: entry.sourceId, sourceSql: entry.sourceSql, sourceConnection: entry.sourceConnection, columnRenames: entry.columnRenames, droppedColumns: entry.droppedColumns })
           const rows = table!.rowCount ?? entry.rowCount
           if (rows !== undefined) schemaStore.setRowCount(entry.id, rows)
         } else if (kind === 'query') {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addRename, cardsNaming, renameCasts, renameInSql, renameStatements } from './columns'
+import { addDrop, addRename, cardsNaming, defaultCastExpr, renameCasts, renameInSql, renameStatements, reshapeStatements } from './columns'
 
 describe('column renames', () => {
   it('rewrites names in a cast, but not strings or functions', () => {
@@ -21,6 +21,17 @@ describe('column renames', () => {
       'ALTER TABLE "t" RENAME COLUMN "__renaming_0" TO "b"',
       'ALTER TABLE "t" RENAME COLUMN "__renaming_1" TO "a"',
     ])
+  })
+
+  it('never strips a minus sign when reading text as a number', () => {
+    expect(defaultCastExpr('a', 'VARCHAR', 'DOUBLE')).not.toContain('^0-9')
+    expect(defaultCastExpr('a', 'INTEGER', 'DOUBLE')).toBe('')
+  })
+
+  it('repeats drops by the source’s names', () => {
+    const shape = addDrop({ columnRenames: { a: 'b' } }, 'b')
+    expect(shape).toEqual({ columnRenames: undefined, droppedColumns: ['a'] })
+    expect(reshapeStatements('t', shape)).toEqual(['ALTER TABLE "t" DROP COLUMN "a"'])
   })
 
   it('finds the cards whose SQL names the table and column', () => {

@@ -342,7 +342,7 @@ func (r *runner) runAll() {
 			"resize_node", "move_node",
 			"focus_node", "update_query_node",
 			"set_node_color", "add_section", "add_ingest_node",
-			"update_chart_node", "update_markdown_node", "remove_node", "rename_column",
+			"update_chart_node", "update_markdown_node", "remove_node", "rename_column", "set_column_type",
 			"add_exercise_node", "add_test_node",
 			"clear_canvas", "fit_view", "run_canvas",
 		}
@@ -973,6 +973,33 @@ func (r *runner) runAll() {
 			}
 			if !strings.HasPrefix(resp, "error:") || len(actions) != 0 {
 				return fmt.Errorf("rename_column %v was accepted: %s", args, resp)
+			}
+		}
+		return nil
+	})
+
+	r.run("set_column_type keeps minus signs and refuses what it can't read", func() error {
+		if _, _, err := r.call("import_csv_data", map[string]any{"table_name": "mcp_retype", "csv_text": "a,b\n\"-1,200.50\",(3)\n"}); err != nil {
+			return err
+		}
+		resp, actions, err := r.call("set_column_type", map[string]any{"table": "mcp_retype", "column": "a", "type": "DOUBLE"})
+		if err != nil || len(actions) != 1 || actions[0].Type != "set_column_type" {
+			return fmt.Errorf("retype: %s %+v %v", resp, actions, err)
+		}
+		if resp, _, err = r.call("run_query", map[string]any{"sql": "SELECT a FROM mcp_retype"}); err != nil || !strings.Contains(resp, "-1200.5") {
+			return fmt.Errorf("sign lost: %s %v", resp, err)
+		}
+		for _, args := range []map[string]any{
+			{"table": "mcp_retype", "column": "b", "type": "DOUBLE"},
+			{"table": "mcp_retype", "column": "a", "type": "BLOB"},
+			{"table": "mcp_retype", "column": "nope", "type": "DOUBLE"},
+		} {
+			resp, actions, err := r.call("set_column_type", args)
+			if err != nil {
+				return err
+			}
+			if !strings.HasPrefix(resp, "error:") || len(actions) != 0 {
+				return fmt.Errorf("set_column_type %v was accepted: %s", args, resp)
 			}
 		}
 		return nil

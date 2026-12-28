@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ColumnName from './ColumnName.vue'
-import { renameStatements } from '../lib/columns'
+import { COLUMN_TYPES, defaultCastExpr, reshapeStatements } from '../lib/columns'
 import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import AppSelect from './AppSelect.vue'
@@ -38,7 +38,7 @@ const editError = ref<string | null>(null)
 const isApplying = ref(false)
 const isRemoving = ref(false)
 
-const TYPE_OPTIONS = ['VARCHAR', 'DOUBLE', 'DECIMAL(18,2)', 'BIGINT', 'DATE', 'TIMESTAMP', 'BOOLEAN']
+const TYPE_OPTIONS = COLUMN_TYPES
 
 function hasCast(colName: string) {
   return !!node.value?.columnCasts?.[colName]
@@ -63,12 +63,8 @@ function cancelEdit() {
 }
 
 function updateExprDefault(colName: string, type: string) {
-  const safeCol = colName.replace(/"/g, '""')
-  if (type === 'DOUBLE' || type.startsWith('DECIMAL')) {
-    editExpr.value = `regexp_replace("${safeCol}", '[^0-9.]', '', 'g')::${type}`
-  } else {
-    editExpr.value = ''
-  }
+  const current = node.value?.columns.find((c) => c.name === colName)?.type ?? ''
+  editExpr.value = defaultCastExpr(colName, current, type)
 }
 
 function onTypeChange() {
@@ -140,7 +136,7 @@ async function removeCast(colName: string) {
     try {
       const connection = sourceNode?.kind === 'query' ? sourceNode.connection : n.sourceConnection
       await snapshotTable(n.name, boundSql({ id: sourceNode?.id, sql, connection }), connection)
-      for (const statement of renameStatements(n.name, n.columnRenames)) await exec(statement).catch(console.warn)
+      for (const statement of reshapeStatements(n.name, n)) await exec(statement).catch(console.warn)
       for (const [cn, cast] of Object.entries(newCasts)) {
         const sc = cn.replace(/"/g, '""')
         const s = cast.expr
@@ -258,7 +254,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
                   <input
                     v-model="editExpr"
                     class="expr-input"
-                    placeholder="e.g. regexp_replace(&quot;col&quot;, '[^0-9.]', '', 'g')::DOUBLE"
+                    placeholder="e.g. regexp_replace(&quot;col&quot;, '[$,]', '', 'g')::DOUBLE"
                     spellcheck="false"
                     @keydown.enter.prevent="applyEdit"
                     @keydown.esc="cancelEdit"

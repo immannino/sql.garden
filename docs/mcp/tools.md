@@ -350,6 +350,17 @@ Rename a column of a table inside sql.garden. Tables in connected databases can'
 
 ---
 
+### `set_column_type`
+Change the type of a column of a table inside sql.garden. Text read as a number loses currency signs, `%`, commas and spaces; anything else that isn't a number is an error.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `table` | string | ✓ | Table name, from `list_tables` |
+| `column` | string | ✓ | Column name |
+| `type` | string | ✓ | `VARCHAR`, `DOUBLE`, `DECIMAL(18,2)`, `BIGINT`, `DATE`, `TIMESTAMP` or `BOOLEAN` |
+
+---
+
 ### `move_node`
 Move a node to new canvas coordinates.
 

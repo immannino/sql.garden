@@ -171,6 +171,8 @@ type CanvasAction struct {
 	NextID           string                   `json:"nextId,omitempty"`
 	Column           string                   `json:"column,omitempty"`
 	NewName          string                   `json:"newName,omitempty"`
+	NewType          string                   `json:"newType,omitempty"`
+	Expr             string                   `json:"expr,omitempty"`
 }
 
 type AIResponse struct {
@@ -437,6 +439,8 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		return a.toolUpdateChartNode(ctx, input, actions)
 	case "update_markdown_node":
 		return a.toolUpdateMarkdownNode(ctx, input, actions)
+	case "set_column_type":
+		return a.toolSetColumnType(ctx, input, actions)
 	case "rename_column":
 		return a.toolRenameColumn(ctx, input, actions)
 	case "remove_node":
