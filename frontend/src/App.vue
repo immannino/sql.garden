@@ -1562,6 +1562,24 @@ function applySampleLayout(ids: string[], style: SampleLayoutStyle) {
 }
 
 // ── Sample datasets ───────────────────────────────────────────────────────────
+// A sample or learning track replaces every canvas and starts undo over, so it
+// asks first when there's something to lose.
+const replacing = ref<(() => void) | null>(null)
+
+function replaceCanvases(load: () => void) {
+  showDatasetPicker.value = false
+  // The web sandbox's own welcome note isn't work.
+  const inUse = schemaStore.canvases.some((c) => c.nodes.some((n) => n.id !== 'web_quickstart'))
+  if (inUse) replacing.value = load
+  else load()
+}
+
+function confirmReplace() {
+  const load = replacing.value
+  replacing.value = null
+  load?.()
+}
+
 async function loadDataset(id: string) {
   showDatasetPicker.value = false
   try {
@@ -1905,8 +1923,8 @@ const SINGLE_KEYS = singleKeyCommands()
 function onGlobalKey(e: KeyboardEvent) {
   // The chart preview window handles its own keys.
   if (previewChartId.value) return
-  // The delete dialog has the keyboard.
-  if (deletion.pending.value) return
+  // A dialog has the keyboard.
+  if (deletion.pending.value || replacing.value) return
   // Cmd+K opens the search palette from anywhere — check before the input guard
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
@@ -2533,6 +2551,15 @@ onUnmounted(async () => {
     />
 
     <ConfirmDialog
+      v-if="replacing"
+      title="Replace your canvases?"
+      detail="Every canvas and its cards are replaced. This can't be undone."
+      confirm-label="Replace"
+      @confirm="confirmReplace"
+      @cancel="replacing = null"
+    />
+
+    <ConfirmDialog
       v-if="deletion.pending.value"
       :title="deletion.pending.value.title"
       :detail="deletion.pending.value.detail"
@@ -2574,8 +2601,8 @@ onUnmounted(async () => {
     <DatasetPickerModal
       v-if="showDatasetPicker"
       @close="showDatasetPicker = false"
-      @load="loadDataset"
-      @load-learn="loadLearnTrack"
+      @load="(id: string) => replaceCanvases(() => loadDataset(id))"
+      @load-learn="(id: string) => replaceCanvases(() => loadLearnTrack(id))"
       @open-link="showDatasetPicker = false; commands['workspace-open-git']?.()"
     />
 
