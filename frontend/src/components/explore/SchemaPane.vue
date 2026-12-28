@@ -75,7 +75,7 @@ onBeforeUnmount(() => {
         </div>
         <ul v-if="open.has(t.name)">
           <li v-for="c in t.columns" :key="c.name" class="column">
-            <ColumnName v-if="t.local && !readonly" :table="t.table" :column="c.name" />
+            <ColumnName v-if="t.local && !readonly" :table="t.table" :column="c.name" :type="c.type" />
             <span v-else>{{ c.name }}</span>
             <em>{{ c.type }}</em>
           </li>

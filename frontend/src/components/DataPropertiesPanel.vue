@@ -223,7 +223,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             >
               <!-- Row header -->
               <div class="col-row-header" @click="editingCol === col.name ? cancelEdit() : startEdit(col.name)">
-                <ColumnName class="col-name" :table="node.name" :column="col.name" />
+                <ColumnName class="col-name" :table="node.name" :column="col.name" :type="col.type" />
                 <span class="col-type" :class="{ 'col-type-cast': hasCast(col.name) }">
                   {{ col.type }}
                 </span>

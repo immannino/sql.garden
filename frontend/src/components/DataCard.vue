@@ -263,7 +263,7 @@ onUnmounted(() => {
       <div class="card-body" :style="{ maxHeight: `${node.h ?? 160}px` }">
         <div v-if="node.columns.length" class="col-list">
           <div v-for="col in node.columns" :key="col.name" class="col-row">
-            <ColumnName class="col-name" :table="node.name" :column="col.name" />
+            <ColumnName class="col-name" :table="node.name" :column="col.name" :type="col.type" />
             <span class="col-type" :class="{ 'col-type-cast': node.columnCasts?.[col.name] }">{{ col.type }}</span>
           </div>
         </div>
