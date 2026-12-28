@@ -44,7 +44,7 @@ An empty box uses the default. `= null` makes the default `NULL`, and an empty `
 
 ## Where values are kept
 
-Defaults are part of the SQL, so they're saved with the query and shared with your team. Values you type stay on your computer, for each workspace and card. They aren't written to the workspace folder.
+Defaults are part of the SQL, so they're saved with the query and shared with your team. Values you type—per card, per pane, or in an [Explore tab's filter bar](/guide/explore#filters)—stay on your computer for each workspace. They aren't written to the workspace folder. Tab filter values last only until you close the workspace.
 
 ## How values are used
 
@@ -54,4 +54,5 @@ Each value replaces its variable as a single quoted value (a number or `TRUE`/`F
 - Tests have the same boxes. A chart with its own SQL has them in its settings, under the editor.
 - [`sqlgarden run`](/cli/run) takes `--param name=value`. [`sqlgarden test`](/cli/test) uses the defaults.
 - The Query panel and [Explore](/guide/explore) query panes have the same boxes. A timed re-run repeats the values it last ran with.
+- An Explore tab with named variables also shows a [tab-level filter bar](/guide/explore#filters) (including in Dashboard mode): one shared input per variable name across the tab's panes and canvas cards. Non-empty filter values override matching pane or card values on **Apply** and re-run only the affected read-only panes; **Reset** clears them back to pane values and SQL defaults. Filtered canvas-card panes keep their results scoped to the pane rather than overwriting the canvas tab.
 - **Add to canvas** and **Query card** keep your values. A chart made from the panel or a pane has them written into its SQL.

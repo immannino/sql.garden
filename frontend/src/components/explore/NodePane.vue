@@ -8,26 +8,21 @@ import AppSelect from '../AppSelect.vue'
 import ChartCard from '../ChartCard.vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useAppReady } from '../../composables/useAppReady'
-import { useChartResults } from '../../composables/useChartResults'
+import type { ChartResult } from '../../composables/useChartResults'
 import { useChartPanel } from '../../composables/useChartPanel'
-import { useDuckDB } from '../../composables/useDuckDB'
-import { paneState, useExplore } from '../../composables/useExplore'
+import { nodePaneSource, paneState, useExplore } from '../../composables/useExplore'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
-import { boundSql } from '../../composables/useParams'
-import { connectionKey, type Connection } from '../../lib/connection'
 import { isReadOnly } from '../../lib/sqlText'
 import { useSchemaStore, type ChartNode, type QueryNode } from '../../stores/schema'
 
 const props = defineProps<{ id: string; readonly?: boolean }>()
 
 const schemaStore = useSchemaStore()
-const { queryPreview } = useDuckDB()
-const { results, setResult } = useQueryResults()
+const { results } = useQueryResults()
 const { openPreview } = useChartPanel()
-const { setChartResult } = useChartResults()
 const { isAppReady } = useAppReady()
-const { every, tabEvery } = useExplore()
+const { every, tabEvery, nodeResults, runNodePane } = useExplore()
 
 const choices = computed(() => schemaStore.nodes.filter((n): n is QueryNode | ChartNode => n.kind === 'query' || n.kind === 'chart'))
 const nodeId = computed(() => paneState(props.id).nodeId)
@@ -35,9 +30,12 @@ const node = computed(() => choices.value.find((n) => n.id === nodeId.value))
 const elsewhere = computed(() =>
   node.value ? '' : schemaStore.canvases.find((c) => c.nodes.some((n) => n.id === nodeId.value))?.name ?? '')
 
+watch(nodeId, () => { delete nodeResults[props.id] })
+
 // ── Query cards ─────────────────────────────────────────────────────────────
 const query = computed(() => (node.value?.kind === 'query' ? node.value : undefined))
-const result = computed(() => (query.value ? results[query.value.id] : undefined))
+const paneRes = computed(() => nodeResults[props.id])
+const result = computed(() => paneRes.value ?? (query.value ? results[query.value.id] : undefined))
 const { sqlSchema, onServer } = useSchemaCompletions(() => query.value?.connection)
 const sql = computed({
   get: () => query.value?.sql ?? '',
@@ -46,54 +44,35 @@ const sql = computed({
 const SHOWN = 500
 let lastRun = 0
 
-type Runnable = { id: string; sql: string; connection?: Connection }
-
-/** Runs a card's SQL where the card says, and shares the result under its id, as the canvas does. */
-async function load(card: Runnable) {
-  const { id } = card
-  if (!card.sql.trim() || results[id]?.isRunning) return
-  lastRun = Date.now()
-  setResult(id, { columns: [], rows: [], error: null, isRunning: true })
-  try {
-    const r = await queryPreview(boundSql(card), undefined, card.connection)
-    setResult(id, { columns: r.columns, columnTypes: r.columnTypes, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false })
-  } catch (e) {
-    setResult(id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
-  }
-}
-const runQuery = () => (query.value ? load(query.value) : undefined)
-
-// A query card shows its result without being asked, as it does on the canvas.
-// A query file's card waits for Run.
-watch([() => query.value?.id, isAppReady], () => {
-  if (query.value && !query.value.file && isAppReady.value && !results[query.value.id]) runQuery()
-}, { immediate: true })
-
 // What a card reads from: its own SQL, or that of the card it charts. This runs
 // it here because a canvas card that's off screen isn't mounted to do it.
-const source = computed<(Runnable & { inline?: boolean; file?: string }) | undefined>(() => {
-  const n = node.value
-  if (!n) return
-  if (n.kind === 'query') return n
-  if (!n.sourceId) return { id: n.id, sql: n.sql, connection: n.connection, inline: true }
-  const s = schemaStore.nodes.find((x) => x.id === n.sourceId)
-  if (s?.kind === 'query') return s
-  if (s?.kind === 'data') return { id: s.id, sql: `SELECT * FROM "${s.name.replace(/"/g, '""')}"` }
-})
+const source = computed(() => nodePaneSource(nodeId.value, schemaStore.nodes))
+
+const runQuery = () => {
+  if (!query.value) return
+  lastRun = Date.now()
+  return runNodePane(props.id, { id: query.value.id, sql: query.value.sql, connection: query.value.connection, file: query.value.file })
+}
+
+// A query card shows its result without being asked, as it does on the canvas.
+// A query file's card waits for Run. Never auto-runs tab-filtered SQL on open.
+watch([() => query.value?.id, isAppReady], () => {
+  if (query.value && !query.value.file && isAppReady.value && !results[query.value.id]) {
+    lastRun = Date.now()
+    void runNodePane(
+      props.id,
+      { id: query.value.id, sql: query.value.sql, connection: query.value.connection, file: query.value.file },
+      { useTabOverrides: false },
+    )
+  }
+}, { immediate: true })
 
 /** Runs the card again. */
 async function refresh() {
   const src = source.value
   if (!src) return
-  if (!src.inline) return load(src)
-  if (!src.sql.trim()) return
   lastRun = Date.now()
-  try {
-    const r = await queryPreview(boundSql(src), undefined, src.connection)
-    setChartResult(src.id, { columns: r.columns, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false, sql: `${connectionKey(src.connection)}\n${src.sql.trim()}` })
-  } catch (e) {
-    setChartResult(src.id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
-  }
+  await runNodePane(props.id, src)
 }
 
 // The tab's re-run setting applies to cards too, for reads.
@@ -103,7 +82,7 @@ onMounted(() => {
   clock = setInterval(() => {
     const seconds = every[props.id] ?? tabEvery.value
     const src = source.value
-    const waiting = src?.file && !results[src.id] // not run yet, so not ours to start
+    const waiting = src?.file && !results[src.id] && !nodeResults[props.id] // not run yet, so not ours to start
     if (seconds && !waiting && !document.hidden && Date.now() - lastRun >= seconds * 1000 && isReadOnly(src?.sql ?? '')) refresh()
   }, 1000)
 })
@@ -125,6 +104,10 @@ const chart = computed<ChartNode | undefined>(() =>
   node.value?.kind === 'chart' && size.value.w
     ? { ...node.value, x: 0, y: 0, viewMode: 'default', w: Math.max(240, size.value.w), h: Math.max(100, size.value.h - AREA_PADDING) }
     : undefined)
+const paneChartData = computed<ChartResult | undefined>(() => {
+  const r = paneRes.value
+  return r ? { columns: r.columns, rows: r.rows, totalRows: r.totalRows, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: r.error, isRunning: r.isRunning } : undefined
+})
 
 onUnmounted(() => { clearInterval(clock); observer?.disconnect() })
 
@@ -164,7 +147,9 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     </template>
 
     <div v-else ref="stage" class="stage">
-      <ChartCard v-if="chart" :key="chart.id" :node="chart" preview bare />
+      <pre v-if="paneRes?.error" class="error">{{ paneRes.error }}</pre>
+      <p v-else-if="paneRes?.isRunning" class="hint">Running…</p>
+      <ChartCard v-else-if="chart" :key="`${chart.id}:${paneChartData ? 'f' : ''}`" :node="chart" :data="paneChartData" preview bare />
     </div>
   </div>
 </template>
