@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The space between two blocks: a + that adds a card right there, and the line
 // that shows where a dragged one would land.
-import { computed, inject, nextTick, ref } from 'vue'
+import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { OutlineTarget } from '../../lib/outline'
 import { documentContext, type InsertKind } from './context'
 
@@ -35,9 +35,24 @@ function pick(kind: InsertKind) {
   ctx.insert(kind, props.target)
 }
 
+const outside = (target: EventTarget | null) => !root.value?.contains(target as Node | null)
+
+// WebKit doesn't focus a button that's pressed, so pressing a menu item takes
+// focus to nothing. Only focus going somewhere else closes the menu; a press
+// outside it does too.
 function onFocusOut(e: FocusEvent) {
-  if (!root.value?.contains(e.relatedTarget as Node | null)) open.value = false
+  if (e.relatedTarget && outside(e.relatedTarget)) open.value = false
 }
+
+function onPointerDown(e: Event) {
+  if (outside(e.target)) open.value = false
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) document.addEventListener('pointerdown', onPointerDown, true)
+  else document.removeEventListener('pointerdown', onPointerDown, true)
+})
+onUnmounted(() => document.removeEventListener('pointerdown', onPointerDown, true))
 
 function onDragOver(e: DragEvent) {
   if (props.disabled || ctx.dragId.value === null) return
@@ -64,7 +79,12 @@ function onDragOver(e: DragEvent) {
       aria-label="Insert here"
       :aria-expanded="open"
       @click="toggle"
-    >+</button>
+    >
+      <!-- Drawn, not typed: a "+" glyph doesn't sit in the middle of its line. -->
+      <svg viewBox="0 0 10 10" width="10" height="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">
+        <path d="M5 1v8M1 5h8" />
+      </svg>
+    </button>
     <div v-if="open" class="doc-insert-menu" role="menu">
       <button
         v-for="c in choices"
@@ -104,7 +124,10 @@ function onDragOver(e: DragEvent) {
   position: relative;
   width: 20px;
   height: 20px;
-  line-height: 1;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
   border: 1px solid var(--border);
   background: var(--surface-1);
