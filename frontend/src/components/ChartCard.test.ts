@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import ChartCard from './ChartCard.vue'
@@ -63,5 +64,53 @@ describe('ChartCard', () => {
     mount(ChartCard, { props: { node: chart({ sourceId: 'queries/a.sql', sql: '' }) } })
     isAppReady.value = false
     expect(queryPreview).not.toHaveBeenCalled()
+  })
+
+  it('does not make marks clickable unless drillable is enabled (Explore only)', async () => {
+    const w = mount(ChartCard, { props: { node: chart({ chartType: 'barY' }) } })
+    await nextTick()
+    expect(w.findAll('[data-drill-mark]')).toHaveLength(0)
+    w.unmount()
+  })
+
+  it('emits markClick for barY, barX, pie, donut, cell, and dot when drillable, and skips other types', async () => {
+    const rows = [
+      { k: '2025-01-31', v: 10, g: 'north' },
+      { k: '2025-02-28', v: 20, g: 'south' },
+    ]
+    const data = { columns: ['k', 'v', 'g'], rows, error: null, isRunning: false }
+
+    const cases: Array<{ chartType: ChartNode['chartType']; xColumn: string; yColumn: string; expected: Array<{ column: string; value: unknown }> }> = [
+      { chartType: 'barY', xColumn: 'k', yColumn: 'v', expected: [{ column: 'k', value: '2025-01-31' }] },
+      { chartType: 'barX', xColumn: 'v', yColumn: 'g', expected: [{ column: 'g', value: 'north' }] },
+      { chartType: 'pie', xColumn: 'g', yColumn: 'v', expected: [{ column: 'g', value: 'north' }] },
+      { chartType: 'donut', xColumn: 'g', yColumn: 'v', expected: [{ column: 'g', value: 'north' }] },
+      { chartType: 'cell', xColumn: 'k', yColumn: 'g', expected: [{ column: 'k', value: '2025-01-31' }, { column: 'g', value: 'north' }] },
+      // dot converts date-like strings to Dates for Plot, but drill-down keeps the original raw string.
+      { chartType: 'dot', xColumn: 'k', yColumn: 'v', expected: [{ column: 'k', value: '2025-01-31' }, { column: 'v', value: 10 }] },
+    ]
+
+    for (const c of cases) {
+      const w = mount(ChartCard, {
+        props: { node: chart({ chartType: c.chartType, xColumn: c.xColumn, yColumn: c.yColumn }), data, preview: true, drillable: true },
+      })
+      await nextTick()
+      const marks = w.findAll('[data-drill-mark]')
+      expect(marks.length, c.chartType).toBe(2)
+      marks[0].element.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 12, clientY: 34 }))
+      const emitted = w.emitted('markClick')
+      expect(emitted, c.chartType).toHaveLength(1)
+      expect((emitted![0][0] as any).criteria, c.chartType).toEqual(c.expected)
+      w.unmount()
+    }
+
+    for (const unsupported of ['lineY', 'areaY', 'histogram'] as const) {
+      const w = mount(ChartCard, {
+        props: { node: chart({ chartType: unsupported, xColumn: 'k', yColumn: 'v' }), data, preview: true, drillable: true },
+      })
+      await nextTick()
+      expect(w.findAll('[data-drill-mark]'), unsupported).toHaveLength(0)
+      w.unmount()
+    }
   })
 })

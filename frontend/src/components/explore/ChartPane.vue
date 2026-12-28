@@ -5,7 +5,8 @@ import { computed, markRaw, onUnmounted, ref, watch } from 'vue'
 import AppSelect from '../AppSelect.vue'
 import ChartCard from '../ChartCard.vue'
 import ChartPropertiesPanel from '../ChartPropertiesPanel.vue'
-import { paneParams } from '../../composables/useParams'
+import ChartDrilldown from './ChartDrilldown.vue'
+import { boundSql, paneParams } from '../../composables/useParams'
 import { paneState, useExplore } from '../../composables/useExplore'
 import type { ChartResult } from '../../composables/useChartResults'
 import type { Connection } from '../../lib/connection'
@@ -15,7 +16,7 @@ import type { ChartNode } from '../../stores/schema'
 const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
 const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }] }>()
 
-const { results } = useExplore()
+const { results, runs } = useExplore()
 const state = computed(() => paneState(props.id))
 const source = computed(() => props.sources.find((s) => s.id === state.value.source)?.id ?? props.sources[0]?.id ?? '')
 const sourceLabel = computed(() => props.sources.find((s) => s.id === source.value)?.label ?? '')
@@ -72,6 +73,18 @@ const shown = computed<ChartNode>(() => ({
 }))
 
 const settings = ref(false)
+const drill = ref<InstanceType<typeof ChartDrilldown> | null>(null)
+
+function resolveDrillSource(): { sql: string; connection?: Connection } | null {
+  const srcId = source.value
+  if (!srcId) return null
+  const last = runs[srcId]?.last
+  if (last?.sql) return { sql: last.sql, connection: last.target }
+  const s = paneState(srcId)
+  const raw = s.sql?.trim() ?? ''
+  if (!raw) return null
+  return { sql: boundSql({ id: paneParams(srcId), sql: raw, connection: s.target }), connection: s.target }
+}
 
 function addToCanvas() {
   const sql = paneState(source.value).sql ?? ''
@@ -106,9 +119,24 @@ function addToCanvas() {
       <aside v-if="settings && !readonly" class="settings">
         <ChartPropertiesPanel :draft="chart" :data="data" embedded />
       </aside>
-      <div ref="stage" class="stage">
-        <ChartCard v-if="size.w && (data || chart.chartType === 'mermaid')" :node="shown" :data="data" preview bare />
-      </div>
+      <ChartDrilldown
+        ref="drill"
+        :resolve-source="resolveDrillSource"
+        :reset-key="`${source}:${chart.chartType}`"
+        :state-key="`explore-drill:${id}`"
+      >
+        <div ref="stage" class="stage">
+          <ChartCard
+            v-if="size.w && (data || chart.chartType === 'mermaid')"
+            :node="shown"
+            :data="data"
+            preview
+            bare
+            drillable
+            @mark-click="drill?.open($event)"
+          />
+        </div>
+      </ChartDrilldown>
     </div>
   </div>
 </template>

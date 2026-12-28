@@ -6,15 +6,18 @@ import { formatDuration } from '../../lib/duration'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppSelect from '../AppSelect.vue'
 import ChartCard from '../ChartCard.vue'
+import ChartDrilldown from './ChartDrilldown.vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useAppReady } from '../../composables/useAppReady'
 import type { ChartResult } from '../../composables/useChartResults'
 import { useChartPanel } from '../../composables/useChartPanel'
 import { nodePaneSource, paneState, useExplore } from '../../composables/useExplore'
+import { boundSql, paramValues, tabParams } from '../../composables/useParams'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import { isReadOnly } from '../../lib/sqlText'
 import { useSchemaStore, type ChartNode, type QueryNode } from '../../stores/schema'
+import type { Connection } from '../../lib/connection'
 
 const props = defineProps<{ id: string; readonly?: boolean }>()
 
@@ -22,7 +25,7 @@ const schemaStore = useSchemaStore()
 const { results } = useQueryResults()
 const { openPreview } = useChartPanel()
 const { isAppReady } = useAppReady()
-const { every, tabEvery, nodeResults, runNodePane } = useExplore()
+const { every, tabEvery, nodeResults, runNodePane, tabOf } = useExplore()
 
 const choices = computed(() => schemaStore.nodes.filter((n): n is QueryNode | ChartNode => n.kind === 'query' || n.kind === 'chart'))
 const nodeId = computed(() => paneState(props.id).nodeId)
@@ -111,6 +114,15 @@ const paneChartData = computed<ChartResult | undefined>(() => {
 
 onUnmounted(() => { clearInterval(clock); observer?.disconnect() })
 
+const drill = ref<InstanceType<typeof ChartDrilldown> | null>(null)
+function resolveDrillSource(): { sql: string; connection?: Connection } | null {
+  const src = source.value
+  if (!src || !src.sql.trim()) return null
+  // A filtered chart's rows come from the same filtered SQL.
+  const overrides = paneRes.value ? paramValues(tabParams(tabOf(props.id))) : undefined
+  return { sql: boundSql(src, src.sql, overrides), connection: src.connection }
+}
+
 const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 </script>
 
@@ -146,11 +158,19 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       </div>
     </template>
 
-    <div v-else ref="stage" class="stage">
-      <pre v-if="paneRes?.error" class="error">{{ paneRes.error }}</pre>
-      <p v-else-if="paneRes?.isRunning" class="hint">Running…</p>
-      <ChartCard v-else-if="chart" :key="`${chart.id}:${paneChartData ? 'f' : ''}`" :node="chart" :data="paneChartData" preview bare />
-    </div>
+    <ChartDrilldown
+      v-else
+      ref="drill"
+      :resolve-source="resolveDrillSource"
+      :reset-key="`${nodeId ?? ''}:${chart?.chartType ?? ''}`"
+      :state-key="`explore-node-drill:${id}`"
+    >
+      <div ref="stage" class="stage">
+        <pre v-if="paneRes?.error" class="error">{{ paneRes.error }}</pre>
+        <p v-else-if="paneRes?.isRunning" class="hint">Running…</p>
+        <ChartCard v-else-if="chart" :key="`${chart.id}:${paneChartData ? 'f' : ''}`" :node="chart" :data="paneChartData" preview bare drillable @mark-click="drill?.open($event)" />
+      </div>
+    </ChartDrilldown>
   </div>
 </template>
 
