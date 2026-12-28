@@ -34,4 +34,12 @@ The saved workspace includes your canvas layout as shown in the window along wit
 
 ## Creating a template
 
-A template folder contains `template.json`, `canvas.json`, and CSV files. See [`sqlgarden template check`](/cli/template) for the schema specification and validation tool. To publish a template to the Community tab, open a pull request on [sql.garden-templates](https://github.com/immannino/sql.garden-templates).
+Choose **File → Export as Template…** (desktop only; not available in the web sandbox or inside an open template window) to export the active canvas into a new empty folder:
+
+- Enter a **Title**, **Description**, **Author**, and **License** for `template.json`.
+- sql.garden writes `template.json`, `canvas.json`, `README.md`, and one CSV per table and data card (up to the 5 MB total limit). Data cards are exported as ordinary tables.
+- Explore tabs keep only panes showing exported query or chart cards (up to 8 tabs and 24 panes per tab).
+- Ingest cards, server-connection settings, and typed query-variable values (other than `-- param:` defaults in SQL) are left out, and the dialog lists everything omitted. Connection strings, file paths, and secrets are never written.
+- After writing the folder, sql.garden runs [`sqlgarden template check`](/cli/template) on it and shows any problems.
+
+You can also create or edit a template folder by hand (`template.json`, `canvas.json`, and CSV files) and validate it with [`sqlgarden template check`](/cli/template). To publish a template to the Community tab, open a pull request on [sql.garden-templates](https://github.com/immannino/sql.garden-templates).
