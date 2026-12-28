@@ -6,6 +6,7 @@ import { formatDuration } from '../../lib/duration'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppSelect from '../AppSelect.vue'
 import ChartCard from '../ChartCard.vue'
+import ChartDrilldown from './ChartDrilldown.vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useAppReady } from '../../composables/useAppReady'
 import { useChartResults } from '../../composables/useChartResults'
@@ -128,6 +129,13 @@ const chart = computed<ChartNode | undefined>(() =>
 
 onUnmounted(() => { clearInterval(clock); observer?.disconnect() })
 
+const drill = ref<InstanceType<typeof ChartDrilldown> | null>(null)
+function resolveDrillSource(): { sql: string; connection?: Connection } | null {
+  const src = source.value
+  if (!src || !src.sql.trim()) return null
+  return { sql: boundSql(src), connection: src.connection }
+}
+
 const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 </script>
 
@@ -163,9 +171,17 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       </div>
     </template>
 
-    <div v-else ref="stage" class="stage">
-      <ChartCard v-if="chart" :key="chart.id" :node="chart" preview bare />
-    </div>
+    <ChartDrilldown
+      v-else
+      ref="drill"
+      :resolve-source="resolveDrillSource"
+      :reset-key="`${nodeId ?? ''}:${chart?.chartType ?? ''}`"
+      :state-key="`explore-node-drill:${id}`"
+    >
+      <div ref="stage" class="stage">
+        <ChartCard v-if="chart" :key="chart.id" :node="chart" preview bare drillable @mark-click="drill?.open($event)" />
+      </div>
+    </ChartDrilldown>
   </div>
 </template>
 
