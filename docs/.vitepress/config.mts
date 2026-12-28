@@ -77,6 +77,7 @@ export default defineConfig({
           { text: 'Educational / Exercise Packs', link: '/guide/educational' },
           { text: 'Workspace Folders', link: '/guide/workspaces' },
           { text: 'Templates', link: '/guide/templates' },
+          { text: 'AI assistant', link: '/guide/assistant' },
         ],
       },
       {

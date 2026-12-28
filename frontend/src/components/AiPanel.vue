@@ -273,6 +273,10 @@ onMounted(scrollToBottom)
         </div>
 
         <div class="ai-footer">
+          <label class="ai-allow" title="Off, the assistant only reads your data and adds cards">
+            <input type="checkbox" v-model="store.allowChanges" :disabled="store.thinking" />
+            Allow changes
+          </label>
           <button class="ai-clear" @click="store.clear">Clear chat</button>
         </div>
       </template>
@@ -540,8 +544,12 @@ onMounted(scrollToBottom)
 .ai-send:hover:not(:disabled) { opacity: 0.88; }
 .ai-send:disabled { opacity: 0.35; cursor: default; }
 
+.ai-allow {
+  display: flex; align-items: center; gap: 4px;
+  font-size: 10.5px; color: var(--text-muted); cursor: pointer;
+}
 .ai-footer {
-  display: flex; justify-content: flex-end;
+  display: flex; justify-content: space-between; align-items: center;
   padding: 3px 10px 8px; flex-shrink: 0;
 }
 .ai-clear {

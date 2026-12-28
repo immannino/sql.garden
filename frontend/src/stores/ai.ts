@@ -21,6 +21,8 @@ export const useAiStore = defineStore('ai', () => {
   })
   const messages = ref<ChatMsg[]>([])
   const thinking = ref(false)
+  /** Lets the assistant edit, delete, import and write. Off at every start. */
+  const allowChanges = ref(false)
 
   async function loadSettings() {
     try {
@@ -45,7 +47,7 @@ export const useAiStore = defineStore('ai', () => {
         .slice(-20)
         .map((m) => ({ role: m.role, content: m.content })) as main.AIChatMessage[]
 
-      const resp = await SendAIMessage(history)
+      const resp = await SendAIMessage(history, allowChanges.value)
       const actions = resp.canvasActions ?? []
       messages.value.push({ role: 'assistant', content: resp.content, canvasActions: actions })
       return actions
@@ -60,5 +62,5 @@ export const useAiStore = defineStore('ai', () => {
 
   function clear() { messages.value = [] }
 
-  return { settings, messages, thinking, loadSettings, saveSettings, send, clear }
+  return { settings, messages, thinking, allowChanges, loadSettings, saveSettings, send, clear }
 })

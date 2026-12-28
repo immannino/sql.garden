@@ -654,8 +654,13 @@ export function SaveTableData(tableName: string): $CancellablePromise<void> {
     return $Call.ByID(3759302236, tableName);
 }
 
-export function SendAIMessage(history: $models.AIChatMessage[] | null): $CancellablePromise<$models.AIResponse> {
-    return $Call.ByID(1863844984, history);
+/**
+ * SendAIMessage runs one turn of the in-app assistant.
+ * 
+ * Unless allowChanges is set, the assistant only reads and adds cards.
+ */
+export function SendAIMessage(history: $models.AIChatMessage[] | null, allowChanges: boolean): $CancellablePromise<$models.AIResponse> {
+    return $Call.ByID(1863844984, history, allowChanges);
 }
 
 /**

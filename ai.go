@@ -111,6 +111,8 @@ type AISettings struct {
 	APIKey     string `json:"apiKey"`
 	Model      string `json:"model"`
 	UserPrompt string `json:"userPrompt"`
+	// AllowChanges is set for one message by SendAIMessage, never saved.
+	AllowChanges bool `json:"-"`
 }
 
 type AIChatMessage struct {
@@ -218,7 +220,10 @@ func defaultAISettings() AISettings {
 
 // ── Main entry point ──────────────────────────────────────────────────────────
 
-func (a *App) SendAIMessage(ctx context.Context, history []AIChatMessage) (AIResponse, error) {
+// SendAIMessage runs one turn of the in-app assistant.
+//
+// Unless allowChanges is set, the assistant only reads and adds cards.
+func (a *App) SendAIMessage(ctx context.Context, history []AIChatMessage, allowChanges bool) (AIResponse, error) {
 	settings, err := a.GetAISettings()
 	if err != nil {
 		return AIResponse{}, err
@@ -229,6 +234,7 @@ func (a *App) SendAIMessage(ctx context.Context, history []AIChatMessage) (AIRes
 	if settings.APIKey == "" {
 		return AIResponse{}, fmt.Errorf("API key not configured")
 	}
+	settings.AllowChanges = allowChanges
 
 	sysPrompt := AISystemPrompt
 	if strings.TrimSpace(settings.UserPrompt) != "" {
@@ -1447,7 +1453,7 @@ func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt stri
 				}
 			}
 			if result == "" {
-				result = a.execTool(ctx, blk.Name, input, &canvasActions)
+				result = a.execAITool(ctx, s.AllowChanges, blk.Name, input, &canvasActions)
 			}
 			results = append(results, anthropicBlock{
 				Type:      "tool_result",
@@ -1602,7 +1608,7 @@ func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string,
 				}
 			}
 			if result == "" {
-				result = a.execTool(ctx, tc.Function.Name, input, &canvasActions)
+				result = a.execAITool(ctx, s.AllowChanges, tc.Function.Name, input, &canvasActions)
 			}
 			msgs = append(msgs, openAIMsg{
 				Role:       "tool",
