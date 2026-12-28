@@ -11,7 +11,10 @@ import { buildReport, type ChartCapture, type ReportData } from './lib/report'
 import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
+import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
+import { appendPosition } from './lib/documentOrder'
+import { isDocumentView, loadCanvasViews, removeCanvasView, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
 import { paneState, useExplore } from './composables/useExplore'
 import { toExploreLayouts } from './lib/exploreLayout'
 import { usePrefs } from './composables/usePrefs'
@@ -276,27 +279,35 @@ Press **\`?\`** anytime to see all keyboard shortcuts.
 
 > Data is **in-memory only** in the browser — re-import or reload a sample each session. Canvas layout is saved automatically.`
 
-function addQueryNode() {
+function newNodePosition(offsetX: number, offsetY: number): { x: number; y: number } {
+  if (inDocumentView.value) return appendPosition(schemaStore.nodes)
   const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  return { x: center.x - offsetX, y: center.y - offsetY }
+}
+
+function addQueryNode() {
+  const pos = newNodePosition(140, 80)
   const n = schemaStore.nodes.filter((n) => n.kind === 'query').length + 1
+  const id = `query_${Date.now()}`
   schemaStore.addQueryNode({
-    id: `query_${Date.now()}`,
+    id,
     name: `query_${n}`,
-    x: center.x - 140,
-    y: center.y - 80,
+    x: pos.x,
+    y: pos.y,
     sql: 'SHOW TABLES',
   })
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 function addChartNode() {
-  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  const pos = newNodePosition(170, 120)
   const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
   const id = `chart_${Date.now()}`
   schemaStore.addChartNode({
     id,
     name: `chart_${n}`,
-    x: center.x - 170,
-    y: center.y - 120,
+    x: pos.x,
+    y: pos.y,
     sourceId: null,
     sql: '',
     chartType: 'barY',
@@ -304,28 +315,32 @@ function addChartNode() {
     yColumn: '',
   })
   openPanel(id)
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 function addMarkdownNode() {
-  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  const pos = newNodePosition(150, 100)
   const n = schemaStore.nodes.filter((n) => n.kind === 'markdown').length + 1
+  const id = `md_${Date.now()}`
   schemaStore.addMarkdownNode({
-    id: `md_${Date.now()}`,
+    id,
     name: `note_${n}`,
-    x: center.x - 150,
-    y: center.y - 100,
+    x: pos.x,
+    y: pos.y,
     content: '',
   })
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 function addIngestNode() {
-  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  const pos = newNodePosition(170, 80)
   const n = schemaStore.nodes.filter((n) => n.kind === 'ingest').length + 1
+  const id = `ingest_${Date.now()}`
   schemaStore.addIngestNode({
-    id: `ingest_${Date.now()}`,
+    id,
     name: `ingest_${n}`,
-    x: center.x - 170,
-    y: center.y - 80,
+    x: pos.x,
+    y: pos.y,
     color: '#6366f1',
     mode: 'generator',
     sql: '',
@@ -334,49 +349,56 @@ function addIngestNode() {
     conflictMode: 'append',
     interval: 0,
   })
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 function addExerciseNode() {
-  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  const pos = newNodePosition(220, 160)
   const n = schemaStore.nodes.filter((n) => n.kind === 'exercise').length + 1
+  const id = `exercise_${Date.now()}`
   schemaStore.addExerciseNode({
-    id: `exercise_${Date.now()}`,
+    id,
     name: `exercise_${n}`,
-    x: center.x - 220,
-    y: center.y - 160,
+    x: pos.x,
+    y: pos.y,
     color: '#f59e0b',
     sql: '',
     prompt: '',
     checks: [],
     revealHintsAfter: 0,
   })
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 function addTestNode() {
-  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  const pos = newNodePosition(200, 160)
   const n = schemaStore.nodes.filter((n) => n.kind === 'test').length + 1
+  const id = `test_${Date.now()}`
   schemaStore.addTestNode({
-    id: `test_${Date.now()}`,
+    id,
     name: `Test ${n}`,
-    x: center.x - 200,
-    y: center.y - 160,
+    x: pos.x,
+    y: pos.y,
     sql: 'SELECT 1 AS ok',
     assertionMode: 'no_rows',
     interval: 0,
     history: [],
   })
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 function addSection() {
-  const center = canvasRef.value?.getCenter() ?? { x: 200, y: 200 }
+  const pos = newNodePosition(200, 150)
+  const id = `section_${Date.now()}`
   schemaStore.addSection({
-    id: `section_${Date.now()}`,
+    id,
     name: 'Section',
-    x: center.x - 200,
-    y: center.y - 150,
+    x: pos.x,
+    y: pos.y,
     w: 400,
     h: 300,
   })
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
 // ── Report export ─────────────────────────────────────────────────────────────
@@ -388,26 +410,33 @@ async function exportReport() {
   exportingReport.value = true
   try {
     const nodes = [...schemaStore.nodes]
-    const queries = nodes.filter((n) => n.kind === 'query' && n.sql.trim()).map((n) => n.id)
+    const queries = inDocumentView.value ? [] : nodes.filter((n) => n.kind === 'query' && n.sql.trim()).map((n) => n.id)
     const charts = nodes.filter((n) => n.kind === 'chart').map((n) => n.id)
     // Off-screen cards aren't mounted, so they haven't run or drawn: pin them
     // until every query has a result and every chart has drawn.
     const pins = useCanvasPins()
-    const pinnedHere = [...queries, ...charts].filter((id) => !pins.pinned.has(id))
+    const pinnedHere = inDocumentView.value ? [] : [...queries, ...charts].filter((id) => !pins.pinned.has(id))
     pinnedHere.forEach((id) => pins.pin(id))
     const captured: Record<string, ChartCapture | undefined> = {}
     try {
-      const deadline = Date.now() + 10_000
-      for (;;) {
-        await new Promise((r) => setTimeout(r, 150))
-        const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
-        let chartsDone = true
+      if (inDocumentView.value) {
         for (const id of charts) {
           const c = captureChart(id)
           if (c) captured[id] = c
-          else chartsDone = false
         }
-        if ((queriesDone && chartsDone) || Date.now() > deadline) break
+      } else {
+        const deadline = Date.now() + 10_000
+        for (;;) {
+          await new Promise((r) => setTimeout(r, 150))
+          const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
+          let chartsDone = true
+          for (const id of charts) {
+            const c = captureChart(id)
+            if (c) captured[id] = c
+            else chartsDone = false
+          }
+          if ((queriesDone && chartsDone) || Date.now() > deadline) break
+        }
       }
     } finally {
       pinnedHere.forEach((id) => pins.unpin(id))
@@ -482,27 +511,30 @@ function chartSql(sql: string, connection?: Connection, paramsFrom?: string): st
 }
 
 function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connection?: Connection; paramsFrom?: string; openFullscreen?: boolean }) {
-  const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
   if (payload.type === 'query') {
+    const pos = newNodePosition(140, 80)
     const n = schemaStore.nodes.filter((n) => n.kind === 'query').length + 1
     const id = `query_${Date.now()}`
     schemaStore.addQueryNode({
       id,
       name: `query_${n}`,
-      x: center.x - 140,
-      y: center.y - 80,
+      x: pos.x,
+      y: pos.y,
       sql: payload.sql,
       connection: payload.connection,
     })
     if (payload.paramsFrom) copyParamValues(payload.paramsFrom, id)
-    if (payload.openFullscreen) pendingFullscreenId.value = id
+    if (inDocumentView.value) documentViewRef.value?.focusNode(id)
+    else if (payload.openFullscreen) pendingFullscreenId.value = id
   } else {
+    const pos = newNodePosition(170, 120)
     const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
+    const id = `chart_${Date.now()}`
     schemaStore.addChartNode({
-      id: `chart_${Date.now()}`,
+      id,
       name: `chart_${n}`,
-      x: center.x - 170,
-      y: center.y - 120,
+      x: pos.x,
+      y: pos.y,
       sourceId: null,
       sql: chartSql(payload.sql, payload.connection, payload.paramsFrom),
       connection: payload.connection,
@@ -510,6 +542,7 @@ function onPanelCreate(payload: { type: 'query' | 'chart'; sql: string; connecti
       xColumn: '',
       yColumn: '',
     })
+    if (inDocumentView.value) documentViewRef.value?.focusNode(id)
   }
 }
 
@@ -521,6 +554,46 @@ const exploring = computed(() => showExplore.value && exploreOpen.value)
 const practiceOpen = ref(false)
 const practicing = computed(() => practiceOpen.value && !exploring.value)
 const canvasHidden = computed(() => exploring.value || practicing.value)
+const inDocumentView = computed(() => !canvasHidden.value && isDocumentView(schemaStore.activeCanvasId))
+
+function setActiveCanvasView(mode: 'canvas' | 'document') {
+  const id = schemaStore.activeCanvasId
+  if (!id) return
+  exploreOpen.value = false
+  practiceOpen.value = false
+  closeContextMenu()
+  selectedIds.value = new Set()
+  if (mode === 'document') {
+    if (canvasRef.value) schemaStore.saveViewport(id, canvasRef.value.getViewport())
+    setCanvasViewMode(id, 'document')
+  } else {
+    setCanvasViewMode(id, 'canvas')
+    nextTick(() => {
+      const vp = schemaStore.getViewport(id)
+      if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
+      else canvasRef.value?.fitView()
+    })
+  }
+}
+
+function toggleDocumentView() {
+  if (canvasHidden.value) {
+    setActiveCanvasView('document')
+    return
+  }
+  const id = schemaStore.activeCanvasId
+  if (!isDocumentView(id) && canvasRef.value) schemaStore.saveViewport(id, canvasRef.value.getViewport())
+  closeContextMenu()
+  selectedIds.value = new Set()
+  const next = toggleCanvasViewMode(id)
+  if (next === 'canvas') {
+    nextTick(() => {
+      const vp = schemaStore.getViewport(id)
+      if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
+      else canvasRef.value?.fitView()
+    })
+  }
+}
 function openPractice() {
   if (!schemaStore.nodes.some((n) => n.kind === 'exercise')) { showAssertions.value = true; return }
   closeContextMenu()
@@ -558,27 +631,59 @@ function openExplore(id?: string) {
 
 // Commands that act on the canvas, which is out of sight while exploring or practicing.
 const CANVAS_ONLY = /^(add-|zoom-|toggle-)|^(export-report|export-markdown|duplicate|wrap-section|find-node|run-all|fit-view|mosaic)$/
+// Commands that only apply to the 2D canvas surface (not Document view).
+const CANVAS_2D_ONLY = /^(zoom-|fit-view|mosaic|duplicate|wrap-section)$/
 function hiddenCanvasCommand(id: string): boolean {
-  if (!canvasHidden.value) return false
-  if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
-  return CANVAS_ONLY.test(id)
+  if (canvasHidden.value) {
+    if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
+    return CANVAS_ONLY.test(id)
+  }
+  if (inDocumentView.value) {
+    return CANVAS_2D_ONLY.test(id)
+  }
+  return false
 }
 
 function onExploreChart(chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }) {
   exploreOpen.value = false
   nextTick(() => {
-    const center = canvasRef.value?.getCenter() ?? { x: 300, y: 300 }
+    const pos = newNodePosition(170, 120)
     const n = schemaStore.nodes.filter((n) => n.kind === 'chart').length + 1
+    const id = `chart_${Date.now()}`
     schemaStore.addChartNode({
-      id: `chart_${Date.now()}`, name: `chart_${n}`, x: center.x - 170, y: center.y - 120, sourceId: null,
+      id, name: `chart_${n}`, x: pos.x, y: pos.y, sourceId: null,
       sql: chartSql(chart.sql, chart.connection, chart.paramsFrom), connection: chart.connection, ...chart.display,
     })
+    if (inDocumentView.value) documentViewRef.value?.focusNode(id)
   })
 }
 
 function onExploreQuery(sql: string, connection?: Connection, paramsFrom?: string) {
   exploreOpen.value = false
   nextTick(() => onPanelCreate({ type: 'query', sql, connection, paramsFrom }))
+}
+
+function onExploreAddToLog(sql: string, connection?: Connection, paramsFrom?: string) {
+  const activeId = schemaStore.activeCanvasId
+  exploreOpen.value = false
+  practiceOpen.value = false
+  setCanvasViewMode(activeId, 'document')
+  const pos = appendPosition(schemaStore.nodes)
+  const existing = new Set(schemaStore.nodes.map((n) => n.name))
+  let n = schemaStore.nodes.filter((node) => node.kind === 'query').length + 1
+  let name = `query_${n}`
+  while (existing.has(name)) name = `query_${++n}`
+  const id = `query_${Date.now()}`
+  schemaStore.addQueryNode({
+    id,
+    name,
+    x: pos.x,
+    y: pos.y,
+    sql,
+    connection,
+  })
+  if (paramsFrom) copyParamValues(paramsFrom, id)
+  nextTick(() => documentViewRef.value?.focusNode(id))
 }
 
 // ── Canvas tab management ─────────────────────────────────────────────────────
@@ -591,11 +696,13 @@ function onTabSwitch(id: string) {
   closePanel()
   pendingFullscreenId.value = null
   schemaStore.switchCanvas(id)
-  nextTick(() => {
-    const vp = schemaStore.getViewport(id)
-    if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
-    else canvasRef.value?.fitView()
-  })
+  if (!isDocumentView(id)) {
+    nextTick(() => {
+      const vp = schemaStore.getViewport(id)
+      if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
+      else canvasRef.value?.fitView()
+    })
+  }
 }
 
 function onTabAdd() {
@@ -608,16 +715,20 @@ function onTabAdd() {
 
 function onTabRemove(id: string) {
   const wasActive = id === schemaStore.activeCanvasId
+  removeCanvasView(id)
   schemaStore.removeCanvas(id)
   if (!wasActive) return
-  nextTick(() => {
-    const vp = schemaStore.getViewport(schemaStore.activeCanvasId)
-    if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
-    else canvasRef.value?.fitView()
-  })
+  if (!isDocumentView(schemaStore.activeCanvasId)) {
+    nextTick(() => {
+      const vp = schemaStore.getViewport(schemaStore.activeCanvasId)
+      if (vp) canvasRef.value?.setViewport(vp.x, vp.y, vp.zoom)
+      else canvasRef.value?.fitView()
+    })
+  }
 }
 
 const canvasRef = ref<InstanceType<typeof Canvas> | null>(null)
+const documentViewRef = ref<InstanceType<typeof DocumentView> | null>(null)
 const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null)
 const queryPanelRef = ref<InstanceType<typeof QueryPanel> | null>(null)
 const importModalRef = ref<InstanceType<typeof ImportModal> | null>(null)
@@ -642,6 +753,10 @@ const initialPathsForModal = ref<string[]>([])
 /** Rerun every query, inline chart and test on the active canvas. */
 function runAllNodes() {
   if (!isReady.value) return
+  if (inDocumentView.value) {
+    void documentViewRef.value?.runAllInOrder()
+    return
+  }
   runAll(schemaStore.nodes)
 }
 
@@ -674,7 +789,8 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
 }
 
 function onFocusNode(id: string) {
-  canvasRef.value?.focusNode(id)
+  if (inDocumentView.value) documentViewRef.value?.focusNode(id)
+  else canvasRef.value?.focusNode(id)
 }
 
 function contextMenuSections(): MenuSection[] {
@@ -1707,6 +1823,7 @@ const commands: Record<string, () => void> = {
   'add-ingest':      ready(addIngestNode),
   'add-exercise':    ready(addExerciseNode),
   'run-all':         () => runAllNodes(),
+  'document-view':   () => toggleDocumentView(),
   'fit-view':        () => canvasRef.value?.fitView(),
   'mosaic':          () => autoMosaic(),
   'zoom-in':         () => canvasRef.value?.zoomIn(),
@@ -1902,9 +2019,10 @@ onMounted(async () => {
     // initError already set by useDuckDB
     return
   }
-  // Before anything runs: variable values are kept per workspace.
+  // Before anything runs: variable values and view modes are kept per workspace.
   await wsReady
   loadParams(exploreKey.value)
+  loadCanvasViews(exploreKey.value)
   let restored = false
   let loadedOk = false
   try {
@@ -2005,16 +2123,37 @@ onUnmounted(async () => {
       </div>
 
       <div class="toolbar-right">
+        <div v-if="!canvasHidden" class="view-switch" role="group" aria-label="Canvas view mode">
+          <button
+            type="button"
+            class="view-switch-btn"
+            :class="{ active: !inDocumentView }"
+            :aria-pressed="!inDocumentView"
+            :title="`2D canvas view (${accelLabel('CmdOrCtrl+Shift+D')})`"
+            @click="setActiveCanvasView('canvas')"
+          >Canvas</button>
+          <button
+            type="button"
+            class="view-switch-btn"
+            :class="{ active: inDocumentView }"
+            :aria-pressed="inDocumentView"
+            :title="`Document log view (${accelLabel('CmdOrCtrl+Shift+D')})`"
+            @click="setActiveCanvasView('document')"
+          >Document</button>
+        </div>
+
         <button
           class="toolbar-btn"
           :disabled="!isReady"
-          :title="`Rerun every query, chart and test on this canvas (${accelLabel('CmdOrCtrl+Shift+R')})`"
+          :title="inDocumentView
+            ? `Run every read-only query, chart and test in document order (${accelLabel('CmdOrCtrl+Shift+R')})`
+            : `Rerun every query, chart and test on this canvas (${accelLabel('CmdOrCtrl+Shift+R')})`"
           @click="runAllNodes"
         >
           <svg viewBox="0 0 16 16" fill="none">
             <path d="M4.5 3.2v9.6a.6.6 0 00.9.5l7.6-4.8a.6.6 0 000-1L5.4 2.7a.6.6 0 00-.9.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
           </svg>
-          Run All
+          {{ inDocumentView ? 'Run all in order' : 'Run All' }}
         </button>
         <button
           class="toolbar-btn"
@@ -2053,7 +2192,7 @@ onUnmounted(async () => {
 
 
         <!-- Alignment tools — shown when 2+ nodes are selected -->
-        <template v-if="selectedIds.size >= 2">
+        <template v-if="!inDocumentView && selectedIds.size >= 2">
           <div class="toolbar-divider" />
           <div class="align-group" title="Align selected nodes">
             <button class="align-btn" title="Align left edges"    @click="alignNodes('left')">
@@ -2119,21 +2258,23 @@ onUnmounted(async () => {
           </div>
         </template>
 
-        <div class="toolbar-divider" />
+        <template v-if="!inDocumentView">
+          <div class="toolbar-divider" />
 
-        <button
-          class="toolbar-btn"
-          :title="`Fit every node in view (F, ${accelLabel('CmdOrCtrl+Shift+F')})`"
-          @click="canvasRef?.fitView()"
-        >
-          <svg viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="10" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="1" y="10" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="10" y="10" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
-          </svg>
-          Fit View
-        </button>
+          <button
+            class="toolbar-btn"
+            :title="`Fit every node in view (F, ${accelLabel('CmdOrCtrl+Shift+F')})`"
+            @click="canvasRef?.fitView()"
+          >
+            <svg viewBox="0 0 16 16" fill="none">
+              <rect x="1" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
+              <rect x="10" y="1" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
+              <rect x="1" y="10" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
+              <rect x="10" y="10" width="5" height="5" rx="1" stroke="currentColor" stroke-width="1.3"/>
+            </svg>
+            Fit View
+          </button>
+        </template>
 
       </div>
     </header>
@@ -2182,7 +2323,7 @@ onUnmounted(async () => {
       @export="exportCanvasTab"
     />
 
-    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-chart="onExploreChart" />
+    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
 
     <!-- Main content -->
     <PracticeView v-if="practicing" @close="practiceOpen = false" />
@@ -2265,7 +2406,8 @@ onUnmounted(async () => {
       <Sidebar v-if="showSidebar" ref="sidebarRef" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
-      <Canvas ref="canvasRef" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
+      <Canvas v-if="!inDocumentView" ref="canvasRef" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
+      <DocumentView v-else ref="documentViewRef" @switch-canvas="setActiveCanvasView('canvas')" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
 
       <!-- Help button + panel -->
@@ -2282,7 +2424,7 @@ onUnmounted(async () => {
       />
 
       <!-- Floating action bar: add nodes -->
-      <div class="fab">
+      <div v-if="!inDocumentView" class="fab">
         <button class="fab-btn" :disabled="!isReady" title="Query (Q)" @click="addQueryNode">
           <span class="fab-badge">SQL</span>
         </button>
@@ -2678,6 +2820,37 @@ onUnmounted(async () => {
   height: 18px;
   background: var(--border);
   flex-shrink: 0;
+}
+
+.view-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--surface-0);
+  flex-shrink: 0;
+}
+
+.view-switch-btn {
+  padding: 3px 9px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+
+.view-switch-btn:hover {
+  color: var(--text-primary);
+}
+
+.view-switch-btn.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 500;
 }
 
 .toolbar-btn:disabled {

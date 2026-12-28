@@ -50,7 +50,7 @@ import { withDateColumn, bandAxisFit } from '../lib/chartData'
 // given them never runs anything itself.
 // bare: just the chart, for a pane that has its own title and controls. The
 // header's buttons float over it on hover.
-const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; bare?: boolean; data?: ChartResult | null }>()
+const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; bare?: boolean; capture?: boolean; data?: ChartResult | null }>()
 const supplied = props.data !== undefined
 const emit = defineEmits<{
   dragStart: [{ id: string; mouseX: number; mouseY: number; shiftKey: boolean }]
@@ -887,7 +887,7 @@ function captureForReport(): ChartCapture | null {
   return msg ? { error: msg } : null
 }
 
-if (!props.preview) onUnmounted(registerReportCapture(props.node.id, captureForReport))
+if (!props.preview || props.capture) onUnmounted(registerReportCapture(props.node.id, captureForReport))
 
 async function downloadSvg() {
   showExportMenu.value = false

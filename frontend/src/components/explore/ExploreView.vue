@@ -28,6 +28,7 @@ import { useSchemaStore } from '../../stores/schema'
 const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
   'add-query': [sql: string, connection?: Connection, paramsFrom?: string]
+  'add-to-log': [sql: string, connection?: Connection, paramsFrom?: string]
   'add-chart': [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }]
 }>()
 
@@ -346,7 +347,7 @@ function drag(d: Divider, e: PointerEvent) {
           <button :title="`Close pane (${mod}W)`" aria-label="Close pane" :disabled="geometry.panes.length < 2" @click="closePane(p.id)">✕</button>
         </header>
         <div class="body">
-          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" />
+          <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" @add-to-log="(sql, connection, from) => emit('add-to-log', sql, connection, from)" />
           <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="(table, query) => pick(table, p.id, query)" />
           <FilesPane v-else-if="p.view === 'files'" :readonly="dashboard" @open="(file) => openFile(file, p.id)" />
