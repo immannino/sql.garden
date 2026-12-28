@@ -8,6 +8,7 @@ import NodeColorPicker from './NodeColorPicker.vue'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 import { useDuckDB } from '../composables/useDuckDB'
 import { IS_DESKTOP } from '../lib/env'
+import { IngestFromUrl } from '../../bindings/sql.garden/app'
 
 const props = defineProps<{ node: IngestNode; selected?: boolean }>()
 const emit = defineEmits<{
@@ -131,7 +132,6 @@ async function run() {
         runError.value = 'URL ingestion requires the desktop app'
         return
       }
-      const { IngestFromUrl } = await import('../../bindings/sql.garden/app')
       rows = await IngestFromUrl(localUrl.value.trim(), localTarget.value.trim(), props.node.conflictMode)
     }
 
@@ -220,7 +220,6 @@ const countdownLabel = computed(() => {
 
 function setInterval_(sec: number) {
   schemaStore.updateIngestNode(props.node.id, { interval: sec })
-  startTimer()
 }
 
 watch(() => props.node.interval, startTimer, { immediate: true })

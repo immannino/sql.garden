@@ -10,6 +10,7 @@ import { useDuckDB } from '../composables/useDuckDB'
 import { useQueryResults } from '../composables/useQueryResults'
 import { useAppReady } from '../composables/useAppReady'
 import { IS_DESKTOP } from '../lib/env'
+import { DeleteTableData, SaveTableData } from '../../bindings/sql.garden/app'
 import NodeColorPicker from './NodeColorPicker.vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import { useDataPanel } from '../composables/useDataPanel'
@@ -84,7 +85,6 @@ async function commitRename() {
     await exec(`ALTER TABLE "${safeOld}" RENAME TO "${safeNew}"`)
     schemaStore.updateDataNode(props.node.id, { name: newName })
     if (IS_DESKTOP) {
-      const { DeleteTableData, SaveTableData } = await import('../../bindings/sql.garden/app')
       await DeleteTableData(oldName).catch(() => {})
       await SaveTableData(newName).catch(() => {})
     }
@@ -114,9 +114,7 @@ function onDeleteClick(e: MouseEvent) {
     exec(`DROP TABLE IF EXISTS "${name.replace(/"/g, '""')}"`)
       .catch(console.warn)
     if (IS_DESKTOP) {
-      import('../../bindings/sql.garden/app').then(({ DeleteTableData }) =>
-        DeleteTableData(name).catch(console.warn)
-      )
+      DeleteTableData(name).catch(console.warn)
     }
   }
 }
@@ -164,7 +162,6 @@ async function refresh(e: MouseEvent) {
     // Invalidate cached query results so charts re-fetch on next render
     setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: false })
     if (IS_DESKTOP) {
-      const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(props.node.name)
     }
   } catch (err) {

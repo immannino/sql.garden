@@ -77,11 +77,6 @@ export function usePersistenceWeb() {
     } catch { /* storage full or denied — silent */ }
   }
 
-  function saveCanvas(): void {
-    writeCanvas(serializeCanvases())
-  }
-
-
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function restoreNodeEntries(entries: any[], tables: Map<string, RestoredTable>) {
     for (const entry of entries) {
@@ -257,5 +252,5 @@ export function usePersistenceWeb() {
     writeCanvas(serializeCanvases())
   }
 
-  return { loadAll, saveCanvas, flushCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
+  return { loadAll, flushCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }

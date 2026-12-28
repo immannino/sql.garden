@@ -7,11 +7,11 @@ import { useSchemaStore } from '../stores/schema'
 import { usePersistence } from '../composables/usePersistence'
 import { useImportHistory } from '../composables/useImportHistory'
 import { IS_DESKTOP } from '../lib/env'
+import { OpenMultipleFilesDialog } from '../../bindings/sql.garden/app'
 
 const props = defineProps<{
   initialPaths?: string[]
   webFileInput?: HTMLInputElement | null
-  initialTab?: 'files' | 'paste'
 }>()
 const emit = defineEmits<{ close: []; created: [tableName: string] }>()
 
@@ -21,11 +21,11 @@ const { saveTable } = usePersistence()
 const { entries: historyEntries, push: pushHistory, remove: removeHistory, clear: clearHistory } = useImportHistory()
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
-const activeTab = ref<'files' | 'find' | 'paste' | 'recent'>(props.initialTab ?? 'files')
+const activeTab = ref<'files' | 'find' | 'paste' | 'recent'>('files')
 
 // ── File import types ─────────────────────────────────────────────────────────
 type Status = 'queued' | 'processing' | 'done' | 'error'
-type DbStatus = 'queued' | 'scanning' | 'importing' | 'done' | 'error'
+type DbStatus = 'queued' | 'importing' | 'done' | 'error'
 
 interface PathImportItem {
   kind: 'path'; key: string; filePath: string; displayName: string
@@ -144,9 +144,8 @@ async function processUrlItem(item: UrlImportItem) {
   } catch (e) { item.status = 'error'; item.error = e instanceof Error ? e.message : String(e) }
 }
 async function processDbItem(item: DbImportItem) {
-  item.status = 'scanning'
+  item.status = 'importing'
   try {
-    item.status = 'importing'
     const createdTables = await importSqliteFromPath(item.filePath, item.prefix)
     item.tables = createdTables; item.tablesImported = createdTables.length
     for (const t of createdTables) await addTableToCanvas(t)
@@ -227,7 +226,6 @@ async function openNativeDialog() {
     }
     return
   }
-  const { OpenMultipleFilesDialog } = await import('../../bindings/sql.garden/app')
   const paths = await OpenMultipleFilesDialog()
   if (paths?.length) enqueuePaths(paths)
 }
@@ -381,7 +379,6 @@ function onKeyDown(e: KeyboardEvent) { if (e.key === 'Escape' && !isProcessing.v
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   if (props.initialPaths?.length) enqueuePaths([...props.initialPaths])
-  if (props.initialTab === 'paste') pasteTableName.value = pasteSuggestedName()
 })
 onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
@@ -571,8 +568,7 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
               </div>
               <div v-else class="file-meta">
                 <span v-if="item.prefix && (item.status === 'importing' || item.status === 'done')" class="file-size">{{ item.prefix }}*</span>
-                <span v-if="item.status === 'scanning'" class="file-progress">Scanning…</span>
-                <span v-else-if="item.status === 'importing'" class="file-progress">Importing…</span>
+                <span v-if="item.status === 'importing'" class="file-progress">Importing…</span>
                 <span v-else-if="item.status === 'done'" class="file-rows-count">{{ item.tablesImported }} table{{ item.tablesImported !== 1 ? 's' : '' }} imported</span>
                 <span v-else-if="item.status === 'error'" class="file-error-inline" :title="item.error">{{ item.error?.split('\n')[0] }}</span>
               </div>

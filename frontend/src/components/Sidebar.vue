@@ -63,10 +63,6 @@ function onDragOver(e: DragEvent, displayIdx: number) {
   dropIndex.value = e.clientY < mid ? displayIdx : displayIdx + 1
 }
 
-// function onDragLeave() {
-//   // Only clear if leaving the list entirely — handled by dragend
-// }
-
 function onDrop(e: DragEvent) {
   e.preventDefault()
   if (dragId.value === null || dropIndex.value === null) return

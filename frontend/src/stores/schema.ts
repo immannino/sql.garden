@@ -517,11 +517,6 @@ export const useSchemaStore = defineStore('schema', () => {
     if (n?.kind === 'table') Object.assign(n, updates)
   }
 
-  function updatePosition(id: string, x: number, y: number) {
-    const n = nodes.value.find((n) => n.id === id)
-    if (n) { n.x = x; n.y = y }
-  }
-
   function updatePositions(positions: Map<string, { x: number; y: number }>) {
     for (const node of nodes.value) {
       const p = positions.get(node.id)
@@ -742,7 +737,7 @@ export const useSchemaStore = defineStore('schema', () => {
     canvases, activeCanvasId,
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     onNodeCanvas, addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
-    updatePosition, updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
+    updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
     moveNodeToIndex, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,

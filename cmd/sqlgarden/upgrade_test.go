@@ -16,6 +16,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"sql.garden/internal/release"
 )
 
 // fakeReleases serves a GitHub-like releases API with one release whose
@@ -172,8 +174,8 @@ func TestCompareVersions(t *testing.T) {
 		{"v0.3.0", "v0.2.9", 1}, {"v0.3.0", "0.3.0", 0}, {"v0.3", "v0.3.0", 0},
 		{"v0.10.0", "v0.9.9", 1}, {"v1.0.0", "dev", 1}, {"dev", "v0.1.0", -1}, {"v0.3.1-rc1", "v0.3.1", 0},
 	} {
-		if got := compareVersions(c.a, c.b); got != c.want {
-			t.Errorf("compareVersions(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
+		if got := release.Compare(c.a, c.b); got != c.want {
+			t.Errorf("release.Compare(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
 		}
 	}
 }
@@ -182,10 +184,10 @@ func TestVerify(t *testing.T) {
 	data := []byte("x")
 	sum := sha256.Sum256(data)
 	good := hex.EncodeToString(sum[:]) + " *a.zip\n"
-	if err := verify("a.zip", data, []byte(good)); err != nil {
+	if err := release.Verify("a.zip", data, []byte(good)); err != nil {
 		t.Fatal(err)
 	}
-	if err := verify("b.zip", data, []byte(good)); err == nil {
+	if err := release.Verify("b.zip", data, []byte(good)); err == nil {
 		t.Fatal("an unlisted file passed")
 	}
 }

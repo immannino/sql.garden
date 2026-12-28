@@ -68,7 +68,7 @@ function onRenameKey(e: KeyboardEvent) {
     }"
     @mousedown="onMouseDown"
   >
-    <!-- Label tab — sits above the top border -->
+    <!-- Label pill — inside the section, top-left corner -->
     <div class="section-label-bar" @mousedown.stop>
       <input
         v-if="isRenaming"
@@ -142,7 +142,6 @@ function onRenameKey(e: KeyboardEvent) {
   cursor: grab;
   user-select: none;
   z-index: 0;
-  /* The label tab sits above the border box — overflow:visible lets it render outside */
   overflow: visible;
 }
 

@@ -21,4 +21,20 @@ describe('classifyColumnType', () => {
   it('does not misclassify INTERVAL as INT', () => {
     expect(classifyColumnType('INTERVAL')).toEqual({ label: 'IVTL', category: 'date' })
   })
+
+  it('classifies Arrow primitive types from DuckDB WASM', () => {
+    for (const t of ['Int', 'Int8', 'Int16', 'Int32', 'Int64', 'Uint', 'Uint8', 'Uint32', 'Uint64']) {
+      expect(classifyColumnType(t), t).toEqual({ label: 'INT', category: 'int' })
+    }
+    for (const t of ['Float16', 'Float32', 'Float64']) {
+      expect(classifyColumnType(t), t).toEqual({ label: 'FLOAT', category: 'float' })
+    }
+    expect(classifyColumnType('Decimal128(10, 2)')).toEqual({ label: 'DEC', category: 'float' })
+    expect(classifyColumnType('Bool')).toEqual({ label: 'BOOL', category: 'bool' })
+    expect(classifyColumnType('Timestamp[us]')).toEqual({ label: 'TS', category: 'date' })
+    expect(classifyColumnType('Utf8')).toEqual({ label: 'TEXT', category: 'text' })
+    expect(classifyColumnType('LargeUtf8')).toEqual({ label: 'TEXT', category: 'text' })
+    expect(classifyColumnType('Date32')).toEqual({ label: 'DATE', category: 'date' })
+    expect(classifyColumnType('Time64')).toEqual({ label: 'TIME', category: 'date' })
+  })
 })

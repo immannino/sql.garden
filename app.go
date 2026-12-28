@@ -435,11 +435,11 @@ func (a *App) connect(ctx context.Context, conn appstate.Connection) (string, er
 		if err := json.Unmarshal([]byte(conn.DSN), &cfg); err != nil {
 			return "", fmt.Errorf("invalid S3 connection config: %w", err)
 		}
-		secretName := "sqg_s3_" + sanitizeAlias(conn.Name)
+		secretName := "sqg_s3_" + workspace.Alias(conn.Name)
 		if err := a.createS3Secret(ctx, secretName, cfg); err != nil {
 			return "", fmt.Errorf("setting up S3 connection: %w", err)
 		}
-		return sanitizeAlias(conn.Name), nil
+		return workspace.Alias(conn.Name), nil
 	}
 
 	switch strings.ToLower(conn.Type) {
@@ -453,7 +453,7 @@ func (a *App) connect(ctx context.Context, conn appstate.Connection) (string, er
 		}
 	}
 
-	alias := sanitizeAlias(conn.Name)
+	alias := workspace.Alias(conn.Name)
 	dbType := strings.ToUpper(conn.Type)
 	if dbType == "DUCKDB" {
 		dbType = "" // native attach, no TYPE clause
@@ -523,12 +523,12 @@ func (a *App) DisconnectSaved(ctx context.Context, id string) error {
 // or renamed (changed from the sqlgarden CLI).
 func (a *App) DisconnectNamed(ctx context.Context, name, typ string) error {
 	if strings.EqualFold(typ, "s3") {
-		secretName := "sqg_s3_" + sanitizeAlias(name)
-		_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", sanitizeAlias(secretName)))
+		secretName := "sqg_s3_" + workspace.Alias(name)
+		_, _ = a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf("DROP SECRET IF EXISTS %s", workspace.Alias(secretName)))
 		return nil
 	}
-	err := a.DetachDatabase(ctx, sanitizeAlias(name))
-	a.sess(ctx).pg.remove(sanitizeAlias(name)) // after: detaching may use the tunnel
+	err := a.DetachDatabase(ctx, workspace.Alias(name))
+	a.sess(ctx).pg.remove(workspace.Alias(name)) // after: detaching may use the tunnel
 	return err
 }
 
@@ -620,9 +620,6 @@ func (a *App) GetTableColumns(ctx context.Context, alias, schema, table string) 
 	}
 	return out, rows.Err()
 }
-
-// sanitizeAlias converts a connection name to a valid DuckDB identifier.
-func sanitizeAlias(name string) string { return workspace.Alias(name) }
 
 // ── App settings ─────────────────────────────────────────────────────────────
 
@@ -721,7 +718,7 @@ func (a *App) createS3Secret(ctx context.Context, secretName string, cfg S3ConnC
 		parts = append(parts, fmt.Sprintf("SCOPE 's3://%s'", escapeSingleQuote(cfg.Bucket)))
 	}
 	_, err := a.sess(ctx).duck.ExecContext(a.ctx,
-		fmt.Sprintf("CREATE OR REPLACE SECRET %s (%s)", sanitizeAlias(secretName), strings.Join(parts, ", ")))
+		fmt.Sprintf("CREATE OR REPLACE SECRET %s (%s)", workspace.Alias(secretName), strings.Join(parts, ", ")))
 	return err
 }
 

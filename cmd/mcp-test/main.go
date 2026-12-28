@@ -66,8 +66,6 @@ type canvasAction struct {
 	SourceID      string                            `json:"sourceId"`
 	ChartType     string                            `json:"chartType"`
 	XColumn       string                            `json:"xColumn"`
-	YColumn       string                            `json:"yColumn"`
-	ColorColumn   string                            `json:"colorColumn"`
 	MermaidCode   string                            `json:"mermaidCode"`
 	MatrixColumns []string                          `json:"matrixColumns"`
 	RowCount      int64                             `json:"rowCount"`

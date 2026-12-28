@@ -124,7 +124,7 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
         />
         <span v-else class="tab-name">{{ tab.name }}</span>
       </div>
-      <button v-if="exploreActive" class="tab-add explore-add" title="New Explore tab (Ctrl+B c)" aria-label="New Explore tab" @click="emit('exploreAdd')" @dblclick.stop>
+      <button v-if="exploreActive" class="tab-add" title="New Explore tab (Ctrl+B c)" aria-label="New Explore tab" @click="emit('exploreAdd')" @dblclick.stop>
         <svg viewBox="0 0 10 10" fill="none">
           <path d="M5 1v8M1 5h8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
         </svg>
@@ -235,7 +235,6 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
 }
 
 .tab-split { width: 1px; flex-shrink: 0; margin: 0 4px; background: var(--border); }
-.explore-add { border-right: 1px solid var(--border); }
 
 /* Close button — left, slides in on hover */
 .tab-close {

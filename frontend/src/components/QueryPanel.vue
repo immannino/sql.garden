@@ -355,7 +355,6 @@ defineExpose({ refreshStats })
         <span class="schema-title">{{ schemaStore.nodes.filter(n => n.kind === 'table' || n.kind === 'data' || n.kind === 'query').length }} nodes</span>
         <button
           class="refresh-btn"
-          :class="{ spinning: isRefreshingStats }"
           :disabled="!isReady || isRefreshingStats"
           title="Refresh row counts"
           @click="refreshStats"

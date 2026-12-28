@@ -1,6 +1,8 @@
 // The app's update state, shared by the update banner and Settings → Updates.
 // Desktop only: the web sandbox is always the latest.
 import { computed, ref } from 'vue'
+import { Events } from '@wailsio/runtime'
+import { CheckForUpdate, InstallUpdate } from '../../bindings/sql.garden/app'
 import type * as main from '../../bindings/sql.garden/models'
 
 const info = ref<main.UpdateInfo | null>(null)
@@ -23,7 +25,6 @@ export function useUpdater() {
     checking.value = true
     checkFailed.value = false
     try {
-      const { CheckForUpdate } = await import('../../bindings/sql.garden/app')
       info.value = await CheckForUpdate()
     } catch {
       checkFailed.value = true
@@ -41,10 +42,8 @@ export function useUpdater() {
     progress.value = null
     let stopListening = () => {}
     try {
-      const { Events } = await import('@wailsio/runtime')
       stopListening = Events.On('update:progress', (e) => { progress.value = e.data as number })
       await beforeInstall()
-      const { InstallUpdate } = await import('../../bindings/sql.garden/app')
       await InstallUpdate() // on success the app quits and reopens
     } catch (e) {
       installError.value = e instanceof Error ? e.message : String(e)

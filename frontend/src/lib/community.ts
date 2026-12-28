@@ -1,15 +1,13 @@
+import { ListCommunityTemplates, OpenCommunityTemplate } from '../../bindings/sql.garden/app'
 import type { CommunityTemplate } from '../../bindings/sql.garden/models'
 
 export type { CommunityTemplate }
 
-// The bindings are imported on demand: the web sandbox never calls them.
 export async function listCommunityTemplates(): Promise<CommunityTemplate[]> {
-  const { ListCommunityTemplates } = await import('../../bindings/sql.garden/app')
   return (await ListCommunityTemplates()) ?? []
 }
 
 export async function openCommunityTemplate(id: string): Promise<void> {
-  const { OpenCommunityTemplate } = await import('../../bindings/sql.garden/app')
   await OpenCommunityTemplate(id)
 }
 
