@@ -14,14 +14,14 @@ Which view a canvas is in is kept locally on this machine per workspace and isn'
 
 ## Card order
 
-The **Layers** list in the left sidebar is the document's outline: the card at the top comes first. [Sections](/guide/nodes#section) are folders that hold the cards inside them, and become headings in Document view and [HTML report export](/guide/menus-shortcuts#toolbars).
+The **Layers** list in the left sidebar is the document's outline: the card at the top comes first. [Sections](/guide/nodes#section) are folders that hold what's inside them, including other sections ([groups](/guide/nodes#groups)), and become headings, nested the same way, in Document view and [HTML report export](/guide/menus-shortcuts#toolbars).
 
 Until you arrange the list yourself, the order follows the layout: top to bottom, then left to right, with each section's cards kept under its heading. Moving a card on the canvas moves it in the document.
 
 Drag a row, or use its **↑** and **↓** buttons, and the order you set is kept from then on. Moving cards around the canvas no longer changes it, and new cards and sections go to the end. **⌘Z** / **Ctrl+Z** undoes a move.
 
-- Dragging a section moves its cards with it.
-- Dragging a card into or out of a section also moves it into or out of the section's box on the canvas, since a section holds whatever lies inside it. The box grows to fit.
+- Dragging a section moves its contents with it. Drag several rows at once by selecting them first.
+- Dragging a card or section into or out of a section also moves it into or out of the section's box on the canvas, since a section holds whatever lies inside it. The box grows to fit.
 - On a canvas you have arranged, **Bring to Front** and **Send to Back** move a card to the end or the start of the list, because cards lower in the list are drawn on top.
 
 In a workspace folder the order is the `order` list in `canvas.yml`, and `manual_order: true` marks a canvas you have arranged.

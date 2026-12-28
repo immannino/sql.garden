@@ -223,7 +223,11 @@ defineExpose({ runAllInOrder, focusNode })
         </div>
 
         <template v-for="(block, bIdx) in outline" :key="block.section?.id ?? `loose-${bIdx}`">
-          <section class="doc-section" :class="{ loose: !block.section }">
+          <section
+            class="doc-section"
+            :class="{ loose: !block.section && !block.depth, nested: block.depth }"
+            :style="{ marginLeft: `${Math.max(0, block.section ? block.depth : block.depth - 1) * 20}px` }"
+          >
             <header v-if="block.section" class="doc-section-header" :data-doc-node-id="block.section.id">
               <span class="doc-section-bar" :style="{ background: block.section.color }" />
               <input
@@ -413,6 +417,8 @@ defineExpose({ runAllInOrder, focusNode })
   flex-direction: column;
   gap: 14px;
 }
+
+.doc-section.nested .doc-section-title { font-size: 15px; }
 
 .doc-section.loose:not(:first-child) {
   border-top: 1px solid var(--border);

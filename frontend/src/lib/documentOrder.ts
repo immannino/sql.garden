@@ -1,12 +1,9 @@
 import { getNodeCanvasBounds } from './canvasGeometry'
-import { reportOutline } from './report'
+import { reportOutline, type ReportBlock } from './report'
 import { isReadOnly } from './sqlText'
-import type { CanvasNode, ChartNode, QueryNode, SectionNode, TestNode } from '../stores/schema'
+import type { CanvasNode, ChartNode, QueryNode, TestNode } from '../stores/schema'
 
-export interface DocumentSection {
-  section: SectionNode | null
-  nodes: CanvasNode[]
-}
+export type DocumentSection = ReportBlock
 
 export type DocumentRunnableNode = QueryNode | ChartNode | TestNode
 

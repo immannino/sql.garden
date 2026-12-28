@@ -12,25 +12,31 @@ import type { CanvasNode, SectionNode } from '../stores/schema'
 import { getNodeCanvasBounds, type Rect } from './canvasGeometry'
 
 export const SECTION_PAD = 20
+/** Room left above a section's contents, for its title. */
+export const SECTION_HEADER = 48
 export const SECTION_GAP = 32
 
 type Pos = { x: number; y: number }
 
 const contains = (s: Rect, x: number, y: number) => x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h
 
-/** sectionId → ids of the nodes whose centre lies inside it (innermost section wins). */
+/**
+ * sectionId → ids of what's directly in it: the cards and smaller sections
+ * whose centre lies inside it (the innermost section wins).
+ */
 export function sectionMembership(nodes: CanvasNode[]): Map<string, string[]> {
   const sections = nodes.filter((n): n is SectionNode => n.kind === 'section')
   const out = new Map<string, string[]>()
   if (!sections.length) return out
   for (const n of nodes) {
-    if (n.kind === 'section') continue
     const b = getNodeCanvasBounds(n)
+    // A section only goes in a bigger one, so none can end up inside itself.
+    const bigger = (s: SectionNode) => n.kind !== 'section' || s.w * s.h > n.w * n.h
     const cx = b.x + b.w / 2
     const cy = b.y + b.h / 2
     let best: SectionNode | null = null
     for (const s of sections) {
-      if (contains(s, cx, cy) && (!best || s.w * s.h < best.w * best.h)) best = s
+      if (s.id !== n.id && bigger(s) && contains(s, cx, cy) && (!best || s.w * s.h < best.w * best.h)) best = s
     }
     if (best) {
       const list = out.get(best.id) ?? []
@@ -39,6 +45,11 @@ export function sectionMembership(nodes: CanvasNode[]): Map<string, string[]> {
     }
   }
   return out
+}
+
+/** Everything in a section, however deeply nested. */
+export function descendants(membership: ReadonlyMap<string, string[]>, id: string): string[] {
+  return (membership.get(id) ?? []).flatMap((m) => [m, ...descendants(membership, m)])
 }
 
 export interface SectionGrowth {
@@ -59,7 +70,14 @@ export function growSections(nodes: CanvasNode[], membership: Map<string, string
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const sections = nodes.filter((n): n is SectionNode => n.kind === 'section')
   const rect = new Map<string, Rect>(sections.map((s) => [s.id, { x: s.x, y: s.y, w: s.w, h: s.h }]))
+  const parent = new Map<string, string>()
+  for (const [s, ids] of membership) for (const id of ids) parent.set(id, s)
+  const depth = (id: string): number => (parent.has(id) ? 1 + depth(parent.get(id)!) : 0)
+
   const memberBounds = (id: string) => {
+    // A section inside this one may already have grown or moved.
+    const r = rect.get(id)
+    if (r) return r
     const n = byId.get(id)!
     const p = positions.get(id)
     return getNodeCanvasBounds(p ? ({ ...n, ...p } as CanvasNode) : n)
@@ -76,6 +94,7 @@ export function growSections(nodes: CanvasNode[], membership: Map<string, string
     for (const m of membership.get(id) ?? []) {
       const n = byId.get(m)
       if (!n) continue
+      if (rect.has(m)) { shiftSection(m, dx, dy); continue }
       const p = positions.get(m) ?? { x: n.x, y: n.y }
       positions.set(m, { x: p.x + dx, y: p.y + dy })
     }
@@ -84,7 +103,8 @@ export function growSections(nodes: CanvasNode[], membership: Map<string, string
   // Push sections that the grown one now runs into, cascading in one direction.
   const push = (grown: string, before: Rect) => {
     const after = rect.get(grown)!
-    const others = sections.filter((s) => s.id !== grown)
+    // Only its neighbours: not what's inside it, or what it's inside.
+    const others = sections.filter((s) => s.id !== grown && parent.get(s.id) === parent.get(grown))
     const cascade = (seed: string[], dx: number, dy: number, eligible: (r: Rect) => boolean) => {
       const moved = new Set<string>()
       let frontier = seed
@@ -116,10 +136,10 @@ export function growSections(nodes: CanvasNode[], membership: Map<string, string
     }
   }
 
-  // Grow each section, in reading order so pushes settle predictably.
+  // Inner sections first, then in reading order so pushes settle predictably.
   const order = sections
     .filter((s) => membership.get(s.id)?.length)
-    .sort((a, b) => a.y - b.y || a.x - b.x)
+    .sort((a, b) => depth(b.id) - depth(a.id) || a.y - b.y || a.x - b.x)
   for (const s of order) {
     const r = rect.get(s.id)!
     const members = (membership.get(s.id) ?? []).filter((id) => byId.has(id))

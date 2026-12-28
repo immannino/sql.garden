@@ -13,6 +13,7 @@ import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
+import { descendants, sectionMembership } from './lib/sectionGrow'
 import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
 import { isDocumentView, loadCanvasViews, removeCanvasView, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
@@ -633,9 +634,9 @@ function openExplore(id?: string) {
 }
 
 // Commands that act on the canvas, which is out of sight while exploring or practicing.
-const CANVAS_ONLY = /^(add-|zoom-|toggle-)|^(export-report|export-markdown|duplicate|wrap-section|find-node|run-all|fit-view|mosaic)$/
+const CANVAS_ONLY = /^(add-|zoom-|toggle-)|^(export-report|export-markdown|duplicate|group|ungroup|find-node|run-all|fit-view|mosaic)$/
 // Commands that only apply to the 2D canvas surface (not Document view).
-const CANVAS_2D_ONLY = /^(zoom-|fit-view|mosaic|duplicate|wrap-section)$/
+const CANVAS_2D_ONLY = /^(zoom-|fit-view|mosaic|duplicate)$/
 function hiddenCanvasCommand(id: string): boolean {
   if (canvasHidden.value) {
     if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
@@ -835,12 +836,23 @@ function contextMenuSections(): MenuSection[] {
 
   if (isSection) {
     items.push({ label: 'Fit to Contents', action: () => fitSectionContents(id) })
-    items.push({ label: 'Mosaic Contents', action: () => mosaicSectionContents(id) })
+    // A mosaic would pull cards out of the sections inside.
+    const holds = descendants(sectionMembership(schemaStore.nodes), id)
+    if (!holds.some((h) => schemaStore.nodes.find((n) => n.id === h)?.kind === 'section')) {
+      items.push({ label: 'Mosaic Contents', action: () => mosaicSectionContents(id) })
+    }
     items.push({ divider: true })
   }
 
+  // What Group and Ungroup act on: the selection, if the card is part of it.
+  const chosen = selectedIds.value.has(id) ? [...selectedIds.value] : [id]
+  items.push({ label: 'Group', shortcut: accelLabel('CmdOrCtrl+G'), action: () => groupSelection(chosen) })
+  if (chosen.some((sid) => schemaStore.nodes.find((n) => n.id === sid)?.kind === 'section')) {
+    items.push({ label: 'Ungroup', shortcut: accelLabel('CmdOrCtrl+Shift+G'), action: () => schemaStore.ungroup(chosen) })
+  }
+  items.push({ divider: true })
+
   if (multiNonSection) {
-    items.push({ label: 'Wrap in Section', action: wrapInSection })
     items.push({ label: 'Arrange as Mosaic', shortcut: accelLabel('CmdOrCtrl+Shift+M'), action: autoMosaic })
     items.push({ divider: true })
   }
@@ -1647,52 +1659,18 @@ function computeMosaicLayout(
   return { positions, contentW, contentH }
 }
 
-function wrapInSection() {
-  const canvas = canvasRef.value
-  if (!canvas) return
-  const target = schemaStore.nodes.filter(
-    (n) => selectedIds.value.has(n.id) && n.kind !== 'section',
-  )
-  if (target.length < 2) return
-
-  const vp = canvas.getViewportRect()
-  const aspect = vp.w / Math.max(1, vp.h)
-  const { positions: relPos, contentW, contentH } = computeMosaicLayout(target, aspect)
-
-  const PAD = 20
-  const TOP_PAD = 52
-  const center = canvas.getCenter()
-  const sectionW = contentW + PAD * 2
-  const sectionH = contentH + TOP_PAD + PAD
-  const sectionX = center.x - sectionW / 2
-  const sectionY = center.y - sectionH / 2
-
-  const positions = new Map<string, { x: number; y: number }>()
-  for (const [id, pos] of relPos) {
-    positions.set(id, { x: sectionX + PAD + pos.x, y: sectionY + TOP_PAD + pos.y })
-  }
-
-  schemaStore.snapshot()
-  schemaStore.updatePositions(positions)
-  const sectionId = `section_${Date.now()}`
-  schemaStore.addSection({ id: sectionId, name: 'Group', x: sectionX, y: sectionY, w: sectionW, h: sectionH })
-  selectedIds.value = new Set()
-  setTimeout(() => canvas.fitView(), 50)
+function groupSelection(ids: Iterable<string> = selectedIds.value) {
+  const id = schemaStore.group(ids)
+  if (id) selectedIds.value = new Set([id])
 }
 
 function fitSectionContents(sectionId: string) {
   const section = schemaStore.nodes.find((n) => n.id === sectionId)
   if (!section || section.kind !== 'section') return
 
-  const inside = schemaStore.nodes.filter((n) => {
-    if (n.kind === 'section' || n.id === sectionId) return false
-    const el = document.querySelector(`[data-node-id="${n.id}"]`) as HTMLElement | null
-    const nw = el ? el.offsetWidth : (('w' in n ? n.w : undefined) ?? 280)
-    const nh = el ? el.offsetHeight : (('h' in n ? n.h : undefined) ?? 120)
-    const cx = n.x + nw / 2
-    const cy = n.y + nh / 2
-    return cx >= section.x && cx <= section.x + section.w && cy >= section.y && cy <= section.y + section.h
-  })
+  // Everything in it, inner sections included, so none is left outside.
+  const within = new Set(descendants(sectionMembership(schemaStore.nodes), sectionId))
+  const inside = schemaStore.nodes.filter((n) => within.has(n.id))
   if (!inside.length) return
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
@@ -1827,7 +1805,8 @@ const commands: Record<string, () => void> = {
   'redo':            () => { if (editableFocus()) document.execCommand('redo'); else schemaStore.redo() },
   'duplicate':       () => { if (!editableFocus()) duplicateSelection() },
   'delete':          () => { if (editableFocus()) document.execCommand('delete'); else canvasRef.value?.deleteSelection() },
-  'wrap-section':    () => wrapInSection(),
+  'group':           () => { if (!editableFocus()) groupSelection() },
+  'ungroup':         () => { if (!editableFocus()) schemaStore.ungroup(selectedIds.value) },
   'find-node':       () => { closeContextMenu(); showPalette.value = !showPalette.value },
   'add-query':       ready(addQueryNode),
   'add-chart':       ready(addChartNode),

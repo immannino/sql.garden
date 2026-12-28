@@ -6,8 +6,9 @@ import { useSchemaStore } from '../stores/schema'
 import { readingNodes, runAll } from '../composables/useRunAll'
 import { useSelection } from '../composables/useSelection'
 import type { CanvasNode } from '../stores/schema'
-import { documentOutline } from '../lib/documentOrder'
-import { outlineItems, type OutlineTarget } from '../lib/outline'
+import { outlineTree, type OutlineItem } from '../lib/report'
+import type { OutlineTarget } from '../lib/outline'
+import { useContextMenu } from '../composables/useContextMenu'
 import {
   ListConnections,
   SaveConnection,
@@ -37,6 +38,7 @@ const emit = defineEmits<{
 
 const schemaStore = useSchemaStore()
 const { selectedIds, selectNode } = useSelection()
+const { openNodeMenu } = useContextMenu()
 
 // ── Layers tab ────────────────────────────────────────────────────────────────
 
@@ -45,8 +47,8 @@ const collapsed = ref(new Set<string>())
 
 interface Row {
   node: CanvasNode
-  /** In a section's folder. */
-  nested: boolean
+  /** How many folders it's in. */
+  depth: number
   /** Rows before and after among its siblings, for the move buttons. */
   prev: string | null
   next: string | null
@@ -56,17 +58,14 @@ interface Row {
 // the previous rows when nothing changed, so the list isn't rendered again.
 const rows = computed<Row[]>((previous) => {
   const out: Row[] = []
-  const items = outlineItems(documentOutline(schemaStore.nodes, schemaStore.manualOrder))
-  items.forEach((item, i) => {
-    out.push({ node: item.head, nested: false, prev: items[i - 1]?.head.id ?? null, next: items[i + 1]?.head.id ?? null })
-    if (collapsed.value.has(item.head.id)) return
-    item.members.forEach((m, j) => {
-      out.push({ node: m, nested: true, prev: item.members[j - 1]?.id ?? null, next: item.members[j + 1]?.id ?? null })
-    })
+  const walk = (items: OutlineItem[], depth: number) => items.forEach((item, i) => {
+    out.push({ node: item.node, depth, prev: items[i - 1]?.node.id ?? null, next: items[i + 1]?.node.id ?? null })
+    if (!collapsed.value.has(item.node.id)) walk(item.children, depth + 1)
   })
+  walk(outlineTree(schemaStore.nodes, schemaStore.manualOrder), 0)
   const same = previous?.length === out.length && out.every((r, i) => {
     const p = previous[i]
-    return r.node === p.node && r.nested === p.nested && r.prev === p.prev && r.next === p.next
+    return r.node === p.node && r.depth === p.depth && r.prev === p.prev && r.next === p.next
   })
   return same ? previous! : out
 })
@@ -77,17 +76,37 @@ function toggleSection(id: string) {
   collapsed.value = next
 }
 
+// Where a Shift+click range starts: the last row clicked without Shift.
+let anchor: string | null = null
+
 function onItemClick(e: MouseEvent, node: CanvasNode) {
-  selectNode(node.id, e.shiftKey)
-  if (!e.shiftKey) emit('focusNode', node.id)
+  const from = rows.value.findIndex((r) => r.node.id === anchor)
+  if (e.shiftKey && from >= 0) {
+    const to = rows.value.findIndex((r) => r.node.id === node.id)
+    selectedIds.value = new Set(rows.value.slice(Math.min(from, to), Math.max(from, to) + 1).map((r) => r.node.id))
+    return
+  }
+  anchor = node.id
+  const toggle = e.metaKey || e.ctrlKey || e.shiftKey
+  selectNode(node.id, toggle)
+  if (!toggle) emit('focusNode', node.id)
+}
+
+function onItemMenu(e: MouseEvent, node: CanvasNode) {
+  // Right-clicking outside the selection acts on that row alone.
+  if (!selectedIds.value.has(node.id)) selectNode(node.id, false)
+  openNodeMenu(node.id, e.clientX, e.clientY)
 }
 
 // Drag-to-reorder state
 const dragId = ref<string | null>(null)
+const dragIds = ref<string[]>([])
 const dropAt = ref<OutlineTarget | null>(null)
 
 function onDragStart(e: DragEvent, id: string) {
   dragId.value = id
+  // A selected row brings the rest of the selection.
+  dragIds.value = selectedIds.value.has(id) ? [...selectedIds.value] : [id]
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
 }
 
@@ -97,9 +116,8 @@ function onDragOver(e: DragEvent, row: Row) {
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
   const el = e.currentTarget as HTMLElement
   const top = e.clientY < el.getBoundingClientRect().top + el.offsetHeight / 2
-  const dragged = schemaStore.nodes.find((n) => n.id === dragId.value)
-  // The lower half of a section's row drops a card into it.
-  const into = !top && row.node.kind === 'section' && dragged?.kind !== 'section'
+  // The lower half of a section's row drops into it.
+  const into = !top && row.node.kind === 'section'
   dropAt.value = { id: row.node.id, place: top ? 'before' : into ? 'into' : 'after' }
 }
 
@@ -113,18 +131,19 @@ function onDrop(e: DragEvent) {
   e.preventDefault()
   if (dragId.value !== null && dropAt.value) {
     if (dropAt.value.place === 'into' && dropAt.value.id) collapsed.value.delete(dropAt.value.id)
-    schemaStore.arrange(dragId.value, dropAt.value)
+    schemaStore.arrange(dragIds.value, dropAt.value)
   }
   onDragEnd()
 }
 
 function onDragEnd() {
   dragId.value = null
+  dragIds.value = []
   dropAt.value = null
 }
 
 const dropClass = (id: string) =>
-  dragId.value !== null && dragId.value !== id && dropAt.value?.id === id ? `drop-${dropAt.value.place}` : ''
+  dragId.value !== null && !dragIds.value.includes(id) && dropAt.value?.id === id ? `drop-${dropAt.value.place}` : ''
 
 // ── Connections tab ───────────────────────────────────────────────────────────
 
@@ -626,12 +645,14 @@ onMounted(async () => {
         <template v-for="row in rows" :key="row.node.id">
           <div
             class="layer-item"
-            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId === row.node.id, nested: row.nested }, dropClass(row.node.id)]"
+            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId !== null && dragIds.includes(row.node.id) }, dropClass(row.node.id)]"
+            :style="row.depth ? { paddingLeft: `${10 + row.depth * 18}px` } : undefined"
             :data-layer-id="row.node.id"
             draggable="true"
             @dragstart="onDragStart($event, row.node.id)"
             @dragover="onDragOver($event, row)"
             @click="onItemClick($event, row.node)"
+            @contextmenu.prevent.stop="onItemMenu($event, row.node)"
           >
             <span class="drag-handle">⠿</span>
             <button
@@ -948,7 +969,6 @@ onMounted(async () => {
 .layer-item:hover { color: var(--text-primary); background: var(--surface-2); }
 .layer-item.selected { color: var(--accent); background: rgba(88, 166, 255, 0.1); }
 .layer-item.dragging { opacity: 0.4; }
-.layer-item.nested { padding-left: 28px; }
 .layer-item.drop-before, .layer-end.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .layer-item.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .layer-item.drop-into { outline: 1px solid var(--accent); outline-offset: -1px; }

@@ -24,7 +24,7 @@ import { useCanvasPins } from '../composables/useCanvasPins'
 import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
 import { useAutoSize } from '../composables/useAutoSize'
-import { sectionMembership, growSections } from '../lib/sectionGrow'
+import { descendants, sectionMembership, growSections } from '../lib/sectionGrow'
 import { createFrameScheduler } from '../lib/frameScheduler'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
@@ -284,7 +284,9 @@ function isMounted(node: CanvasNode): boolean {
   return isPinned(node)
 }
 
-const renderedSections = computed(() => schemaStore.nodes.filter(n => n.kind === 'section' && isMounted(n)) as SectionNode[])
+// Biggest first, so a section inside another is drawn over it.
+const renderedSections = computed(() => (schemaStore.nodes.filter(n => n.kind === 'section' && isMounted(n)) as SectionNode[])
+  .sort((a, b) => b.w * b.h - a.w * a.h))
 const renderedNodes = computed(() => schemaStore.nodes.filter(n => n.kind !== 'section' && isMounted(n)))
 
 function usePlaceholder(node: CanvasNode): boolean {
@@ -397,19 +399,12 @@ function onCardDragStart(payload: { id: string; mouseX: number; mouseY: number; 
     if (node) startPositions.set(selId, { x: node.x, y: node.y })
   }
 
-  // If a section is being dragged, pull along all nodes whose center lies within it
+  // A dragged section takes what's in it, sections and all.
+  const membership = sectionMembership(schemaStore.nodes)
   for (const selId of selectedIds.value) {
-    const sNode = map.get(selId)
-    if (!sNode || sNode.kind !== 'section') continue
-    const s = sNode as SectionNode
-    for (const other of schemaStore.nodes) {
-      if (startPositions.has(other.id) || other.kind === 'section') continue
-      const b = getNodeCanvasBounds(other)
-      const cx = b.x + b.w / 2
-      const cy = b.y + b.h / 2
-      if (cx >= s.x && cx <= s.x + s.w && cy >= s.y && cy <= s.y + s.h) {
-        startPositions.set(other.id, { x: other.x, y: other.y })
-      }
+    for (const id of descendants(membership, selId)) {
+      const node = map.get(id)
+      if (node && !startPositions.has(id)) startPositions.set(id, { x: node.x, y: node.y })
     }
   }
 

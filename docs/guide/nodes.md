@@ -101,7 +101,11 @@ A resizable container that sits behind nodes on the canvas to group related work
 
 A node belongs to the section containing its center point. When a node inside a section grows (from new query results, manual resizing, or **Fit to Content**), the section expands to keep it enclosed. Sections expand automatically and never shrink on their own. If an expanding section collides with another section, the neighboring section shifts out of the way along with its nodes. Undo reverts the entire layout change in one step.
 
-The **Layers** list shows each section as a folder of the cards inside it; dragging there sets the [document's order](/guide/document-view#card-order).
+The **Layers** list shows each section as a folder of what's inside it; dragging there sets the [document's order](/guide/document-view#card-order).
+
+### Groups
+
+A group is a section, and sections can sit inside other sections. Select cards in **Layers** (**⌘**+click adds one, **Shift**+click takes a range) or on the canvas, then press **⌘G** / **Ctrl+G** or right-click and choose **Group**. Cards stay where they are when a box can be drawn around them alone; otherwise they're gathered together inside the new section. Double-click the section's name to rename it. **⇧⌘G** / **Ctrl+Shift+G** removes a section and leaves its contents in place.
 
 ## Node actions
 
@@ -109,7 +113,8 @@ Right-click any node to open its context menu (available actions depend on the n
 
 - **Edit Chart…** / **Edit with Preview…:** Open a chart's settings sidebar or preview window (charts).
 - **Fit to Contents** / **Mosaic Contents:** Resize or arrange nodes inside a section (sections).
-- **Wrap in Section** / **Arrange as Mosaic:** Group or lay out multiple selected nodes.
+- **Group** (**⌘G**) / **Ungroup** (**⇧⌘G**): Put the selection in a [section](#section), or remove the chosen sections and keep what they held.
+- **Arrange as Mosaic:** Lay out multiple selected nodes.
 - **Fit to Content:** Resize an expanded node to match its content.
 - **Duplicate** (`⌘D` / `Ctrl+D`): Copy the node in place.
 - **Copy to "…":** Copy selected nodes to another canvas tab.

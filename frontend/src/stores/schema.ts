@@ -1,8 +1,10 @@
 import type { Connection } from '../lib/connection'
 import { getNodeCanvasBounds } from '../lib/canvasGeometry'
-import { appendPosition, documentOutline } from '../lib/documentOrder'
-import { planMove, type OutlineTarget } from '../lib/outline'
-import { growSections, sectionMembership, SECTION_PAD } from '../lib/sectionGrow'
+import { appendPosition } from '../lib/documentOrder'
+import { outlineTree } from '../lib/report'
+import { planGroup, planMove, type OutlineTarget } from '../lib/outline'
+import { boundsOf, fits, padded } from '../lib/groupBox'
+import { descendants, growSections, sectionMembership, SECTION_HEADER, SECTION_PAD } from '../lib/sectionGrow'
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 
@@ -292,8 +294,8 @@ const PALETTE = [
 
 let colorCursor = 0
 
-/** Room left above the first card put into an empty section, for its title. */
-const SECTION_HEADER = 48
+/** How wide a row of gathered cards gets before it wraps. */
+const FLOW_WIDTH = 1200
 
 function nextColor(override?: string): string {
   return override ?? PALETTE[colorCursor++ % PALETTE.length]
@@ -559,39 +561,121 @@ export const useSchemaStore = defineStore('schema', () => {
     nodes.value = nodes.value.filter((n) => !gone.has(n.id))
   }
 
+  // Sections hold whatever lies inside them, so changing what a section holds
+  // means moving things on the canvas too.
+
+  /** Moves a card, or a section with its contents, so its top left is at `to`. */
+  function translate(id: string, to: { x: number; y: number }, membership: Map<string, string[]>) {
+    const at = nodes.value.find((n) => n.id === id)!
+    const dx = to.x - at.x
+    const dy = to.y - at.y
+    const all = new Set([id, ...descendants(membership, id)])
+    for (const n of nodes.value) if (all.has(n.id)) { n.x += dx; n.y += dy }
+  }
+
+  /** The first free place at the bottom of a section, or of the canvas. */
+  function placeBelow(section: SectionNode | null, members: readonly string[], without: ReadonlySet<string>) {
+    if (!section) return appendPosition(nodes.value.filter((n) => !without.has(n.id)))
+    const bottoms = nodes.value
+      .filter((n) => members.includes(n.id))
+      .map((n) => { const b = getNodeCanvasBounds(n); return b.y + b.h })
+    return { x: section.x + SECTION_PAD, y: bottoms.length ? Math.max(...bottoms) + SECTION_PAD : section.y + SECTION_HEADER }
+  }
+
+  function grow(membership: Map<string, string[]>) {
+    const grown = growSections(nodes.value, membership)
+    updatePositions(grown.positions)
+    for (const n of nodes.value) {
+      const size = grown.sizes.get(n.id)
+      if (size && n.kind === 'section') Object.assign(n, size)
+    }
+  }
+
+  /** Takes `id` out of its section and puts it in `to`, where it is on the canvas. */
+  function reparent(membership: Map<string, string[]>, id: string, to: string | null) {
+    for (const [section, ids] of membership) membership.set(section, ids.filter((x) => x !== id))
+    if (to) membership.set(to, [...(membership.get(to) ?? []), id])
+  }
+
   /**
-   * Moves a card or section in the sidebar outline. The first move fixes the
-   * order as it stands, so the document stops following the layout. A card
-   * moved into or out of a section also moves on the canvas, since a section
-   * holds whatever lies inside it.
+   * Moves cards and sections in the sidebar outline. The first move fixes the
+   * order as it stands, so the document stops following the layout. What moves
+   * into or out of a section also moves on the canvas.
    */
-  function arrange(dragId: string, target: OutlineTarget) {
-    const move = planMove(documentOutline(nodes.value, manualOrder.value), dragId, target)
+  function arrange(ids: string | readonly string[], target: OutlineTarget) {
+    const move = planMove(outlineTree(nodes.value, manualOrder.value), typeof ids === 'string' ? [ids] : ids, target)
     if (!move) return
     snapshot()
     const membership = sectionMembership(nodes.value)
     nodes.value = move.nodes
     _activeCanvas.value.manualOrder = true
-    const node = nodes.value.find((n) => n.id === dragId)!
-    if (move.leaves) {
-      Object.assign(node, appendPosition(nodes.value.filter((n) => n.id !== dragId)))
-    } else if (move.joins) {
-      const section = nodes.value.find((n): n is SectionNode => n.id === move.joins)!
-      for (const [id, ids] of membership) membership.set(id, ids.filter((x) => x !== dragId))
-      const members = membership.get(section.id) ?? []
-      const bottoms = nodes.value
-        .filter((n) => members.includes(n.id))
-        .map((n) => { const b = getNodeCanvasBounds(n); return b.y + b.h })
-      node.x = section.x + SECTION_PAD
-      node.y = bottoms.length ? Math.max(...bottoms) + SECTION_PAD : section.y + SECTION_HEADER
-      membership.set(section.id, [...members, dragId])
-      const grown = growSections(nodes.value, membership)
-      updatePositions(grown.positions)
-      for (const n of nodes.value) {
-        const size = grown.sizes.get(n.id)
-        if (size && n.kind === 'section') Object.assign(n, size)
-      }
+    if (!move.moved.length) return
+    const waiting = new Set(move.moved.flatMap((m) => [m.id, ...descendants(membership, m.id)]))
+    for (const { id, to } of move.moved) {
+      const section = nodes.value.find((n): n is SectionNode => n.id === to) ?? null
+      translate(id, placeBelow(section, to ? membership.get(to) ?? [] : [], waiting), membership)
+      for (const x of [id, ...descendants(membership, id)]) waiting.delete(x)
+      reparent(membership, id, to)
     }
+    grow(membership)
+  }
+
+  /**
+   * Puts cards and sections in a new section, where the topmost of them is in
+   * the outline, and returns its id. They stay where they are on the canvas if
+   * a box can be drawn around them alone; otherwise they are gathered up.
+   */
+  function group(ids: Iterable<string>): string | null {
+    const taken = new Set(nodes.value.filter((n) => n.kind === 'section').map((n) => n.name))
+    let name = 'Group'
+    for (let i = 2; taken.has(name); i++) name = `Group ${i}`
+    let id = `section_${Date.now()}`
+    for (let i = 2; nodes.value.some((n) => n.id === id); i++) id = `section_${Date.now()}_${i}`
+    const section: SectionNode = { kind: 'section', id, name, color: nextColor(), x: 0, y: 0, w: 0, h: 0 }
+    const plan = planGroup(outlineTree(nodes.value, manualOrder.value), [...ids], section)
+    if (!plan) return null
+    snapshot()
+    const membership = sectionMembership(nodes.value)
+    const heads = plan.members.map((m) => m.node.id)
+    const inside = new Set(heads.flatMap((id) => [id, ...descendants(membership, id)]))
+    const before = nodes.value
+    const bounds = () => boundsOf(before.filter((n) => inside.has(n.id)))
+    let box = padded(bounds())
+    if (!fits(box, before, inside, plan.parent)) {
+      const siblings = plan.parent ? (membership.get(plan.parent.id) ?? []).filter((id) => !inside.has(id)) : []
+      const origin = placeBelow(plan.parent, siblings, inside)
+      flow(plan.members.map((m) => m.node.id), { x: origin.x + SECTION_PAD, y: origin.y + SECTION_HEADER }, membership)
+      box = padded(bounds())
+    }
+    Object.assign(section, box)
+    nodes.value = plan.nodes
+    _activeCanvas.value.manualOrder = true
+    for (const id of heads) reparent(membership, id, null)
+    membership.set(section.id, heads)
+    if (plan.parent) reparent(membership, section.id, plan.parent.id)
+    grow(membership)
+    return section.id
+  }
+
+  /** Lays the chosen cards and sections out in rows from `origin`, in order. */
+  function flow(ids: string[], origin: { x: number; y: number }, membership: Map<string, string[]>) {
+    const size = (id: string) => getNodeCanvasBounds(nodes.value.find((n) => n.id === id)!)
+    const width = Math.max(FLOW_WIDTH, ...ids.map((id) => size(id).w))
+    let { x, y } = origin
+    let row = 0
+    for (const id of ids) {
+      const { w, h } = size(id)
+      if (x > origin.x && x + w > origin.x + width) { x = origin.x; y += row + SECTION_PAD; row = 0 }
+      translate(id, { x, y }, membership)
+      x += w + SECTION_PAD
+      row = Math.max(row, h)
+    }
+  }
+
+  /** Removes the chosen sections; what they held stays where it is. */
+  function ungroup(ids: Iterable<string>) {
+    const chosen = new Set(ids)
+    removeNodes(nodes.value.filter((n) => n.kind === 'section' && chosen.has(n.id)).map((n) => n.id))
   }
 
   function moveNodeToIndex(id: string, toStoreIndex: number) {
@@ -796,7 +880,7 @@ export const useSchemaStore = defineStore('schema', () => {
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     onNodeCanvas, addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
-    moveNodeToIndex, arrange, manualOrder, bringToFront, sendToBack,
+    moveNodeToIndex, arrange, group, ungroup, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
     snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,

@@ -55,7 +55,8 @@
         "-",
         { "id": "duplicate", "label": "Duplicate", "accel": "CmdOrCtrl+D" },
         { "id": "delete", "label": "Delete", "hint": "Backspace" },
-        { "id": "wrap-section", "label": "Wrap in Section" },
+        { "id": "group", "label": "Group", "accel": "CmdOrCtrl+G" },
+        { "id": "ungroup", "label": "Ungroup", "accel": "CmdOrCtrl+Shift+G" },
         "-",
         { "id": "find-node", "label": "Find Node…", "accel": "CmdOrCtrl+K" }
       ]
@@ -112,7 +113,8 @@
     { "keys": "CmdOrCtrl+1", "label": "Switch to canvas tab 1–9 (⌘1–⌘9)" },
     { "keys": "CmdOrCtrl+C", "label": "Copy selected nodes" },
     { "keys": "CmdOrCtrl+V", "label": "Paste nodes" },
-    { "keys": "Shift+Click", "label": "Add to selection" },
+    { "keys": "Shift+Click", "label": "Add to selection; in Layers, select a range" },
+    { "keys": "CmdOrCtrl+Click", "label": "Add to selection in Layers" },
     { "keys": "Space+Drag", "label": "Pan the canvas" },
     { "keys": "CmdOrCtrl+Enter", "label": "Run the query you're editing" },
     { "keys": "Escape", "label": "Clear the selection" }
