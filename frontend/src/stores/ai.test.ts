@@ -28,6 +28,15 @@ describe('useAiStore', () => {
     expect(SendAIMessage).toHaveBeenLastCalledWith([
       { role: 'user', content: 'first' },
       { role: 'user', content: 'second' },
-    ])
+    ], false)
+  })
+
+  it('sends Allow changes only when it is on', async () => {
+    const store = useAiStore()
+    expect(store.allowChanges).toBe(false)
+    store.allowChanges = true
+    SendAIMessage.mockResolvedValueOnce({ content: 'ok', canvasActions: [] })
+    await store.send('import it')
+    expect(SendAIMessage.mock.lastCall![1]).toBe(true)
   })
 })
