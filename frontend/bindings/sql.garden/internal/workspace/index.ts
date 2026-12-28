@@ -4,5 +4,6 @@
 export type {
     ChartCondition,
     Connection,
+    ExploreLayout,
     TableColumn
 } from "./models.js";

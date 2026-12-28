@@ -253,5 +253,9 @@ export function usePersistenceWeb() {
     return { undoable: false }
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
+  async function flushCanvas(): Promise<void> {
+    writeCanvas(serializeCanvases())
+  }
+
+  return { loadAll, saveCanvas, flushCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }

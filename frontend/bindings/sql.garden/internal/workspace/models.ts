@@ -19,6 +19,16 @@ export interface Connection {
 }
 
 /**
+ * ExploreLayout is one Explore tab made of canvas cards: rows of node ids,
+ * each a query or chart card.
+ */
+export interface ExploreLayout {
+    "name": string;
+    "dashboard"?: boolean;
+    "rows": (string[] | null)[] | null;
+}
+
+/**
  * TableColumn is how a table chart shows one column.
  */
 export interface TableColumn {

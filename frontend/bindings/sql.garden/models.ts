@@ -242,6 +242,37 @@ export interface EnvironmentsInfo {
 }
 
 /**
+ * ExportTemplateRequest holds the metadata and Explore tabs supplied by the
+ * Export as Template dialog.
+ */
+export interface ExportTemplateRequest {
+    "title": string;
+    "description": string;
+    "author": string;
+    "license": string;
+    "explore"?: workspace$0.ExploreLayout[] | null;
+
+    /**
+     * ParamCards names cards on the active canvas that have user-entered
+     * query-variable values; the values themselves are never sent or written.
+     */
+    "paramCards"?: string[] | null;
+}
+
+/**
+ * ExportTemplateResult reports what ExportAsTemplate wrote and what
+ * template.Check found. Path is "" when the user cancelled the folder dialog.
+ */
+export interface ExportTemplateResult {
+    "path": string;
+    "tables": number;
+    "nodes": number;
+    "explore": number;
+    "omitted": string[] | null;
+    "problems": string[] | null;
+}
+
+/**
  * LearnTrack describes an interactive SQL learning canvas.
  */
 export interface LearnTrack {

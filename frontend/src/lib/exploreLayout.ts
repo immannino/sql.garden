@@ -26,3 +26,38 @@ export function addPane(tree: Tree, id: string, newId: (prefix: string) => strin
   const widest = layout(tree).panes.reduce((a, b) => (b.w * b.h > a.w * a.h ? b : a))
   return split(tree, widest.id, widest.w * 1.6 >= widest.h ? 'row' : 'column', pane(id, 'node'), newId('split'))
 }
+
+export interface ExploreTabLike { name: string; tree: Tree; dashboard: boolean }
+
+/**
+ * Turns Explore tabs into the template format: rows of nodeIds for panes that
+ * show canvas cards (`view === 'node'`). Non-card panes are left out, and tabs
+ * with no cards left are omitted.
+ */
+export function toExploreLayouts(
+  tabs: readonly ExploreTabLike[],
+  nodeIdOf: (paneId: string) => string | undefined,
+): ExploreLayout[] {
+  const out: ExploreLayout[] = []
+  for (const tab of tabs) {
+    const panes = layout(tab.tree).panes
+      .map((p) => ({ ...p, nodeId: p.view === 'node' ? nodeIdOf(p.id) : undefined }))
+      .filter((p): p is typeof p & { nodeId: string } => !!p.nodeId)
+    if (!panes.length) continue
+    panes.sort((a, b) => (Math.abs(a.y - b.y) > 1e-3 ? a.y - b.y : a.x - b.x))
+    const rows: string[][] = []
+    let rowY = panes[0].y
+    let current: string[] = []
+    for (const p of panes) {
+      if (Math.abs(p.y - rowY) > 1e-3) {
+        rows.push(current)
+        current = []
+        rowY = p.y
+      }
+      current.push(p.nodeId)
+    }
+    if (current.length) rows.push(current)
+    out.push({ name: tab.name, ...(tab.dashboard ? { dashboard: true } : {}), rows })
+  }
+  return out
+}

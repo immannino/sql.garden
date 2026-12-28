@@ -1,6 +1,6 @@
 # Menus and shortcuts
 
-sql.garden provides standard desktop menus: **File**, **Edit**, **Insert**, **View**, **Window**, and **Help**. On macOS they appear in the system menu bar. On Windows and Linux they sit at the top-left of the window without a **Window** menu, and **Settings…** is at the bottom of **File**. The web sandbox renders the same in-window menus minus desktop-only items (workspace folders, windows, and settings).
+sql.garden provides standard desktop menus: **File**, **Edit**, **Insert**, **View**, **Window**, and **Help**. On macOS they appear in the system menu bar. On Windows and Linux they sit at the top-left of the window without a **Window** menu, and **Settings…** is at the bottom of **File**. The web sandbox renders the same in-window menus minus desktop-only items (workspace folders, templates, windows, and settings).
 
 Shortcuts below use macOS notation. On Windows and Linux, substitute **Ctrl** for **⌘**, **Alt** for **⌥**, and **Shift** for **⇧**. In the web sandbox, the browser reserves some shortcuts (such as **⌘T** for a new tab); use the menu for those actions.
 

@@ -20,6 +20,8 @@ export type {
     CommunityTemplate,
     ConnectionRecord,
     EnvironmentsInfo,
+    ExportTemplateRequest,
+    ExportTemplateResult,
     LearnTrack,
     MCPConfigStatus,
     OpenedRepo,

@@ -132,6 +132,12 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     writeCanvas(serializeCanvases())
   }
 
+  async function flushCanvas(): Promise<void> {
+    // Only while autosaving: it's off when the canvas failed to load, and
+    // writing then would replace what's saved.
+    if (_autosave) await SaveCanvasState(serializeCanvases())
+  }
+
 
   // ── Restore from SQLite ─────────────────────────────────────────────────────
 
@@ -459,7 +465,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     _autosave = null
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
+  return { loadAll, saveCanvas, flushCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }
 
 export interface PersistenceOptions {
