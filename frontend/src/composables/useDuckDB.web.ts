@@ -56,6 +56,18 @@ export function decimalToNumber(v: unknown, scale: number): number | null {
   return Number(`${neg ? '-' : ''}${digits.slice(0, -scale)}.${digits.slice(-scale)}`)
 }
 
+/**
+ * DuckDB-Wasm gives dates and timestamps as milliseconds. They read as text:
+ * a date as 2026-02-01, a timestamp as the desktop app sends it.
+ */
+export function temporalToText(value: unknown, type: string): unknown {
+  if (value === null || value === undefined || !/^(Date|Timestamp)/.test(type)) return value
+  const d = value instanceof Date ? value : new Date(Number(value))
+  if (Number.isNaN(d.getTime())) return value
+  const iso = d.toISOString()
+  return type.startsWith('Date') ? iso.slice(0, 10) : iso.replace('.000Z', 'Z')
+}
+
 export async function wasmInit(): Promise<void> {
   await ensureDB()
 }
@@ -73,6 +85,7 @@ export async function wasmQuery(sql: string, maxRows?: number): Promise<QueryRes
     // Slice the Arrow table before materializing JS row objects.
     const truncated = maxRows !== undefined && total > maxRows
     const source = truncated ? table.slice(0, maxRows) : table
+    const types = new Map(columns.map((c, i) => [c, columnTypes[i]]))
     // DECIMAL columns, by name, with their scale.
     const decimals = new Map<string, number>()
     for (const f of table.schema.fields) {
@@ -83,7 +96,7 @@ export async function wasmQuery(sql: string, maxRows?: number): Promise<QueryRes
       const obj: Record<string, unknown> = {}
       for (const col of columns) {
         const scale = decimals.get(col)
-        obj[col] = scale === undefined ? coerce(row[col]) : decimalToNumber(row[col], scale)
+        obj[col] = scale === undefined ? temporalToText(coerce(row[col]), types.get(col) ?? '') : decimalToNumber(row[col], scale)
       }
       return obj
     })
