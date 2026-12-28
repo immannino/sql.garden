@@ -55,6 +55,15 @@ describe('QueryPane', () => {
     await w.find('tbody td').trigger('click')
     expect(writeText).toHaveBeenCalledWith('2')
 
+    // Toggle Pivot on and verify truncation notice + DuckDB PIVOT SQL copy
+    paneState('pane-1').sql = 'SELECT id, name FROM users'
+    await w.find('button.rt-pivot-btn').trigger('click')
+    await nextTick()
+    expect(w.find('.rt-trunc-notice').text()).toContain('Pivoting the first 2 rows of 6,000')
+    await w.find('button.rt-pivot-sql-btn').trigger('click')
+    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('SELECT id, name FROM users'))
+    expect(paneState('pane-1').sql).toBe('SELECT id, name FROM users')
+
     w.unmount()
   })
 

@@ -105,8 +105,8 @@ function onFullscreenKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     // If focus is inside CodeMirror, let it handle ESC first (e.g. dismiss autocomplete)
     if ((e.target as HTMLElement).closest('.cm-editor')) return
-    // Let open results column menu or focused filter input consume Escape first
-    if (document.querySelector('.rt-columns-menu') || (e.target as HTMLElement).closest('.rt-filter-input')) return
+    // Let open results column menu, select popover, or focused filter input consume Escape first
+    if (document.querySelector('.rt-columns-menu') || document.querySelector('.app-select-pop') || (e.target as HTMLElement).closest('.rt-filter-input')) return
     e.preventDefault()
     e.stopImmediatePropagation()
     isFullscreen.value = false
@@ -415,6 +415,11 @@ const isRunning = ref(false)
 const runError = ref<string | null>(null)
 const runSummary = ref<string | null>(null)
 
+/** The card's SQL with its variables filled in, for copying; as written if one is missing. */
+const copySql = computed(() => {
+  try { return boundSql(props.node, localSql.value) } catch { return localSql.value }
+})
+
 async function run(e?: MouseEvent) {
   e?.stopPropagation()
   if (isRunning.value) return
@@ -722,6 +727,7 @@ onUnmounted(() => {
         :more="nodeResult.more"
         :truncated="nodeResult.truncated"
         :max-display-rows="TABLE_DISPLAY_CAP"
+        :sql="copySql"
         export-hint
       >
         <template #toolbar-left>
@@ -991,6 +997,7 @@ onUnmounted(() => {
                 :more="nodeResult.more"
                 :truncated="nodeResult.truncated"
                 :max-display-rows="TABLE_DISPLAY_CAP"
+                :sql="copySql"
                 export-hint
               >
                 <template #toolbar-left>

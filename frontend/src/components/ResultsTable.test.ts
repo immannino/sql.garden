@@ -238,4 +238,206 @@ describe('ResultsTable', () => {
     inline.unmount()
     fullscreen.unmount()
   })
+
+  it('pivots loaded rows with configurable rows, column, value, aggregate, and totals', async () => {
+    const w = mount(ResultsTable, {
+      props: {
+        columns: ['region', 'category', 'amount'],
+        columnTypes: ['VARCHAR', 'VARCHAR', 'DOUBLE'],
+        rows: [
+          { region: 'East', category: 'Books', amount: 10 },
+          { region: 'East', category: 'Books', amount: 20 },
+          { region: 'East', category: 'Games', amount: 40 },
+          { region: 'West', category: 'Books', amount: 30 },
+        ],
+        sql: 'SELECT region, category, amount FROM sales;',
+      },
+      attachTo: document.body,
+    })
+
+    // Toggle Pivot on
+    const pivotBtn = w.find('button.rt-pivot-btn')
+    await pivotBtn.trigger('click')
+    await nextTick()
+
+    expect(pivotBtn.attributes('aria-pressed')).toBe('true')
+    expect(w.find('.rt-pivot-bar').exists()).toBe(true)
+    // Default: rows=[region], column=category, value=amount, agg=sum
+    expect(w.findAll('thead .col-name').map((c) => c.text())).toEqual(['region', 'Books', 'Games', 'Total'])
+
+    const bodyRows = () => w.findAll('tbody tr').map((tr) => tr.findAll('td').map((td) => td.text()))
+    expect(bodyRows()).toEqual([
+      ['East', '30', '40', '70'],
+      ['West', '30', '', '30'],
+      ['Total', '60', '40', '100'],
+    ])
+
+    // Switch aggregate to count via AppSelect
+    const aggTrigger = w.find('button[aria-label="Pivot aggregate"]')
+    await aggTrigger.trigger('click')
+    await nextTick()
+    const countOpt = Array.from(document.body.querySelectorAll('.app-select-pop li')).find((li) => li.textContent?.trim() === 'count') as HTMLElement
+    countOpt.click()
+    await nextTick()
+    expect(bodyRows()).toEqual([
+      ['East', '2', '1', '3'],
+      ['West', '1', '0', '1'],
+      ['Total', '3', '1', '4'],
+    ])
+
+    // Toggle Totals off
+    await w.find('.rt-pivot-totals-toggle input').setValue(false)
+    expect(w.findAll('thead .col-name').map((c) => c.text())).toEqual(['region', 'Books', 'Games'])
+    expect(bodyRows()).toEqual([
+      ['East', '2', '1'],
+      ['West', '1', '0'],
+    ])
+
+    // Click a pivot cell to copy its value
+    await w.findAll('tbody td')[1].trigger('click')
+    expect(writeText).toHaveBeenCalledWith('2')
+
+    // Copy DuckDB PIVOT SQL
+    await w.find('button.rt-pivot-sql-btn').trigger('click')
+    expect(writeText).toHaveBeenLastCalledWith(
+      expect.stringContaining('PIVOT _pivot_src\nON "category"\nUSING count("amount")\nGROUP BY "region"'),
+    )
+
+    // Toggle Pivot off returns to flat table
+    await pivotBtn.trigger('click')
+    expect(w.find('.rt-pivot-bar').exists()).toBe(false)
+    expect(w.findAll('tbody tr')).toHaveLength(4)
+
+    w.unmount()
+  })
+
+  it('supports adding/removing row fields, switching to * (rows), and sorting pivot rows while keeping Totals pinned', async () => {
+    const w = mount(ResultsTable, {
+      props: {
+        columns: ['region', 'city', 'category', 'amount'],
+        columnTypes: ['VARCHAR', 'VARCHAR', 'VARCHAR', 'DOUBLE'],
+        rows: [
+          { region: 'East', city: 'NYC', category: 'Books', amount: 10 },
+          { region: 'East', city: 'BOS', category: 'Games', amount: 50 },
+          { region: 'West', city: 'LA', category: 'Books', amount: 5 },
+        ],
+      },
+      attachTo: document.body,
+    })
+
+    await w.find('button.rt-pivot-btn').trigger('click')
+    await nextTick()
+
+    // Default rows=['region'], column='city' (2nd non-numeric), value='amount', agg='sum'.
+    // Switch column to None so we can test adding a second row field cleanly.
+    const pickOption = async (ariaLabel: string, optionText: string) => {
+      await w.find(`button[aria-label="${ariaLabel}"]`).trigger('click')
+      await nextTick()
+      const opt = Array.from(document.body.querySelectorAll('.app-select-pop li'))
+        .find((li) => li.textContent?.trim() === optionText) as HTMLElement
+      opt.click()
+      await nextTick()
+    }
+
+    await pickOption('Pivot column field', 'None')
+    await pickOption('Add pivot row field', 'city')
+    expect(w.findAll('.rt-pivot-chip-text').map((c) => c.text())).toEqual(['region', 'city'])
+
+    // Sort by value column ascending: LA (5), NYC (10), BOS (50), with Total (65) pinned last
+    await w.findAll('thead button.rt-sort-btn')[2].trigger('click')
+    const rowsAfterSort = w.findAll('tbody tr').map((tr) => tr.findAll('td').map((td) => td.text()))
+    expect(rowsAfterSort).toEqual([
+      ['West', 'LA', '5'],
+      ['East', 'NYC', '10'],
+      ['East', 'BOS', '50'],
+      ['Total', '', '65'],
+    ])
+
+    // Remove row field 'city'
+    await w.find('button[aria-label="Remove row field city"]').trigger('click')
+    expect(w.findAll('.rt-pivot-chip-text').map((c) => c.text())).toEqual(['region'])
+
+    // Pick '* (rows)' as value -> switches aggregate to count automatically
+    await pickOption('Pivot value field', '* (rows)')
+    expect(w.find('button[aria-label="Pivot aggregate"]').text()).toContain('count')
+    expect(w.findAll('tbody tr').map((tr) => tr.findAll('td').map((td) => td.text()))).toEqual([
+      ['East', '2'],
+      ['West', '1'],
+      ['Total', '3'],
+    ])
+
+    // Switch aggregate from count(*) to max -> auto-picks numeric column 'amount'
+    await pickOption('Pivot aggregate', 'max')
+    expect(w.find('button[aria-label="Pivot value field"]').text()).toContain('amount')
+    expect(w.findAll('tbody tr').map((tr) => tr.findAll('td').map((td) => td.text()))).toEqual([
+      ['East', '50'],
+      ['West', '5'],
+      ['Total', '50'],
+    ])
+
+    w.unmount()
+  })
+
+  it('shows truncation notice, caps output columns with a notice, and renders pivot text safely', async () => {
+    const rows = Array.from({ length: 55 }, (_, i) => ({
+      grp: '<img src=x onerror=alert(1)>',
+      col: i === 0 ? '<b>first</b>' : `c${String(i).padStart(2, '0')}`,
+      val: 1,
+    }))
+    const w = mount(ResultsTable, {
+      props: {
+        columns: ['grp', 'col', 'val'],
+        columnTypes: ['VARCHAR', 'VARCHAR', 'INTEGER'],
+        rows,
+        totalRows: 5000,
+        truncated: true,
+        sql: 'SELECT grp, col, val FROM big_table',
+      },
+    })
+
+    await w.find('button.rt-pivot-btn').trigger('click')
+    await nextTick()
+
+    // Truncation warning mentions pivoting first N rows & DuckDB PIVOT SQL
+    expect(w.find('.rt-trunc-notice').text()).toContain('Pivoting the first 55 rows of 5,000')
+    expect(w.find('.rt-trunc-notice').text()).toContain('DuckDB PIVOT SQL')
+
+    // Column cap notice + capped headers (1 row field + 50 values + Other + Total = 53 headers)
+    expect(w.find('.rt-pivot-notice').text()).toContain('Column limit (50): showing 50 of 55')
+    expect(w.find('.rt-pivot-notice').text()).toContain('5 grouped in Other')
+    expect(w.findAll('thead th')).toHaveLength(53)
+
+    // HTML in row and column values rendered strictly as text
+    const rowCell = w.find('tbody tr td')
+    expect(rowCell.text()).toBe('<img src=x onerror=alert(1)>')
+    expect(rowCell.element.children.length).toBe(0)
+    const firstValHead = w.findAll('thead th .col-name')[1]
+    expect(firstValHead.text()).toBe('<b>first</b>')
+    expect(firstValHead.element.children.length).toBe(0)
+
+    w.unmount()
+  })
+
+  it('shares pivot view state across instances with the same stateKey', async () => {
+    const props = {
+      stateKey: 'card:pivot-shared',
+      columns: ['region', 'amount'],
+      columnTypes: ['VARCHAR', 'INTEGER'],
+      rows: [
+        { region: 'East', amount: 5 },
+        { region: 'East', amount: 7 },
+      ],
+    }
+    const inline = mount(ResultsTable, { props })
+    const fullscreen = mount(ResultsTable, { props })
+
+    await inline.find('button.rt-pivot-btn').trigger('click')
+    await nextTick()
+
+    expect(fullscreen.find('.rt-pivot-bar').exists()).toBe(true)
+    expect(fullscreen.findAll('tbody tr')[0].findAll('td').map((td) => td.text())).toEqual(['East', '12'])
+
+    inline.unmount()
+    fullscreen.unmount()
+  })
 })

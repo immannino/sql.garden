@@ -13,6 +13,7 @@ import { moveParamValues, setParamValue } from '../../composables/useParams'
 import { dropServerTable } from '../../composables/useServerTables'
 import { IS_DESKTOP } from '../../lib/env'
 import { isReadOnly } from '../../lib/sqlText'
+import { boundSql } from '../../composables/useParams'
 import { rowCountLabel } from '../../lib/rows'
 import { formatDuration } from '../../lib/duration'
 import type { Connection } from '../../lib/connection'
@@ -79,6 +80,11 @@ const summaryLabel = computed(() => {
   if (!r || r.isRunning || r.error) return ''
   const rows = `${rowCountLabel(totalRows.value, r.more)} ${totalRows.value === 1 ? 'row' : 'rows'}`
   return r.durationMs !== undefined ? `${rows} · ${formatDuration(r.durationMs)}` : rows
+})
+
+/** The SQL with its variables filled in, for copying; as written if one is missing. */
+const copySql = computed(() => {
+  try { return boundSql(props.node, localSql.value) } catch { return localSql.value }
 })
 
 async function run() {
@@ -221,6 +227,7 @@ onUnmounted(() => {
           :more="result.more"
           :truncated="result.truncated"
           :max-display-rows="500"
+          :sql="copySql"
         >
           <template #toolbar-left>
             <span v-if="summaryLabel" class="doc-result-meta">{{ summaryLabel }}</span>

@@ -18,10 +18,11 @@ Both the inline **Results** tab and the full-screen view share the same interact
 
 - **Sort:** Click a column header to cycle ascending, descending, and off. Numbers and dates sort by value, with `NULL` values last.
 - **Filter:** Click the filter icon in the results bar to open per-column text filters.
+- **Pivot:** Click **Pivot** in the results bar to reshape loaded rows by row fields, an optional column field (capped at 50 distinct values, with any remaining values grouped into **Other**), a value field, and an aggregate (`count`, `sum`, `avg`, `min`, `max`), with optional row and column totals. Click **Copy DuckDB PIVOT SQL** to copy a DuckDB `PIVOT` query for the full dataset.
 - **Copy cell:** Click any cell (or move focus with the arrow keys and press `Enter` or `Space`) to copy its text value.
 - **Show or hide columns:** Click the eye button to toggle column visibility with checkboxes. Exports (CSV, TSV, JSON, Markdown) always include all columns.
 
-Sort order, column filters, and hidden columns apply to the rows already loaded without rewriting your SQL — when a query's results are truncated, the table notes that it is sorting or filtering the first N rows. They are kept as temporary view state per card (shared between the card and its full-screen view) and are not saved in the workspace.
+Sort order, column filters, hidden columns, and pivot settings apply to the rows already loaded without rewriting your SQL — when a query's results are truncated, the table notes that it is sorting, filtering, or pivoting the first N rows. They are kept as temporary view state per card (shared between the card and its full-screen view) and are not saved in the workspace.
 
 ### Run All
 
