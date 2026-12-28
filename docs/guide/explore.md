@@ -46,7 +46,7 @@ When any query pane or canvas card on an Explore tab uses named [query variables
 - **Reset:** Clears the tab's filters so panes fall back to their own values and SQL defaults, and restores filtered panes.
 - **Canvas cards stay separate:** While a tab filter overrides a variable on a **Canvas card** pane, its filtered results stay scoped to that pane and don't overwrite the card's results on the canvas tab.
 
-Filter values are stored locally per workspace and tab (never written to workspace folders) and work in both the desktop app and the web sandbox.
+Filter values are never written to workspace folders and last until you close the workspace. Filters work in both the desktop app and the web sandbox.
 
 ## Querying a connection
 
