@@ -115,10 +115,18 @@ func checkConnections(dir string) []Problem {
 		name := firstNonEmpty(str(c["id"]), str(c["name"]), fmt.Sprintf("#%d", i+1))
 		for k, v := range c {
 			if ref, ok := v.(map[string]any); ok {
-				if kc, ok := ref["keychain"].(string); ok {
+				if kcRaw, hasKC := ref["keychain"]; hasKC {
+					kc, _ := kcRaw.(string)
 					service, account, _ := strings.Cut(kc, "/")
-					if k != "dsn" || service != keychainService || !strings.HasPrefix(account, "connection:") {
+					if k != "dsn" || service != keychainService || !strings.HasPrefix(account, "connection:") || account == "connection:" {
 						probs = append(probs, Problem{Error, path, fmt.Sprintf("connection %s: %s: a keychain reference can only be a whole dsn, pointing at a sql.garden connection (sql.garden/connection:<id>)", name, k)})
+						continue
+					}
+				}
+				if envRaw, hasEnv := ref["env"]; hasEnv && !secretKeys[k] {
+					env, ok := envRaw.(string)
+					if !ok || strings.TrimSpace(env) == "" || len(ref) != 1 {
+						probs = append(probs, Problem{Error, path, fmt.Sprintf("connection %s: %s must be a reference like { env: NAME }", name, k)})
 						continue
 					}
 				}
@@ -127,9 +135,10 @@ func checkConnections(dir string) []Problem {
 				continue
 			}
 			ref, ok := v.(map[string]any)
-			_, kc := ref["keychain"].(string)
-			_, env := ref["env"].(string)
-			if !ok || len(ref) != 1 || !(kc || env) {
+			kc, kcOK := ref["keychain"].(string)
+			env, envOK := ref["env"].(string)
+			validRef := (kcOK && strings.TrimSpace(kc) != "") || (envOK && strings.TrimSpace(env) != "")
+			if !ok || len(ref) != 1 || !validRef {
 				probs = append(probs, Problem{Error, path, fmt.Sprintf("connection %s: %s must be a reference like { keychain: ... } or { env: ... }, never a value", name, k)})
 			}
 		}

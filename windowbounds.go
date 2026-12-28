@@ -86,6 +86,18 @@ func (a *App) maximiseWhenReady(w *application.WebviewWindow, key string) {
 	restoreOnUnmaximise(w, b)
 }
 
+// applyWindowBounds places a window at b when enough of b is on a connected
+// screen, and otherwise keeps its size and centers it so a disconnected
+// display never sends the window off-screen.
+func applyWindowBounds(b windowBounds, sc []*application.Screen, setBounds func(application.Rect), setSize func(int, int), center func()) {
+	if onScreen(b, sc) {
+		setBounds(application.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height})
+	} else {
+		setSize(b.Width, b.Height)
+		center()
+	}
+}
+
 // restoreOnUnmaximise puts a window that was restored maximised back to its
 // saved bounds the first time it stops being maximised. macOS has no
 // unmaximise event in Wails (zoom both ways is WindowMaximise), so it watches
@@ -101,7 +113,7 @@ func restoreOnUnmaximise(w *application.WebviewWindow, b windowBounds) {
 			return
 		}
 		if wasMax.Load() && done.CompareAndSwap(false, true) {
-			w.SetBounds(application.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height})
+			applyWindowBounds(b, screens(), w.SetBounds, func(width, height int) { w.SetSize(width, height) }, w.Center)
 		}
 	}
 	for _, ev := range []events.WindowEventType{
@@ -112,17 +124,12 @@ func restoreOnUnmaximise(w *application.WebviewWindow, b windowBounds) {
 }
 
 // placeWindow moves an existing window to its workspace's saved bounds.
-func (a *App) placeWindow(w *application.WebviewWindow, key string, screens []*application.Screen) {
+func (a *App) placeWindow(w *application.WebviewWindow, key string, sc []*application.Screen) {
 	b, ok := a.savedBounds(key)
 	if !ok {
 		return
 	}
-	if onScreen(b, screens) {
-		w.SetBounds(application.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height})
-	} else {
-		w.SetSize(b.Width, b.Height)
-		w.Center()
-	}
+	applyWindowBounds(b, sc, w.SetBounds, func(width, height int) { w.SetSize(width, height) }, w.Center)
 	if b.Maximised {
 		w.Maximise()
 		restoreOnUnmaximise(w, b)
@@ -201,15 +208,40 @@ func (a *App) recordBounds(w *application.WebviewWindow) {
 }
 
 func (a *App) saveBounds() {
+	a.bounds.mu.Lock()
+	defer a.bounds.mu.Unlock()
 	if a.persist == nil {
 		return
 	}
-	a.bounds.mu.Lock()
+	a.writeBounds()
+}
+
+// writeBounds saves the positions; the caller holds a.bounds.mu.
+func (a *App) writeBounds() {
 	raw, _ := json.Marshal(a.allBounds())
-	a.bounds.mu.Unlock()
 	if err := a.persist.SetSetting(settingWindowBounds, string(raw)); err != nil {
 		log.Printf("sql.garden: saving window positions: %v", err)
 	}
+}
+
+// stopPersistTimers stops debounced persistence timers and waits for any
+// in-flight callback to finish before ServiceShutdown closes a.persist.
+func (a *App) stopPersistTimers() {
+	a.bounds.mu.Lock()
+	if a.bounds.timer != nil {
+		// A save still waiting is made now: a window moved just before quitting.
+		if a.bounds.timer.Stop() && a.persist != nil {
+			a.writeBounds()
+		}
+		a.bounds.timer = nil
+	}
+	a.bounds.mu.Unlock()
+	a.windowsMu.Lock()
+	if a.closeTimer != nil {
+		a.closeTimer.Stop()
+		a.closeTimer = nil
+	}
+	a.windowsMu.Unlock()
 }
 
 // nearlySame treats 1px differences as no change: Wails can report a window

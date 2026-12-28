@@ -64,8 +64,11 @@ func (a *App) saveChangedTables(ctx context.Context, sql string) {
 }
 
 func (a *App) tableExists(ctx context.Context, name string) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var n int
-	err := a.sess(ctx).duck.QueryRowContext(a.ctx,
+	err := a.sess(ctx).duck.QueryRowContext(ctx,
 		`SELECT count(*) FROM duckdb_tables() WHERE lower(table_name) = lower(?) AND database_name = current_database() AND schema_name = 'main'`, name).Scan(&n)
 	return err == nil && n > 0
 }
@@ -124,9 +127,12 @@ func (a *App) forgetDroppedTables(ctx context.Context, dropping []string) {
 // inTransaction reports whether the session has an open BEGIN: outside one,
 // each statement gets its own transaction id. It answers true if it can't tell.
 func (a *App) inTransaction(ctx context.Context) bool {
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	var id [2]int64
 	for i := range id {
-		if err := a.sess(ctx).duck.QueryRowContext(a.ctx, `SELECT txid_current()`).Scan(&id[i]); err != nil {
+		if err := a.sess(ctx).duck.QueryRowContext(ctx, `SELECT txid_current()`).Scan(&id[i]); err != nil {
 			return true
 		}
 	}

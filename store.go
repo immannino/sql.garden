@@ -109,8 +109,7 @@ type folderStore struct {
 	knownData  fingerprint     // data/*.parquet as the app last left it
 	dataWrites atomic.Int32    // table writes in progress
 	held       atomic.Bool     // new SQL awaits review: don't write the old canvas over it
-	listed     map[string]bool // tables in data/ at the last ListTableData
-	gone       []string        // tables whose file disappeared since then
+	listed     map[string]bool // tables in data/ at the last RestoreSavedTables
 }
 
 // openFolderStore opens dir as a workspace, creating one there when it isn't
@@ -204,7 +203,17 @@ func (s *folderStore) ParquetPath(table string) string {
 }
 
 // RecordTableData: in a folder, the parquet file existing is the record.
-func (s *folderStore) RecordTableData(string, string) error { return nil }
+// Track it in s.listed so deleting its file outside the app is caught on the
+// next RestoreSavedTables even if RestoreSavedTables hadn't run yet.
+func (s *folderStore) RecordTableData(table, _ string) error {
+	s.mu.Lock()
+	if s.listed == nil {
+		s.listed = map[string]bool{}
+	}
+	s.listed[safeFileName(table)] = true
+	s.mu.Unlock()
+	return nil
+}
 
 func (s *folderStore) TableDataPath(table string) (string, error) {
 	p := s.ParquetPath(table)
@@ -221,30 +230,33 @@ func (s *folderStore) ListTableData() ([]savedTable, error) {
 	}
 	sort.Strings(files)
 	out := make([]savedTable, 0, len(files))
-	listed := map[string]bool{}
 	for _, f := range files {
 		name := strings.TrimSuffix(filepath.Base(f), ".parquet")
 		out = append(out, savedTable{Name: name, Path: f})
-		listed[name] = true
 	}
-	s.mu.Lock()
-	s.gone = nil
-	for name := range s.listed {
-		if !listed[name] {
-			s.gone = append(s.gone, name)
-		}
-	}
-	s.listed = listed
-	s.mu.Unlock()
 	return out, nil
 }
 
-// GoneTables lists tables whose parquet file was in data/ at the previous
-// ListTableData and isn't any more (deleted outside the app).
-func (s *folderStore) GoneTables() []string {
+// GoneTables compares present (the tables just read by RestoreSavedTables)
+// against what was present at the previous restore, returns the ones whose
+// parquet file disappeared, and updates the baseline. ListTableData does not
+// touch this baseline so read-only callers (such as tablesync) never erase it.
+func (s *folderStore) GoneTables(present []savedTable) []string {
+	cur := make(map[string]bool, len(present))
+	for _, t := range present {
+		cur[t.Name] = true
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.gone
+	var gone []string
+	for name := range s.listed {
+		if !cur[name] {
+			gone = append(gone, name)
+		}
+	}
+	sort.Strings(gone)
+	s.listed = cur
+	return gone
 }
 
 // KeepUnsaved stores the app's canvas as an undo point before it's replaced
@@ -252,6 +264,10 @@ func (s *folderStore) GoneTables() []string {
 func (s *folderStore) KeepUnsaved(js string) { s.keepUnsaved(js) }
 
 func (s *folderStore) RemoveTableData(table string) (string, error) {
+	// The app is deleting it, so its file going isn't news at the next restore.
+	s.mu.Lock()
+	delete(s.listed, safeFileName(table))
+	s.mu.Unlock()
 	return s.TableDataPath(table)
 }
 
@@ -265,7 +281,16 @@ func snapshotContent(dir string) map[string][32]byte {
 	}
 	for _, sub := range []string{"canvases", workspace.QueriesDir} {
 		_ = filepath.WalkDir(filepath.Join(dir, sub), func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || strings.HasPrefix(d.Name(), ".") {
+			if err != nil {
+				return nil
+			}
+			if strings.HasPrefix(d.Name(), ".") {
+				if d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+			if d.IsDir() {
 				return nil
 			}
 			b, err := os.ReadFile(p)

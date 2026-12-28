@@ -52,3 +52,34 @@ func TestMenuSpec(t *testing.T) {
 		}
 	}
 }
+
+func TestMenuDefsForExcludesInstallCLIOnNonMac(t *testing.T) {
+	spec, err := loadMenuSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hasItem := func(defs []menuDef, title, id string) bool {
+		for _, md := range defs {
+			if title != "" && md.Title != title {
+				continue
+			}
+			for _, it := range md.Items {
+				if it.ID == id {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	macDefs := menuDefsFor(spec, true)
+	if !hasItem(macDefs, "sql.garden", "install-cli") {
+		t.Fatal("macOS menu should include install-cli")
+	}
+	otherDefs := menuDefsFor(spec, false)
+	if hasItem(otherDefs, "", "install-cli") {
+		t.Fatal("non-macOS menu must not include macOS-only install-cli")
+	}
+	if !hasItem(otherDefs, "File", "settings") {
+		t.Fatal("non-macOS File menu should still include settings")
+	}
+}

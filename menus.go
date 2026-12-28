@@ -71,6 +71,11 @@ func loadMenuSpec() (menuSpec, error) {
 }
 
 func (a *App) buildMenu() *application.Menu {
+	return a.buildMenuFor(runtime.GOOS == "darwin")
+}
+
+// buildMenuFor builds the application menu bar for macOS or non-macOS.
+func (a *App) buildMenuFor(mac bool) *application.Menu {
 	m := application.NewMenu()
 	spec, err := loadMenuSpec()
 	if err != nil {
@@ -79,31 +84,44 @@ func (a *App) buildMenu() *application.Menu {
 		m.AddRole(application.WindowMenu)
 		return m
 	}
-	mac := runtime.GOOS == "darwin"
-	var appItems []menuItemDef // the macOS app menu's own items, elsewhere put at the end of File
-	for _, md := range spec.Menus {
-		if md.Mac && !mac {
-			for _, it := range md.Items {
-				if it.ID != "" {
-					appItems = append(appItems, it)
-				}
-			}
-			continue
-		}
+	for _, md := range menuDefsFor(spec, mac) {
 		if md.Role != "" {
 			m.AddRole(menuRoles[md.Role])
 			continue
 		}
 		sub := m.AddSubmenu(md.Title)
-		items := md.Items
-		if md.Title == "File" && len(appItems) > 0 {
-			items = append(append(items, menuItemDef{Sep: true}), appItems...)
-		}
-		for _, it := range items {
+		for _, it := range md.Items {
 			a.addMenuItem(sub, it)
 		}
 	}
 	return m
+}
+
+// menuDefsFor resolves the top-level menus for macOS vs non-macOS. On Windows
+// and Linux, the macOS app menu's cross-platform items move to the end of File,
+// leaving out macOS-only items such as install-cli.
+func menuDefsFor(spec menuSpec, mac bool) []menuDef {
+	var appItems []menuItemDef
+	var out []menuDef
+	for _, md := range spec.Menus {
+		if md.Mac && !mac {
+			for _, it := range md.Items {
+				if it.ID != "" && it.ID != "install-cli" {
+					appItems = append(appItems, it)
+				}
+			}
+			continue
+		}
+		if md.Title == "File" && len(appItems) > 0 {
+			items := make([]menuItemDef, 0, len(md.Items)+1+len(appItems))
+			items = append(items, md.Items...)
+			items = append(items, menuItemDef{Sep: true})
+			items = append(items, appItems...)
+			md.Items = items
+		}
+		out = append(out, md)
+	}
+	return out
 }
 
 func (a *App) addMenuItem(menu *application.Menu, it menuItemDef) {

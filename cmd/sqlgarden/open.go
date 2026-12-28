@@ -23,7 +23,10 @@ var launcher = func(name string, args ...string) error {
 	if runtime.GOOS == "darwin" {
 		out, err := c.CombinedOutput()
 		if err != nil {
-			return fmt.Errorf("%s", strings.TrimSpace(string(out)))
+			if msg := strings.TrimSpace(string(out)); msg != "" {
+				return fmt.Errorf("%s", msg)
+			}
+			return err
 		}
 		return nil
 	}

@@ -166,12 +166,16 @@ func describe(c SavedConnection) []field {
 		for _, scheme := range []string{"sqlite://", "sqlite:", "duckdb://", "duckdb:"} {
 			path = strings.TrimPrefix(path, scheme)
 		}
-		f = append(f, field{"path", path})
+		var vals url.Values
 		if query != "" {
-			vals, err := url.ParseQuery(query)
+			var err error
+			vals, err = url.ParseQuery(query)
 			if err != nil {
 				return append(opaque(), field{"read_only", c.ReadOnly})
 			}
+		}
+		f = append(f, field{"path", path})
+		if query != "" {
 			opts := map[string]string{}
 			secret := false
 			for k, v := range vals {

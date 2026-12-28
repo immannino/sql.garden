@@ -7,7 +7,7 @@ Read and update desktop app settings.
 ```
 sqlgarden config list [--json]
 sqlgarden config get   <setting>
-sqlgarden config set   <setting> <value>
+sqlgarden config set   <setting> [<value> | --from-env <variable> | --stdin]
 sqlgarden config set   <secret setting> [--from-env <variable> | --stdin]
 sqlgarden config unset <setting>
 ```

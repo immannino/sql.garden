@@ -58,6 +58,9 @@ func (a *App) saveOpenWindows() {
 	b, _ := json.Marshal(keys)
 	a.windowsMu.Lock()
 	defer a.windowsMu.Unlock()
+	if a.persist == nil || a.quitting.Load() {
+		return
+	}
 	if string(b) == a.savedWindows {
 		return
 	}
@@ -81,7 +84,15 @@ func (a *App) beginQuit() {
 // saveOpenWindowsLater saves after closeSettleDelay, unless the app starts
 // quitting first.
 func (a *App) saveOpenWindowsLater() {
-	time.AfterFunc(closeSettleDelay, a.saveOpenWindows)
+	a.windowsMu.Lock()
+	defer a.windowsMu.Unlock()
+	if a.quitting.Load() {
+		return
+	}
+	if a.closeTimer != nil {
+		a.closeTimer.Stop()
+	}
+	a.closeTimer = time.AfterFunc(closeSettleDelay, a.saveOpenWindows)
 }
 
 // startupStores is what to open at launch, one store per window, the one to

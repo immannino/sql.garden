@@ -134,7 +134,7 @@ func testAction(ctx context.Context, cmd *cli.Command) error {
 		fmt.Fprintln(stderr, "warning:", w)
 	}
 
-	var results []testResult
+	results := []testResult{}
 	for ci, c := range st.Canvases {
 		folder := m.Canvases[ci]
 		if only != "" && folder != only {
@@ -171,7 +171,9 @@ func testAction(ctx context.Context, cmd *cli.Command) error {
 	if asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		_ = enc.Encode(map[string]any{"passed": passed, "failed": failed, "results": results, "errors": broken})
+		if err := enc.Encode(map[string]any{"passed": passed, "failed": failed, "results": results, "errors": broken}); err != nil {
+			return exit(exitFailed, "%v", err)
+		}
 	} else {
 		for _, r := range results {
 			line := fmt.Sprintf("%-5s %s / %s", strings.ToUpper(r.Status), r.Canvas, r.Name)
@@ -204,9 +206,17 @@ func inScope(path, canvas string) bool {
 func loadWorkspace(db *sql.DB, dir string, st workspace.State) []string {
 	var warns []string
 	loaded := map[string]bool{}
-	files, _ := filepath.Glob(filepath.Join(dir, "data", "*.parquet"))
-	for _, path := range files {
-		name := strings.TrimSuffix(filepath.Base(path), ".parquet")
+	dataDir := filepath.Join(dir, "data")
+	entries, err := os.ReadDir(dataDir)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		warns = append(warns, fmt.Sprintf("reading data/: %v", err))
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".parquet") {
+			continue
+		}
+		path := filepath.Join(dataDir, entry.Name())
+		name := strings.TrimSuffix(entry.Name(), ".parquet")
 		q := fmt.Sprintf(`CREATE OR REPLACE VIEW %s AS SELECT * FROM read_parquet(%s)`, ident(name), literal(path))
 		if _, err := db.Exec(q); err != nil {
 			warns = append(warns, fmt.Sprintf("table %q: %v", name, err))
