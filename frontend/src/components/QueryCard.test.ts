@@ -131,4 +131,15 @@ describe('QueryCard', () => {
 
     w.unmount()
   })
+
+  it('runs a reading query when it appears, but not one that writes', async () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'r', name: 'r', x: 0, y: 0, sql: 'SELECT 1' })
+    store.addQueryNode({ id: 'w', name: 'w', x: 0, y: 0, sql: 'INSERT INTO t VALUES (1)' })
+    const { useAppReady } = await import('../composables/useAppReady')
+    useAppReady().markAppReady()
+    for (const node of store.nodes as QueryNode[]) mount(QueryCard, { props: { node }, global: { stubs: { teleport: true } } })
+    await flushPromises()
+    expect(queryPreview.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['SELECT 1'])
+  })
 })
