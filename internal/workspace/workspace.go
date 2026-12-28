@@ -109,7 +109,7 @@ var kinds = map[string]kindSpec{
 	"exercise": {token: "exercise", ext: "yml", order: []string{"prompt", "sql", "checks"}},
 	"ingest":   {token: "ingest", ext: "yml", renames: map[string]string{"targetTable": "target"}, order: []string{"mode", "sql", "url", "target", "conflict_mode", "interval"}},
 	"table":    {token: "table", ext: "yml", order: []string{"columns", "column_casts"}},
-	"data":     {token: "data", ext: "yml", renames: map[string]string{"sourceId": "source"}, order: []string{"source", "source_sql", "columns", "column_casts", "column_renames"}},
+	"data":     {token: "data", ext: "yml", renames: map[string]string{"sourceId": "source"}, order: []string{"source", "source_sql", "columns", "column_casts", "column_renames", "dropped_columns"}},
 }
 
 // specFor returns how a kind is stored. Kinds this package doesn't know yet

@@ -73,8 +73,8 @@ function useDesktopPersistence(options?: PersistenceOptions) {
       return { kind, id, name, x, y, color, columns, columnCasts, w, h, viewMode, autoSize }
     }
     if (node.kind === 'data') {
-      const { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, w, h, viewMode, autoSize } = node
-      return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, w, h, viewMode, autoSize }
+      const { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, droppedColumns, w, h, viewMode, autoSize } = node
+      return { kind, id, name, x, y, color, columns, rowCount, sourceId, sourceSql, sourceConnection, columnCasts, columnRenames, droppedColumns, w, h, viewMode, autoSize }
     }
     if (node.kind === 'query') {
       const { kind, id, name, x, y, color, connection, asTable, file, sql, isView, refreshInterval, w, h, viewMode, autoSize } = node
@@ -231,7 +231,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
           schemaStore.addDataNode({
             id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color,
             columns: columns as Column[], rowCount: Number(countResult.rows[0]?.n ?? 0),
-            sourceId: entry.sourceId, sourceSql: entry.sourceSql, sourceConnection: entry.sourceConnection, columnCasts: entry.columnCasts, columnRenames: entry.columnRenames,
+            sourceId: entry.sourceId, sourceSql: entry.sourceSql, sourceConnection: entry.sourceConnection, columnCasts: entry.columnCasts, columnRenames: entry.columnRenames, droppedColumns: entry.droppedColumns,
             w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode,
           } as Omit<DataNode, 'kind' | 'color'> & { color?: string })
         }

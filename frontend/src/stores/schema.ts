@@ -166,6 +166,8 @@ export interface DataNode {
   columnCasts?: Record<string, { type: string; expr: string }>
   /** Renamed columns: the name in the source SQL → the name now. */
   columnRenames?: Record<string, string>
+  /** Deleted columns, by their names in the source SQL. */
+  droppedColumns?: string[]
 }
 
 export interface IngestNode {

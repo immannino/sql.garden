@@ -60,6 +60,9 @@ export function cleanNodes(raw: unknown[]): BundleNode[] {
       const renames = node.columnRenames && typeof node.columnRenames === 'object' ? Object.entries(node.columnRenames as BundleNode) : []
       node.columnRenames = Object.fromEntries(renames.filter(([, to]) => typeof to === 'string'))
     }
+    if (node.droppedColumns !== undefined) {
+      node.droppedColumns = Array.isArray(node.droppedColumns) ? node.droppedColumns.filter((c) => typeof c === 'string') : []
+    }
     return node
   })
 }

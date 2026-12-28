@@ -1041,7 +1041,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
         rowCount = Number(rc.rows[0]?.n ?? 0)
       }
       if (node.kind === 'data') {
-        schemaStore.addDataNode({ ...base, name, columns, rowCount, columnCasts: node.columnCasts, columnRenames: node.columnRenames, sourceSql: node.sourceSql, sourceConnection: node.sourceConnection })
+        schemaStore.addDataNode({ ...base, name, columns, rowCount, columnCasts: node.columnCasts, columnRenames: node.columnRenames, droppedColumns: node.droppedColumns, sourceSql: node.sourceSql, sourceConnection: node.sourceConnection })
       } else {
         schemaStore.addTable({ ...base, name, columns, rowCount, columnCasts: node.columnCasts })
       }
@@ -1207,6 +1207,12 @@ function handleCanvasAction(action: main.CanvasAction) {
     // The column is already renamed in DuckDB; bring the cards up to date.
     if (action.targetTable && action.column && action.newName) {
       useColumnOps().applyColumnRename(action.targetTable, action.column, action.newName).catch(console.warn)
+    }
+    return
+  }
+  if (action.type === 'set_column_type') {
+    if (action.targetTable && action.column && action.newType) {
+      useColumnOps().applyColumnType(action.targetTable, action.column, action.newType, action.expr ?? '').catch(console.warn)
     }
     return
   }

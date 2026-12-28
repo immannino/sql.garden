@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import ColumnName from './ColumnName.vue'
-import { renameStatements } from '../lib/columns'
+import { reshapeStatements } from '../lib/columns'
 import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
@@ -139,7 +139,7 @@ async function refresh(e: MouseEvent) {
     const connection = sourceNode?.kind === 'query' ? sourceNode.connection : props.node.sourceConnection
     const bound = boundSql({ id: sourceNode?.id, sql, connection })
     await snapshotTable(props.node.name, bound, connection && { ...connection })
-    for (const statement of renameStatements(props.node.name, props.node.columnRenames)) {
+    for (const statement of reshapeStatements(props.node.name, props.node)) {
       await exec(statement).catch(console.warn)
     }
     // Re-apply column casts
@@ -232,15 +232,7 @@ onUnmounted(() => {
       <span v-if="isStale" class="stale-badge" title="Source query has changed — click Refresh to update">stale</span>
 
 
-      <button class="collapse-btn" title="Edit column types" @mousedown.stop @click.stop="openPanel(node.id)">
-        <svg viewBox="0 0 10 10" fill="none">
-          <line x1="1" y1="3" x2="9" y2="3" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
-          <line x1="1" y1="5" x2="9" y2="5" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
-          <line x1="1" y1="7" x2="9" y2="7" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
-          <circle cx="3.5" cy="3" r="1.2" fill="white"/>
-          <circle cx="6.5" cy="7" r="1.2" fill="white"/>
-        </svg>
-      </button>
+      <button class="columns-btn" title="Edit columns" @mousedown.stop @click.stop="openPanel(node.id)">Columns</button>
 
       <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
@@ -315,6 +307,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.columns-btn { flex-shrink: 0; border: 1px solid rgba(255, 255, 255, 0.4); background: none; color: white; border-radius: 4px; padding: 1px 6px; font-size: 10px; font-weight: 600; cursor: pointer; }
+.columns-btn:hover { background: rgba(255, 255, 255, 0.18); }
 .data-card {
   position: absolute;
   width: 220px;
