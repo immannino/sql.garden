@@ -7,7 +7,13 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { close, layout, neighbor, pane, setRatio, setView, split, spotOf, swap, type Direction, type Divider, type PaneView, type SplitDir } from '../../lib/paneTree'
 import { paneChord, type PaneChord } from '../../lib/exploreKeys'
 import { IS_MAC } from '../../lib/menus'
-import { newId, paneState, useExplore } from '../../composables/useExplore'
+import { newId, nodePaneSource, paneState, useExplore } from '../../composables/useExplore'
+import { useQueryResults } from '../../composables/useQueryResults'
+import { useChartResults } from '../../composables/useChartResults'
+import { paneParams, paramValues } from '../../composables/useParams'
+import { canBind, collectTabFilters, type FilterSource } from '../../lib/exploreFilters'
+import { isReadOnly } from '../../lib/sqlText'
+import ExploreFilterBar from './ExploreFilterBar.vue'
 import QueryPane from './QueryPane.vue'
 import SchemaPane from './SchemaPane.vue'
 import ChartPane from './ChartPane.vue'
@@ -26,7 +32,9 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
-const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, cancel, tabEvery, tick, noteClosed, reopenPane, reset } = useExplore()
+const { results: queryResults } = useQueryResults()
+const { chartResults } = useChartResults()
+const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, runs, run, runNodePane, nodeResults, cancel, tabEvery, tick, noteClosed, reopenPane, reset } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
 const mod = IS_MAC ? '⌘' : 'Ctrl+'
@@ -37,6 +45,63 @@ const VIEWS: [PaneView, string][] = [['query', 'Query'], ['chart', 'Chart'], ['s
 const geometry = computed(() => layout(tree.value))
 const queries = computed(() => geometry.value.panes.filter((p) => p.view === 'query').map((p, i) => ({ id: p.id, label: `Query ${i + 1}` })))
 const title = (id: string) => queries.value.find((q) => q.id === id)?.label ?? ''
+
+const filterSources = computed<FilterSource[]>(() => {
+  const out: FilterSource[] = []
+  for (const p of geometry.value.panes) {
+    if (p.view === 'query') {
+      const sql = paneState(p.id).sql ?? ''
+      if (sql.trim()) out.push({ paneId: p.id, sql })
+    } else if (p.view === 'node') {
+      const src = nodePaneSource(paneState(p.id).nodeId, schemaStore.nodes)
+      if (src?.sql.trim()) out.push({ paneId: p.id, sql: src.sql })
+    }
+  }
+  return out
+})
+const tabFilters = computed(() => collectTabFilters(filterSources.value))
+
+function onApplyFilters(paneIds: string[]) {
+  for (const id of paneIds) {
+    const p = geometry.value.panes.find((x) => x.id === id)
+    if (!p) continue
+    if (p.view === 'query') {
+      const st = paneState(p.id)
+      if (!st.sql?.trim() || !isReadOnly(st.sql)) continue
+      // An unrun query file waits for its own Run button first.
+      if (st.file && !runs[p.id]?.last) continue
+      void run(p.id, st.sql, IS_DESKTOP ? st.target : undefined)
+    } else if (p.view === 'node') {
+      const src = nodePaneSource(paneState(p.id).nodeId, schemaStore.nodes)
+      if (!src?.sql.trim() || !isReadOnly(src.sql)) continue
+      const hasRun = src.inline ? !!chartResults[src.id] : !!queryResults[src.id]
+      if (src.file && !hasRun && !nodeResults[p.id]) continue
+      void runNodePane(p.id, src)
+    }
+  }
+}
+
+function onResetFilters(paneIds: string[]) {
+  for (const id of paneIds) {
+    const p = geometry.value.panes.find((x) => x.id === id)
+    if (!p) continue
+    if (p.view === 'query') {
+      const st = paneState(p.id)
+      if (!st.sql?.trim() || !runs[p.id]?.last || !isReadOnly(st.sql)) continue
+      if (!canBind(st.sql, paramValues(paneParams(p.id)))) continue
+      void run(p.id, st.sql, IS_DESKTOP ? st.target : undefined)
+    } else if (p.view === 'node') {
+      const hadScoped = !!nodeResults[p.id]
+      delete nodeResults[p.id]
+      const src = nodePaneSource(paneState(p.id).nodeId, schemaStore.nodes)
+      if (!src?.sql.trim() || !isReadOnly(src.sql)) continue
+      const hasShared = src.inline ? !!chartResults[src.id] : !!queryResults[src.id]
+      if (hadScoped && !hasShared && canBind(src.sql, paramValues(src.id))) {
+        void runNodePane(p.id, src)
+      }
+    }
+  }
+}
 
 const zoomed = ref(false)
 const viewName = (view: PaneView) => VIEWS.find(([v]) => v === view)?.[1] ?? (view === 'files' ? 'Query files' : view)
@@ -248,6 +313,13 @@ function drag(d: Divider, e: PointerEvent) {
 
 <template>
   <div class="explore">
+    <ExploreFilterBar
+      :tab-id="activeId"
+      :workspace-key="workspaceKey"
+      :filters="tabFilters"
+      @apply="onApplyFilters"
+      @reset="onResetFilters"
+    />
     <div ref="root" class="panes">
       <section
         v-for="p in geometry.panes"
