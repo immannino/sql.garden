@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useExerciseRun } from '../composables/useExerciseRun'
 import AppSelect from './AppSelect.vue'
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { renderMarkdown } from '../lib/markdown'
 import { useSchemaStore } from '../stores/schema'
 import type { ExerciseNode, ExerciseCheck, ExerciseCheckKind } from '../stores/schema'
@@ -54,7 +54,7 @@ function startRename(e: MouseEvent) {
   if (deleteConfirm.value) return
   renameValue.value = props.node.name
   isRenaming.value = true
-  import('vue').then(({ nextTick }) => nextTick(() => renameInputRef.value?.select()))
+  nextTick(() => renameInputRef.value?.select())
 }
 function commitRename() {
   const v = renameValue.value.trim()
@@ -745,7 +745,6 @@ function moveCheck(id: string, dir: -1 | 1) {
 .edit-input:focus { border-color: var(--accent); }
 .edit-textarea { width: 100%; background: var(--surface-0); border: 1px solid var(--border); border-radius: 5px; color: var(--text-primary); font-size: 11px; font-family: var(--font-mono); padding: 6px 8px; outline: none; resize: vertical; box-sizing: border-box; }
 .edit-textarea:focus { border-color: var(--accent); }
-.edit-select { background: var(--surface-0); border: 1px solid var(--border); border-radius: 5px; color: var(--text-primary); font-size: 11.5px; padding: 4px 6px; }
 .edit-select-sm { background: var(--surface-0); border: 1px solid var(--border); border-radius: 5px; color: var(--text-primary); font-size: 11px; padding: 3px 4px; }
 .edit-number { width: 70px; background: var(--surface-0); border: 1px solid var(--border); border-radius: 5px; color: var(--text-primary); font-size: 11.5px; padding: 4px 6px; }
 .edit-unit { font-size: 11px; color: var(--text-muted); }

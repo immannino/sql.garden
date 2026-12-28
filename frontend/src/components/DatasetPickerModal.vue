@@ -97,7 +97,7 @@ onMounted(async () => {
         import('../lib/learnTracksWeb'),
       ])
       datasets.value = WEB_DATASETS as unknown as main.SampleDataset[]
-      learnTracks.value = WEB_LEARN_TRACKS as unknown as main.LearnTrack[]
+      learnTracks.value = WEB_LEARN_TRACKS
     } catch { /* ignore */ }
   }
 })

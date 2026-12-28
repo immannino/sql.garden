@@ -195,12 +195,12 @@ func (a *App) WorkspaceConnections(ctx context.Context) ([]WorkspaceConnection, 
 	if a.persist != nil {
 		if conns, err := a.persist.ListConnections(); err == nil {
 			for _, c := range conns {
-				saved[sanitizeAlias(c.Name)] = true
+				saved[workspace.Alias(c.Name)] = true
 			}
 		}
 	}
 	for _, e := range entries {
-		wc := WorkspaceConnection{Alias: e.Alias, Name: e.Name, Type: e.Type, ReadOnly: e.ReadOnly, Saved: saved[sanitizeAlias(e.Alias)],
+		wc := WorkspaceConnection{Alias: e.Alias, Name: e.Name, Type: e.Type, ReadOnly: e.ReadOnly, Saved: saved[workspace.Alias(e.Alias)],
 			Variables: []string{}, Missing: []string{}}
 		res, sshHost, err := a.resolveEntry(e)
 		if err != nil {
@@ -316,7 +316,7 @@ func (a *App) toolListWorkspaceConnections(ctx context.Context) string {
 		if len(c.Variables) > 0 {
 			fmt.Fprintf(&b, "; uses %s", strings.Join(c.Variables, ", "))
 		}
-		alias := sanitizeAlias(c.Alias)
+		alias := workspace.Alias(c.Alias)
 		isAttached := attached[alias]
 		if strings.EqualFold(c.Type, "s3") {
 			isAttached = s3Secrets["sqg_s3_"+alias]

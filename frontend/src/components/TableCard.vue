@@ -28,14 +28,12 @@ let deleteTimer: ReturnType<typeof setTimeout> | null = null
 const isRenaming = ref(false)
 const renameValue = ref('')
 const renameInputRef = ref<HTMLInputElement | null>(null)
-const renameError = ref(false)
 
 function startRename(e: MouseEvent) {
   e.stopPropagation()
   if (deleteConfirm.value) return
   isRenaming.value = true
   renameValue.value = props.table.name
-  renameError.value = false
   nextTick(() => {
     renameInputRef.value?.select()
   })
@@ -57,7 +55,6 @@ async function commitRename() {
 
 function cancelRename() {
   isRenaming.value = false
-  renameError.value = false
 }
 
 function onRenameKeydown(e: KeyboardEvent) {
@@ -113,10 +110,6 @@ onUnmounted(() => {
   if (deleteTimer) { clearTimeout(deleteTimer); deleteTimer = null }
 })
 
-function onCardMouseLeave() {
-  if (deleteConfirm.value) return // keep confirm visible until timeout
-}
-
 // ── Helpers ───────────────────────────────────────────────────────────────────
 function typeColor(type: string) {
   const t = type.toLowerCase()
@@ -137,7 +130,6 @@ function typeColor(type: string) {
     :style="{ left: `${table.x}px`, top: `${table.y}px`, width: `${table.w ?? 240}px`, ...(table.h && !isCollapsed ? { height: `${table.h}px` } : {}) }"
     @mousedown="onMouseDown"
     @contextmenu.prevent.stop="openNodeMenu(table.id, $event.clientX, $event.clientY)"
-    @mouseleave="onCardMouseLeave"
   >
     <!-- Header -->
     <div class="card-header" :style="{ background: table.color }">

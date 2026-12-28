@@ -10,6 +10,7 @@ import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
 import { useQueryResults } from '../composables/useQueryResults'
 import { IS_DESKTOP } from '../lib/env'
+import { SaveTableData } from '../../bindings/sql.garden/app'
 
 const { panelNodeId, closePanel } = useDataPanel()
 const schemaStore = useSchemaStore()
@@ -110,7 +111,6 @@ async function applyEdit() {
     })
     if (node.value?.id === target.id) editingCol.value = null
     if (IS_DESKTOP) {
-      const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(target.name).catch(console.warn)
     }
   } catch (err) {
@@ -164,7 +164,6 @@ async function removeCast(colName: string) {
         isRunning: false,
       })
       if (IS_DESKTOP) {
-        const { SaveTableData } = await import('../../bindings/sql.garden/app')
         await SaveTableData(n.name).catch(console.warn)
       }
     } catch (err) {

@@ -37,18 +37,6 @@ func releases() release.Client {
 	return release.Client{API: releasesAPI, HTTP: httpClient, UserAgent: "sqlgarden/" + version}
 }
 
-func fetchRelease(ctx context.Context, tag string) (release.Release, error) {
-	return releases().Fetch(ctx, tag)
-}
-
-func download(ctx context.Context, rel release.Release, name string) ([]byte, error) {
-	return releases().Download(ctx, rel, name)
-}
-
-func verify(name string, data, sums []byte) error { return release.Verify(name, data, sums) }
-
-func compareVersions(a, b string) int { return release.Compare(a, b) }
-
 func upgradeCommand() *cli.Command {
 	return &cli.Command{
 		Name:  "upgrade",
@@ -73,11 +61,12 @@ func upgradeAction(ctx context.Context, cmd *cli.Command) error {
 		self = real
 	}
 
-	rel, err := fetchRelease(ctx, cmd.String("version"))
+	client := releases()
+	rel, err := client.Fetch(ctx, cmd.String("version"))
 	if err != nil {
 		return exit(exitFailed, "%v", err)
 	}
-	newer := compareVersions(rel.TagName, version) > 0
+	newer := release.Compare(rel.TagName, version) > 0
 	w := out(cmd)
 
 	if cmd.Bool("check") {
@@ -110,7 +99,7 @@ func upgradeAction(ctx context.Context, cmd *cli.Command) error {
 			fmt.Fprintf(w, "sqlgarden %s is the latest\n", version)
 			return nil
 		}
-		if compareVersions(rel.TagName, version) == 0 {
+		if release.Compare(rel.TagName, version) == 0 {
 			fmt.Fprintf(w, "sqlgarden %s is already installed\n", version)
 			return nil
 		}
@@ -120,15 +109,15 @@ func upgradeAction(ctx context.Context, cmd *cli.Command) error {
 	if err != nil {
 		return exit(exitFailed, "%v", err)
 	}
-	archive, err := download(ctx, rel, name)
+	archive, err := client.Download(ctx, rel, name)
 	if err != nil {
 		return exit(exitFailed, "%v", err)
 	}
-	sums, err := download(ctx, rel, "SHA256SUMS")
+	sums, err := client.Download(ctx, rel, "SHA256SUMS")
 	if err != nil {
 		return exit(exitFailed, "%v", err)
 	}
-	if err := verify(name, archive, sums); err != nil {
+	if err := release.Verify(name, archive, sums); err != nil {
 		return exit(exitFailed, "%v", err)
 	}
 	bin, err := extractBinary(name, archive)

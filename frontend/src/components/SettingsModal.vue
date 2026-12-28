@@ -8,6 +8,19 @@ import { useSchemaStore } from '../stores/schema'
 import { webTables } from '../composables/useWebTables'
 import { IS_MAC } from '../lib/menus'
 import { useUpdater } from '../composables/useUpdater'
+import {
+  GetMCPConfigStatus,
+  WriteMCPToClaudeDesktop,
+  GetS3Credentials,
+  SaveS3Credentials,
+  ListEnvironments,
+  EnvironmentVariables,
+  SetActiveEnvironment,
+  CreateEnvironment,
+  DeleteEnvironment,
+  SetEnvironmentVariable,
+  UnsetEnvironmentVariable,
+} from '../../bindings/sql.garden/app'
 import type * as main from '../../bindings/sql.garden/models'
 
 const props = defineProps<{ initialTab?: 'appearance' | 'mcp' | 'updates' | 's3' | 'environments' | 'changelog' }>()
@@ -86,7 +99,6 @@ function copySnippet(id: string, text: string) {
 async function loadMCPStatus() {
   if (!IS_DESKTOP) return
   try {
-    const { GetMCPConfigStatus } = await import('../../bindings/sql.garden/app')
     mcpConfigStatus.value = await GetMCPConfigStatus()
   } catch (e) {
     console.warn('[SettingsModal] loadMCPStatus failed:', e)
@@ -97,7 +109,6 @@ async function autoConfigureClaude() {
   if (mcpWriting.value) return
   mcpWriting.value = true; mcpWriteResult.value = null
   try {
-    const { WriteMCPToClaudeDesktop } = await import('../../bindings/sql.garden/app')
     await WriteMCPToClaudeDesktop()
     mcpWriteResult.value = 'ok'
     await loadMCPStatus()
@@ -127,7 +138,6 @@ let s3SaveTimer: ReturnType<typeof setTimeout> | null = null
 async function loadS3Creds() {
   if (!IS_DESKTOP) return
   try {
-    const { GetS3Credentials } = await import('../../bindings/sql.garden/app')
     const c = await GetS3Credentials()
     s3Creds.value = { key: c.key ?? '', secret: c.secret ?? '', region: c.region || 'us-east-1', endpoint: c.endpoint ?? '' }
   } catch (e) {
@@ -139,7 +149,6 @@ async function saveS3Creds() {
   if (s3Saving.value) return
   s3Saving.value = true; s3SaveResult.value = null
   try {
-    const { SaveS3Credentials } = await import('../../bindings/sql.garden/app')
     await SaveS3Credentials(s3Creds.value)
     s3SaveResult.value = 'ok'
   } catch {
@@ -188,11 +197,10 @@ async function loadChangelog() {
 }
 
 function formatReleaseDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
-  } catch {
-    return iso
-  }
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime())
+    ? iso
+    : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 // ── Environments ──────────────────────────────────────────────────────────────
@@ -224,7 +232,6 @@ async function envCall(f: () => Promise<unknown>) {
 
 async function loadEnvironments(loadVars = true) {
   try {
-    const { ListEnvironments } = await import('../../bindings/sql.garden/app')
     const info = await ListEnvironments()
     envInfo.value = { names: info.names ?? [], active: info.active }
     if (!envInfo.value.names.includes(envEditing.value)) {
@@ -240,7 +247,6 @@ async function loadEnvironments(loadVars = true) {
 async function loadEnvVars() {
   if (!envEditing.value) { envVars.value = []; return }
   try {
-    const { EnvironmentVariables } = await import('../../bindings/sql.garden/app')
     envVars.value = ((await EnvironmentVariables(envEditing.value)) ?? []).map((v) => ({ name: v.name, value: v.value, secret: v.secret }))
   } catch (e) {
     envError.value = e instanceof Error ? e.message : String(e)
@@ -248,7 +254,6 @@ async function loadEnvVars() {
 }
 
 async function setActiveEnv(name: string) {
-  const { SetActiveEnvironment } = await import('../../bindings/sql.garden/app')
   await envCall(() => SetActiveEnvironment(name))
   await loadEnvironments()
 }
@@ -256,7 +261,6 @@ async function setActiveEnv(name: string) {
 async function createEnv() {
   const name = envNewName.value.trim()
   if (!name) return
-  const { CreateEnvironment } = await import('../../bindings/sql.garden/app')
   await envCall(() => CreateEnvironment(name))
   if (!envError.value) {
     envNewName.value = ''
@@ -269,14 +273,12 @@ async function createEnv() {
 async function deleteEnv() {
   const name = envEditing.value
   if (!name || !window.confirm(`Delete ${name} and its variables? Its secrets are removed from your credential store.`)) return
-  const { DeleteEnvironment } = await import('../../bindings/sql.garden/app')
   await envCall(() => DeleteEnvironment(name))
   envEditing.value = ''
   await loadEnvironments()
 }
 
 async function saveVar(v: EnvVar) {
-  const { SetEnvironmentVariable } = await import('../../bindings/sql.garden/app')
   await envCall(() => SetEnvironmentVariable(envEditing.value, { name: v.name, value: v.value, secret: v.secret }))
   await loadEnvVars()
 }
@@ -289,7 +291,6 @@ async function addVar() {
 }
 
 async function removeVar(name: string) {
-  const { UnsetEnvironmentVariable } = await import('../../bindings/sql.garden/app')
   await envCall(() => UnsetEnvironmentVariable(envEditing.value, name))
   await loadEnvVars()
 }
@@ -865,28 +866,9 @@ function onBackdrop(e: MouseEvent) {
 }
 .toggle-desc { font-size: 12px; color: var(--text-secondary); }
 
-.field-input, .field-select {
-  padding: 7px 10px;
-  font-size: 12.5px;
-  color: var(--text-primary);
-  background: var(--surface-0);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  outline: none;
-  transition: border-color 0.15s;
-  width: 100%;
-}
-.field-input:focus, .field-select:focus { border-color: var(--accent); }
-
 .field-hint {
   font-size: 11px;
   color: var(--text-muted);
-}
-.field-hint code {
-  font-family: var(--font-mono);
-  background: var(--surface-2);
-  padding: 1px 4px;
-  border-radius: 3px;
 }
 
 /* Theme toggle */

@@ -116,15 +116,6 @@ async function getTableInfo(tableName: string): Promise<Column[]> {
   return (await getWebImpl()).wasmGetTableInfo(tableName)
 }
 
-async function copyTableToBuffer(tableName: string): Promise<Uint8Array> {
-  if (!IS_DESKTOP) throw new Error('copyTableToBuffer not supported on web')
-  const b64 = await GoApp.CopyTableToParquet(tableName)
-  const binary = atob(b64)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-  return bytes
-}
-
 async function loadExtension(name: string): Promise<void> {
   if (IS_DESKTOP) return GoApp.LoadExtension(name)
   return (await getWebImpl()).wasmLoadExtension(name)
@@ -160,11 +151,6 @@ async function importSqliteFromPath(filePath: string, prefix = ''): Promise<stri
   return (await GoApp.ImportSqliteFromPath(filePath, prefix)) ?? []
 }
 
-async function openFileDialog(): Promise<string> {
-  if (!IS_DESKTOP) return ''
-  return GoApp.OpenFileDialog()
-}
-
 // Chunked base64 encoder — avoids stack overflow on files larger than ~100 KB.
 export function toBase64(bytes: Uint8Array): string {
   let out = ''
@@ -179,7 +165,7 @@ export function useDuckDB() {
     isReady, isLoading, initError,
     init, query, queryPreview, exec, getTableInfo,
     registerFile, dropFile,
-    copyTableToBuffer, loadExtension,
-    importFromPath, importFromUrl, importTableFromJSON, importSqliteFromPath, openFileDialog,
+    loadExtension,
+    importFromPath, importFromUrl, importTableFromJSON, importSqliteFromPath,
   }
 }

@@ -3,7 +3,7 @@ import ParamInputs from './ParamInputs.vue'
 import { boundSql, moveParamValues, setParamValue } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { rowCountLabel } from '../lib/rows'
-import { markStale } from '../composables/useRunAll'
+import { isStale, markStale, takeStale } from '../composables/useRunAll'
 import { dropServerTable, fillServerTable, isServerTable, readsTable } from '../composables/useServerTables'
 import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
@@ -11,7 +11,7 @@ import ConnectionSelect from './ConnectionSelect.vue'
 import type { Connection } from '../lib/connection'
 import { isReadOnly } from '../lib/sqlText'
 import { ref, nextTick, watch, computed, onMounted, onUnmounted } from 'vue'
-import { isStale, takeStale } from '../composables/useRunAll'
+import { SaveTableData } from '../../bindings/sql.garden/app'
 import type { QueryNode, SqlHistoryEntry } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
@@ -542,7 +542,6 @@ async function commitMaterialize() {
       sourceConnection: connection,
     })
     if (IS_DESKTOP) {
-      const { SaveTableData } = await import('../../bindings/sql.garden/app')
       await SaveTableData(name)
     }
   } catch (err) {
@@ -1141,7 +1140,6 @@ onUnmounted(() => {
 <style scoped>
 .query-card {
   position: absolute;
-  width: 280px; /* overridden by inline style when w is set */
   border-radius: 8px;
   border: 1px solid var(--border);
   background: var(--surface-1);

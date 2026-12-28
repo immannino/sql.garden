@@ -8,6 +8,7 @@ import { basicSetup } from 'codemirror'
 import { sql, PostgreSQL } from '@codemirror/lang-sql'
 
 import { IS_DESKTOP } from '../lib/env'
+import { ClipboardGet, ClipboardSet } from '../../bindings/sql.garden/app'
 import { DUCKDB_FUNCTIONS } from '../lib/duckdbFunctions'
 import { POSTGRES_FUNCTIONS } from '../lib/postgresFunctions'
 import { columnSource } from '../lib/sqlCompletions'
@@ -143,16 +144,12 @@ const sqlHighlight = Prec.highest(
 // (Plain <input>/<textarea> rely on the native Edit menu set in app.go.)
 
 async function clipboardRead(): Promise<string> {
-  if (IS_DESKTOP) {
-    const { ClipboardGet } = await import('../../bindings/sql.garden/app')
-    return ClipboardGet()
-  }
+  if (IS_DESKTOP) return ClipboardGet()
   return navigator.clipboard.readText().catch(() => '')
 }
 
 async function clipboardWrite(text: string): Promise<void> {
   if (IS_DESKTOP) {
-    const { ClipboardSet } = await import('../../bindings/sql.garden/app')
     ClipboardSet(text)
   } else {
     navigator.clipboard.writeText(text).catch(() => {})

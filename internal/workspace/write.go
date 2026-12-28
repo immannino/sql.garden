@@ -276,7 +276,7 @@ func appendPick(root string, lay *yaml.Node, n Node) error {
 	if err != nil {
 		return nil
 	}
-	suggested := parseQueryFile(str(n["file"]), string(b)).cardConnection()
+	suggested := parseQueryFile(str(n["file"]), string(b)).CardConnection()
 	picked, _ := n["connection"].(map[string]any)
 	if str(picked["catalog"]) == str(suggested["catalog"]) && str(picked["schema"]) == str(suggested["schema"]) {
 		return nil
