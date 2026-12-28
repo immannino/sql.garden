@@ -368,6 +368,25 @@ function applyOffered() {
   activeId.value = made[0].id
 }
 
+const cardsOnly = (t: ExploreTab) => paneIds(t.tree).every((id) => !!states[id]?.nodeId)
+
+/**
+ * A tab of cards in rows, as an agent asks for it. It takes the place of a tab
+ * of that name that only shows cards; one with anything else in it is kept.
+ */
+function addCardTab(name: string, rows: string[][], asDashboard = false) {
+  const built = fromRows(rows, newId)
+  if (!built) return
+  for (const [paneId, nodeId] of Object.entries(built.cards)) states[paneId] = { nodeId }
+  const at = tabs.value.findIndex((t) => t.name === name && cardsOnly(t))
+  let unique = name
+  if (at < 0) for (let n = 2; tabs.value.some((t) => t.name === unique); n++) unique = `${name} ${n}`
+  const tab: ExploreTab = { id: at < 0 ? newId('tab') : tabs.value[at].id, name: unique, tree: built.tree, dashboard: asDashboard }
+  if (at < 0) tabs.value.push(tab)
+  else tabs.value[at] = tab
+  activeId.value = tab.id
+}
+
 /** Shows cards in Explore: added to the tab in view, or in a new tab of their own. */
 function showCards(nodeIds: string[], newTab = false) {
   if (newTab) {
@@ -432,5 +451,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards, addCardTab }
 }

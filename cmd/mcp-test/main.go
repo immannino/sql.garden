@@ -55,6 +55,8 @@ const (
 // ── Canvas-action SSE buffer ──────────────────────────────────────────────────
 
 type canvasAction struct {
+	Rows          [][]string                        `json:"rows"`
+	Dashboard     bool                              `json:"dashboard"`
 	Connection    *struct{ Catalog, Schema string } `json:"connection"`
 	AsTable       bool                              `json:"asTable"`
 	Type          string                            `json:"type"`
@@ -338,7 +340,7 @@ func (r *runner) runAll() {
 			"materialize_query",
 			"import_file", "import_csv_data", "import_url", "import_s3",
 			"resize_node", "move_node",
-			"focus_node", "update_query_node",
+			"focus_node", "add_explore_tab", "update_query_node",
 			"set_node_color", "add_section", "add_ingest_node",
 			"update_chart_node", "update_markdown_node", "remove_node", "rename_column", "set_column_type",
 			"add_exercise_node", "add_test_node",
@@ -1626,6 +1628,43 @@ func (r *runner) runAll() {
 		}
 		if !strings.Contains(strings.ToLower(resp), "error") {
 			return fmt.Errorf("expected error for missing node_id, got: %q", resp)
+		}
+		return nil
+	})
+
+	// ── add_explore_tab ───────────────────────────────────────────────────────
+
+	r.run("add_explore_tab emits the tab's rows of cards", func() error {
+		resp, actions, err := r.call("add_explore_tab", map[string]any{
+			"name": "Sales", "dashboard": true, "rows": []any{[]any{"q_1", "c_1"}, []any{"c_2"}}})
+		if err != nil {
+			return err
+		}
+		act := findAction(actions, "add_explore_tab")
+		if act == nil {
+			return fmt.Errorf("no 'add_explore_tab' action (response: %q)", resp)
+		}
+		if act.Name != "Sales" || !act.Dashboard || fmt.Sprint(act.Rows) != "[[q_1 c_1] [c_2]]" {
+			return fmt.Errorf("action = name %q dashboard %v rows %v", act.Name, act.Dashboard, act.Rows)
+		}
+		return nil
+	})
+
+	r.run("add_explore_tab: missing or bad arguments return errors", func() error {
+		for label, args := range map[string]map[string]any{
+			"no name":    {"rows": []any{[]any{"a"}}},
+			"no rows":    {"name": "x"},
+			"empty rows": {"name": "x", "rows": []any{[]any{}}},
+			"flat rows":  {"name": "x", "rows": []any{"a"}},
+			"twice":      {"name": "x", "rows": []any{[]any{"a", "a"}}},
+		} {
+			resp, actions, err := r.call("add_explore_tab", args)
+			if err != nil {
+				return err
+			}
+			if !strings.Contains(strings.ToLower(resp), "error") || findAction(actions, "add_explore_tab") != nil {
+				return fmt.Errorf("%s: expected an error, got %q", label, resp)
+			}
 		}
 		return nil
 	})

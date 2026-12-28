@@ -176,6 +176,9 @@ type CanvasAction struct {
 	NewName          string                   `json:"newName,omitempty"`
 	NewType          string                   `json:"newType,omitempty"`
 	Expr             string                   `json:"expr,omitempty"`
+	// Explore tab fields: rows of card ids, side by side within a row.
+	Rows      [][]string `json:"rows,omitempty"`
+	Dashboard bool       `json:"dashboard,omitempty"`
 }
 
 type AIResponse struct {
@@ -437,6 +440,8 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		}
 		*actions = append(*actions, CanvasAction{Type: "move_node", NodeID: id, X: x, Y: y})
 		return fmt.Sprintf("Moved node %q to (%g, %g)", id, x, y)
+	case "add_explore_tab":
+		return toolAddExploreTab(input, actions)
 	case "focus_node":
 		id, _ := input["node_id"].(string)
 		if id == "" {
@@ -1260,6 +1265,19 @@ var anthropicTools = []map[string]any{
 				"canvas_id":  map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"s3_url", "table_name"},
+		},
+	},
+	{
+		"name":        "add_explore_tab",
+		"description": "Show query and chart cards together in an Explore tab, a tiled dashboard beside the canvases. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced, so call it again to change the layout. Explore tabs are kept on this computer; they are not part of the canvas or the workspace folder.",
+		"input_schema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":      map[string]any{"type": "string", "description": "Tab name"},
+				"rows":      map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; cards in a row sit side by side. Up to 24 cards", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+				"dashboard": map[string]any{"type": "boolean", "description": "Open the tab view-only, as a dashboard"},
+			},
+			"required": []string{"name", "rows"},
 		},
 	},
 	{
