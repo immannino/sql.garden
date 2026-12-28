@@ -13,22 +13,65 @@ export function loadParams(key: string): void {
   storageKey = `sqg:params:${key}`
   for (const id of Object.keys(byCard)) delete byCard[id]
   try { Object.assign(byCard, JSON.parse(localStorage.getItem(storageKey) ?? '{}')) } catch { /* start fresh */ }
+  // Tab filters don't outlive the results they filtered: a reopened card shows
+  // everything, so its filter must read as empty.
+  for (const id of Object.keys(byCard)) if (id.startsWith(tabParams(''))) delete byCard[id]
 }
 
 export const paramValues = (cardId: string): Readonly<Record<string, string>> => byCard[cardId] ?? {}
+
+function persist(): void {
+  try { localStorage.setItem(storageKey || 'sqg:params:', JSON.stringify(byCard)) } catch { /* storage full or denied */ }
+}
 
 export function setParamValue(cardId: string, name: string, value: string): void {
   const values = { ...byCard[cardId], [name]: value }
   if (value === '') delete values[name]
   if (Object.keys(values).length) byCard[cardId] = values
   else delete byCard[cardId]
-  try { localStorage.setItem(storageKey || 'sqg:params:', JSON.stringify(byCard)) } catch { /* storage full or denied */ }
+  persist()
+}
+
+export function setParamValues(cardId: string, values: Readonly<Record<string, string>>): void {
+  const cleaned: Record<string, string> = {}
+  for (const [name, value] of Object.entries(values)) {
+    if (value !== '') cleaned[name] = value
+  }
+  if (Object.keys(cleaned).length) byCard[cardId] = cleaned
+  else delete byCard[cardId]
+  persist()
+}
+
+export function clearParamValues(cardId: string): void {
+  if (!byCard[cardId]) return
+  delete byCard[cardId]
+  persist()
+}
+
+/** Merges base values with non-empty overrides (e.g. an Explore tab's filters). */
+export function mergeParamValues(
+  base: Readonly<Record<string, string>>,
+  overrides?: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const merged: Record<string, string> = { ...base }
+  if (overrides) {
+    for (const [name, value] of Object.entries(overrides)) {
+      if (value !== '') merged[name] = value
+    }
+  }
+  return merged
 }
 
 /** A card's SQL with its variables filled in, ready to run where the card runs. */
-export function boundSql(card: { id?: string; sql: string; connection?: Connection }, sql = card.sql): string {
+export function boundSql(
+  card: { id?: string; sql: string; connection?: Connection },
+  sql = card.sql,
+  overrides?: Readonly<Record<string, string>>,
+): string {
   const server = !!card.connection && !card.connection.schema
-  return bindParams(sql, card.id ? paramValues(card.id) : {}, server ? 'postgres' : 'duckdb')
+  const base = card.id ? paramValues(card.id) : {}
+  const values = overrides ? mergeParamValues(base, overrides) : base
+  return bindParams(sql, values, server ? 'postgres' : 'duckdb')
 }
 
 const PARAM_HEADER = /^\s*--[ \t]*param:/
@@ -56,4 +99,5 @@ export function moveParamValues(from: string, to: string): void {
 
 /** The ids values are kept under for the places that aren't cards. */
 export const paneParams = (paneId: string) => `pane:${paneId}`
+export const tabParams = (tabId: string) => `tab:${tabId}`
 export const PANEL_PARAMS = 'panel'

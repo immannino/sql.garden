@@ -4,12 +4,16 @@ import { computed } from 'vue'
 import { listParams, type Param } from '../lib/params'
 import { paramValues } from '../composables/useParams'
 
-const props = defineProps<{ sql: string; cardId: string }>()
+const props = defineProps<{ sql: string; cardId: string; overrides?: Readonly<Record<string, string>> }>()
 const emit = defineEmits<{ change: [name: string, value: string]; run: [] }>()
 
 const params = computed(() => listParams(props.sql))
 const values = computed(() => paramValues(props.cardId))
-const valueOf = (name: string) => (Object.hasOwn(values.value, name) ? values.value[name] : undefined)
+const overrideOf = (name: string) =>
+  !name.startsWith('$') && props.overrides && Object.hasOwn(props.overrides, name) && props.overrides[name] !== ''
+    ? props.overrides[name]
+    : undefined
+const valueOf = (name: string) => overrideOf(name) ?? (Object.hasOwn(values.value, name) ? values.value[name] : undefined)
 
 function placeholder(p: Param): string {
   if (p.default !== undefined) return p.default === '' ? '(empty)' : p.default
@@ -22,9 +26,15 @@ const changed = (name: string, e: Event) => emit('change', name, (e.target as HT
 
 <template>
   <div v-if="params.length" class="params" @mousedown.stop @keydown.stop>
-    <label v-for="p in params" :key="p.name" class="param">
+    <label v-for="p in params" :key="p.name" class="param" :title="overrideOf(p.name) !== undefined ? 'Overridden by tab filter' : undefined">
       <span class="param-name">{{ p.name }}</span>
-      <select v-if="p.type === 'bool'" :value="valueOf(p.name) ?? ''" :class="{ needed: needed(p) }" @change="changed(p.name, $event)">
+      <select
+        v-if="p.type === 'bool'"
+        :value="valueOf(p.name) ?? ''"
+        :disabled="overrideOf(p.name) !== undefined"
+        :class="{ needed: needed(p), overridden: overrideOf(p.name) !== undefined }"
+        @change="changed(p.name, $event)"
+      >
         <option value="">{{ placeholder(p) }}</option>
         <option value="true">true</option>
         <option value="false">false</option>
@@ -33,7 +43,8 @@ const changed = (name: string, e: Event) => emit('change', name, (e.target as HT
         v-else
         :value="valueOf(p.name) ?? ''"
         :placeholder="placeholder(p)"
-        :class="{ needed: needed(p) }"
+        :disabled="overrideOf(p.name) !== undefined"
+        :class="{ needed: needed(p), overridden: overrideOf(p.name) !== undefined }"
         spellcheck="false"
         autocomplete="off"
         autocapitalize="off"
@@ -58,4 +69,5 @@ const changed = (name: string, e: Event) => emit('change', name, (e.target as HT
   border-radius: 4px;
 }
 .param .needed { border-color: var(--accent); }
+.param .overridden { opacity: 0.65; cursor: not-allowed; }
 </style>

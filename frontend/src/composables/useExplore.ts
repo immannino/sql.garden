@@ -1,13 +1,17 @@
 // State shared by the Explore tab's panes: what each pane holds (saved) and the
 // latest query results (not saved, and nothing runs until the user asks).
 import { ensureServerTables } from './useServerTables'
-import { boundSql, paneParams, withHeaders } from './useParams'
-import { computed, reactive, ref, watch } from 'vue'
+import { boundSql, clearParamValues, paneParams, paramValues, tabParams, withHeaders } from './useParams'
+import { computed, markRaw, reactive, ref, watch } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
+import { hasActiveOverride } from '../lib/exploreFilters'
+import { connectionKey, type Connection } from '../lib/connection'
 import { useDuckDB, type QueryResult } from './useDuckDB'
+import { useQueryResults } from './useQueryResults'
+import { useChartResults } from './useChartResults'
 import { isTree, pane, restore, split, type Spot, type Tree } from '../lib/paneTree'
-import type { ChartNode } from '../stores/schema'
+import type { CanvasNode, ChartNode } from '../stores/schema'
 import { addPane, fromRows, type ExploreLayout } from '../lib/exploreLayout'
 
 export interface PaneState { nodeId?: string; sql?: string; target?: { catalog: string; schema: string }; source?: string
@@ -28,6 +32,20 @@ const active = () => tabs.value.find((t) => t.id === activeId.value) ?? tabs.val
 const tree = computed<Tree>({ get: () => active().tree, set: (t) => { active().tree = t } })
 const states = reactive<Record<string, PaneState>>({})
 const results = reactive<Record<string, QueryResult | undefined>>({})
+/** Pane-scoped results for NodePanes when an Explore tab filter overrides a variable,
+ *  so filtered runs never overwrite the canvas tab's shared query/chart results. */
+export interface NodePaneResult {
+  columns: string[]
+  columnTypes?: string[]
+  rows: Record<string, unknown>[]
+  totalRows?: number
+  more?: boolean
+  durationMs?: number
+  truncated?: boolean
+  error: string | null
+  isRunning: boolean
+}
+const nodeResults = reactive<Record<string, NodePaneResult | undefined>>({})
 const focused = ref('query-1')
 /** Dashboard mode: look and refresh, nothing to edit or rearrange. */
 const dashboard = computed<boolean>({ get: () => active().dashboard, set: (on) => { active().dashboard = on } })
@@ -70,6 +88,112 @@ async function start(sql: string, target: Target | undefined, onCancel: (cancel:
   return (await call) as QueryResult
 }
 
+export interface NodeSource {
+  id: string
+  sql: string
+  connection?: Connection
+  inline?: boolean
+  file?: string
+}
+
+/** Resolves what SQL a Canvas-card pane runs: its own query, or the source a chart reads. */
+export function nodePaneSource(nodeId: string | undefined, nodes: readonly CanvasNode[]): NodeSource | undefined {
+  if (!nodeId) return undefined
+  const n = nodes.find((x) => x.id === nodeId)
+  if (!n) return undefined
+  if (n.kind === 'query') return { id: n.id, sql: n.sql, connection: n.connection, file: n.file }
+  if (n.kind === 'chart') {
+    if (!n.sourceId) return { id: n.id, sql: n.sql, connection: n.connection, inline: true }
+    const s = nodes.find((x) => x.id === n.sourceId)
+    if (s?.kind === 'query') return { id: s.id, sql: s.sql, connection: s.connection, file: s.file }
+    if (s?.kind === 'data') return { id: s.id, sql: `SELECT * FROM "${s.name.replace(/"/g, '""')}"` }
+  }
+  return undefined
+}
+
+/** Finds which Explore tab owns a pane, defaulting to the active tab. */
+function tabOf(paneId: string): string {
+  for (const t of tabs.value) {
+    if (paneIds(t.tree).includes(paneId)) return t.id
+  }
+  return activeId.value
+}
+
+/** Runs a Canvas-card pane. When a tab filter overrides one of its variables,
+ *  keeps the result scoped to this pane instead of overwriting canvas results. */
+async function runNodePane(paneId: string, src: NodeSource, opts?: { useTabOverrides?: boolean }): Promise<void> {
+  if (!src.sql.trim()) return
+  const overrides = opts?.useTabOverrides === false ? {} : paramValues(tabParams(tabOf(paneId)))
+  if (hasActiveOverride(src.sql, overrides)) {
+    if (nodeResults[paneId]?.isRunning) return
+    nodeResults[paneId] = { columns: [], rows: [], error: null, isRunning: true }
+    try {
+      const r = await useDuckDB().queryPreview(boundSql(src, src.sql, overrides), undefined, src.connection)
+      nodeResults[paneId] = {
+        columns: r.columns ?? [],
+        columnTypes: r.columnTypes,
+        rows: markRaw(r.rows ?? []),
+        totalRows: r.rowCount,
+        more: r.more,
+        durationMs: r.durationMs,
+        truncated: r.truncated,
+        error: null,
+        isRunning: false,
+      }
+    } catch (e) {
+      nodeResults[paneId] = {
+        columns: [],
+        rows: [],
+        error: e instanceof Error ? e.message : String(e),
+        isRunning: false,
+      }
+    }
+    return
+  }
+
+  delete nodeResults[paneId]
+  if (!src.inline) {
+    const { results: qResults, setResult } = useQueryResults()
+    if (qResults[src.id]?.isRunning) return
+    setResult(src.id, { columns: [], rows: [], error: null, isRunning: true })
+    try {
+      const r = await useDuckDB().queryPreview(boundSql(src), undefined, src.connection)
+      setResult(src.id, {
+        columns: r.columns,
+        columnTypes: r.columnTypes,
+        rows: r.rows,
+        totalRows: r.rowCount,
+        more: r.more,
+        durationMs: r.durationMs,
+        truncated: r.truncated,
+        error: null,
+        isRunning: false,
+      })
+    } catch (e) {
+      setResult(src.id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
+    }
+    return
+  }
+
+  const { setChartResult } = useChartResults()
+  try {
+    const r = await useDuckDB().queryPreview(boundSql(src), undefined, src.connection)
+    setChartResult(src.id, {
+      columns: r.columns,
+      rows: r.rows,
+      totalRows: r.rowCount,
+      more: r.more,
+      durationMs: r.durationMs,
+      truncated: r.truncated,
+      error: null,
+      isRunning: false,
+      sql: `${connectionKey(src.connection)}\n${src.sql.trim()}`,
+    })
+  } catch (e) {
+    setChartResult(src.id, { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false })
+  }
+}
+
 async function run(id: string, sql: string, target?: Target): Promise<void> {
   const r = runOf(id)
   const text = sql.trim()
@@ -85,7 +209,8 @@ async function run(id: string, sql: string, target?: Target): Promise<void> {
   try {
     // A timer repeats this, with the values it ran with.
     const whole = states[id]?.sql ?? text
-    const bound = boundSql({ id: paneParams(id), sql: whole, connection: target }, withHeaders(text, whole))
+    const overrides = paramValues(tabParams(tabOf(id)))
+    const bound = boundSql({ id: paneParams(id), sql: whole, connection: target }, withHeaders(text, whole), overrides)
     r.last = { sql: bound, target: target && { ...target } }
     const result = await start(bound, target, (cancel) => { abort = cancel; if (stopped) cancel() })
     if (!stopped) results[id] = result
@@ -111,7 +236,7 @@ function cancel(id: string) {
 /** Forgets what a pane ran, so no result or timer outlives its SQL. */
 function reset(id: string) {
   cancels.get(id)?.()
-  delete runs[id]; delete results[id]; delete every[id]
+  delete runs[id]; delete results[id]; delete nodeResults[id]; delete every[id]
 }
 
 /**
@@ -182,15 +307,16 @@ function closeTab(id: string) {
   if (i < 0 || tabs.value.length < 2) return
   for (const p of paneIds(tabs.value[i].tree)) {
     cancel(p)
-    delete states[p]; delete results[p]; delete runs[p]; delete every[p]
+    delete states[p]; delete results[p]; delete nodeResults[p]; delete runs[p]; delete every[p]
   }
   for (const spot of closed[id] ?? []) {
     const p = spot.pane.id
     cancel(p)
-    delete states[p]; delete results[p]; delete runs[p]; delete every[p]
+    delete states[p]; delete results[p]; delete nodeResults[p]; delete runs[p]; delete every[p]
   }
   delete tabTimers[id]
   delete closed[id]
+  clearParamValues(tabParams(id))
   const wasActive = activeId.value === id
   tabs.value.splice(i, 1)
   if (wasActive) activeId.value = tabs.value[Math.max(0, i - 1)].id
@@ -270,6 +396,7 @@ function load(workspaceKey: string) {
   for (const id of Object.keys(closed)) delete closed[id]
   for (const id of Object.keys(states)) delete states[id]
   for (const id of Object.keys(results)) delete results[id]
+  for (const id of Object.keys(nodeResults)) delete nodeResults[id]
   for (const id of Object.keys(runs)) { cancel(id); delete runs[id] }
   for (const id of Object.keys(every)) delete every[id]
   for (const id of Object.keys(tabTimers)) delete tabTimers[id]
@@ -305,5 +432,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, focused, dashboard, runSaved, load, runs, run, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards }
 }

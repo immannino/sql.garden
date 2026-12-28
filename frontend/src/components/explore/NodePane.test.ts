@@ -12,7 +12,8 @@ vi.mock('../ChartCard.vue', () => ({ default: { render: () => null } }))
 vi.mock('../SqlEditor.vue', () => ({ default: { render: () => null } }))
 
 const { default: NodePane } = await import('./NodePane.vue')
-const { paneState } = await import('../../composables/useExplore')
+const { paneState, useExplore } = await import('../../composables/useExplore')
+const { loadParams, setParamValues, tabParams } = await import('../../composables/useParams')
 const { useSchemaStore } = await import('../../stores/schema')
 const { useQueryResults } = await import('../../composables/useQueryResults')
 
@@ -46,5 +47,34 @@ describe('NodePane', () => {
     await w.findAll('button').find((b) => b.text() === 'Refresh')!.trigger('click')
     await flushPromises()
     expect(queryPreview).toHaveBeenCalledWith('DELETE FROM jobs', undefined, connection)
+  })
+
+  it('keeps filtered results scoped to the pane without overwriting canvas results', async () => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('node-pane-filter')
+    queryPreview.mockClear()
+    const explore = useExplore()
+    explore.load('node-pane-filter')
+    const tabId = explore.activeId.value
+    const { results, setResult } = useQueryResults()
+    setResult('q-region', { columns: ['n'], rows: [{ n: 'canvas' }], error: null, isRunning: false })
+    useSchemaStore().nodes = [
+      { kind: 'query', id: 'q-region', name: 'by_region', x: 0, y: 0, sql: '-- param: region = US\nSELECT @region AS n', color: '#000' },
+    ] as any
+    paneState('p-filter').nodeId = 'q-region'
+    setParamValues(tabParams(tabId), { region: 'EU' })
+
+    const w = mount(NodePane, { props: { id: 'p-filter', readonly: true } })
+    await flushPromises()
+    // Opening never runs the tab-filtered SQL
+    expect(queryPreview).not.toHaveBeenCalled()
+
+    await w.findAll('button').find((b) => b.text() === 'Refresh')!.trigger('click')
+    await flushPromises()
+    expect(queryPreview).toHaveBeenCalledWith("-- param: region = US\nSELECT 'EU' AS n", undefined, undefined)
+    expect(results['q-region'].rows).toEqual([{ n: 'canvas' }])
+    expect(explore.nodeResults['p-filter']?.rows).toEqual([{ n: 1 }])
+    w.unmount()
   })
 })

@@ -16,6 +16,7 @@ vi.mock('../lib/env', () => ({ IS_DESKTOP: true }))
 vi.mock('./useDuckDB', () => ({ useDuckDB: () => ({}) }))
 
 const { useExplore, paneState } = await import('./useExplore')
+const { loadParams, paramValues, setParamValues, tabParams } = await import('./useParams')
 const flush = () => new Promise((r) => setTimeout(r, 0))
 const result = { columns: ['n'], rows: [{ n: 1 }], rowCount: 1, durationMs: 1 }
 
@@ -133,5 +134,28 @@ describe('useExplore tabs', () => {
     x.noteClosed({ pane: { kind: 'pane', id: 'closed-p', view: 'query' }, split: 'sp-1', dir: 'row', ratio: 0.5, first: true, sibling: 'other' })
     x.closeTab(second)
     expect(paneState('closed-p').sql).toBeUndefined()
+  })
+
+  it('cleans up tab filter values when closing a tab and applies overrides during run', async () => {
+    localStorage.clear()
+    loadParams('tab-filter-cleanup')
+    const x = useExplore()
+    x.load('tab-filter-cleanup')
+    x.addTab()
+    const second = x.activeId.value
+    const queryId = (x.tree.value as any).b.a.id
+    paneState(queryId).sql = '-- param: region = US\nSELECT @region'
+    setParamValues(tabParams(second), { region: 'EU' })
+    QueryPreview.mockClear()
+    QueryPreview.mockImplementationOnce(() => {
+      const p = Promise.resolve(result) as Promise<unknown> & { cancel: () => void }
+      p.cancel = vi.fn()
+      return p
+    })
+    await x.run(queryId, paneState(queryId).sql!)
+    expect(QueryPreview).toHaveBeenCalledWith("-- param: region = US\nSELECT 'EU'", 5000)
+
+    x.closeTab(second)
+    expect(paramValues(tabParams(second))).toEqual({})
   })
 })
