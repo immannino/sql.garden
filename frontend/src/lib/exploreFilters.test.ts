@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   affectedPaneIds,
   canBind,
+  coerceTabFilterValue,
   collectTabFilters,
   filterPlaceholder,
   hasActiveOverride,
@@ -120,5 +121,50 @@ describe('helpers', () => {
     expect(canBind('SELECT @region', {})).toBe(false)
     expect(canBind('SELECT @region', { region: 'EU' })).toBe(true)
     expect(panesUsingNames(collectTabFilters([{ paneId: 'p1', sql: 'SELECT @a' }]), new Set(['a']))).toEqual(['p1'])
+  })
+})
+
+describe('coerceTabFilterValue', () => {
+  const filters = collectTabFilters([
+    { paneId: 'q1', sql: '-- param: q text\n-- param: limit int\n-- param: rate number\n-- param: active bool\nSELECT @q, @limit, @rate, @active' },
+  ])
+  const byName = Object.fromEntries(filters.map((f) => [f.name, f]))
+
+  it('converts valid values for text, int, number, and bool', () => {
+    expect(coerceTabFilterValue(byName.q, "O'Brien")).toBe("O'Brien")
+    expect(coerceTabFilterValue(byName.q, 42)).toBe('42')
+    expect(coerceTabFilterValue(byName.q, new Date('2026-01-15T00:00:00.000Z'))).toBe('2026-01-15T00:00:00.000Z')
+    expect(coerceTabFilterValue(byName.limit, -7)).toBe('-7')
+    expect(coerceTabFilterValue(byName.limit, BigInt(99))).toBe('99')
+    expect(coerceTabFilterValue(byName.rate, 3.14)).toBe('3.14')
+    expect(coerceTabFilterValue(byName.active, true)).toBe('true')
+    expect(coerceTabFilterValue(byName.active, false)).toBe('false')
+    expect(coerceTabFilterValue(byName.active, 'TRUE')).toBe('true')
+  })
+
+  it('rejects null, undefined, empty string, non-finite numbers, invalid dates, and type mismatches', () => {
+    expect(coerceTabFilterValue(byName.q, null)).toBeNull()
+    expect(coerceTabFilterValue(byName.q, undefined)).toBeNull()
+    expect(coerceTabFilterValue(byName.q, '')).toBeNull()
+    expect(coerceTabFilterValue(byName.q, 'bad\0val')).toBeNull()
+    expect(coerceTabFilterValue(byName.q, Number.NaN)).toBeNull()
+    expect(coerceTabFilterValue(byName.q, Number.POSITIVE_INFINITY)).toBeNull()
+    expect(coerceTabFilterValue(byName.q, new Date('invalid'))).toBeNull()
+    expect(coerceTabFilterValue(byName.limit, 3.5)).toBeNull()
+    expect(coerceTabFilterValue(byName.limit, 'abc')).toBeNull()
+    expect(coerceTabFilterValue(byName.limit, true)).toBeNull()
+    expect(coerceTabFilterValue(byName.rate, 'abc')).toBeNull()
+    expect(coerceTabFilterValue(byName.active, 'yes')).toBeNull()
+    expect(coerceTabFilterValue(byName.active, 1)).toBeNull()
+  })
+
+  it('enforces all pane types for shared variables', () => {
+    const [mixed] = collectTabFilters([
+      { paneId: 'q1', sql: 'SELECT @n' },
+      { paneId: 'q2', sql: '-- param: n int\nSELECT @n' },
+    ])
+    expect(coerceTabFilterValue(mixed, 12)).toBe('12')
+    expect(coerceTabFilterValue(mixed, 'abc')).toBeNull()
+    expect(coerceTabFilterValue(mixed, 1.5)).toBeNull()
   })
 })

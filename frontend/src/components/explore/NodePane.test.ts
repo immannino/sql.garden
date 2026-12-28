@@ -12,6 +12,8 @@ vi.mock('../ChartCard.vue', () => ({ default: { render: () => null } }))
 vi.mock('../SqlEditor.vue', () => ({ default: { render: () => null } }))
 
 const { default: NodePane } = await import('./NodePane.vue')
+const { default: ChartDrilldown } = await import('./ChartDrilldown.vue')
+const { collectTabFilters } = await import('../../lib/exploreFilters')
 const { paneState, useExplore } = await import('../../composables/useExplore')
 const { loadParams, setParamValues, tabParams } = await import('../../composables/useParams')
 const { useSchemaStore } = await import('../../stores/schema')
@@ -75,6 +77,36 @@ describe('NodePane', () => {
     expect(queryPreview).toHaveBeenCalledWith("-- param: region = US\nSELECT 'EU' AS n", undefined, undefined)
     expect(results['q-region'].rows).toEqual([{ n: 'canvas' }])
     expect(explore.nodeResults['p-filter']?.rows).toEqual([{ n: 1 }])
+    w.unmount()
+  })
+
+  it('forwards Filter tab from a canvas chart card drill-down popover', async () => {
+    setActivePinia(createPinia())
+    document.body.innerHTML = ''
+    useSchemaStore().nodes = [
+      { kind: 'query', id: 'q-chart', name: 'sales', x: 0, y: 0, sql: 'SELECT region, total FROM sales', color: '#000' },
+      { kind: 'chart', id: 'c-chart', name: 'by_region', x: 0, y: 0, sourceId: 'q-chart', sql: '', chartType: 'barY', xColumn: 'region', yColumn: 'total', color: '#000' },
+    ] as any
+    paneState('p-chart').nodeId = 'c-chart'
+    const tabFilters = collectTabFilters([{ paneId: 'q2', sql: '-- param: region text\nSELECT @region' }])
+
+    const w = mount(NodePane, { props: { id: 'p-chart', readonly: true, tabFilters } })
+    const drill = w.findComponent(ChartDrilldown)
+    ;(drill.vm as unknown as { open: (ev: unknown) => void }).open({
+      criteria: [{ column: 'region', value: 'EMEA' }],
+      row: { region: 'EMEA', total: 5 },
+      clientX: 40,
+      clientY: 40,
+      anchorEl: null,
+    })
+    await flushPromises()
+
+    const filterBtn = [...document.body.querySelectorAll<HTMLButtonElement>('.drill-popover-btn')]
+      .find((b) => b.textContent?.trim() === 'Filter tab')
+    expect(filterBtn).toBeDefined()
+    filterBtn!.click()
+    await flushPromises()
+    expect(w.emitted('filter-tab')).toEqual([[{ region: 'EMEA' }]])
     w.unmount()
   })
 })

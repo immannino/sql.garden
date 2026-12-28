@@ -161,6 +161,44 @@ export function canBind(sql: string, values: Readonly<Record<string, string>>): 
   }
 }
 
+/**
+ * Converts a raw value (e.g. from a clicked chart mark) into a string for
+ * `filter` if the value is non-null, non-empty, and accepted by every pane's
+ * declared type for that variable. Returns null otherwise.
+ */
+export function coerceTabFilterValue(filter: TabFilter, value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  let text: string
+  if (typeof value === 'string') {
+    text = value
+  } else if (typeof value === 'boolean') {
+    text = value ? 'true' : 'false'
+  } else if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return null
+    text = String(value)
+  } else if (typeof value === 'bigint') {
+    text = value.toString()
+  } else if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null
+    text = value.toISOString()
+  } else if (typeof value === 'object') {
+    try {
+      const json = JSON.stringify(value)
+      if (typeof json !== 'string') return null
+      text = json
+    } catch {
+      return null
+    }
+  } else {
+    return null
+  }
+  if (text === '') return null
+  if (filter.type === 'bool') text = text.trim().toLowerCase()
+  const errors = validateTabFilters([filter], { [filter.name]: text })
+  if (Object.keys(errors).length) return null
+  return text
+}
+
 /** Placeholder text for a tab filter input, matching ParamInputs conventions. */
 export function filterPlaceholder(f: TabFilter): string {
   if (f.default !== undefined) return f.default === '' ? '(empty)' : f.default

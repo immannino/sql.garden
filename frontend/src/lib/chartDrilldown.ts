@@ -2,6 +2,7 @@
 // column/value criteria and builds a read-only SELECT wrapping the source query
 // using the same literal quoting rules as query variables (params.ts).
 import type { ChartNode } from '../stores/schema'
+import { coerceTabFilterValue, type TabFilter } from './exploreFilters'
 import { formatParamLiteral, type Dialect, type ParamType } from './params'
 import { isReadOnly } from './sqlText'
 
@@ -21,6 +22,36 @@ export function isDrillableChartType(chartType: ChartNode['chartType']): boolean
 export interface DrillCriterion {
   column: string
   value: unknown
+}
+
+export interface DrillFilterMatch {
+  name: string
+  value: string
+}
+
+/**
+ * Matches clicked chart criteria against the active Explore tab's filters.
+ * Returns only criteria whose column name equals a tab filter's variable name
+ * and whose value is non-null and accepted by the variable's declared type(s).
+ */
+export function matchDrillFilters(
+  criteria: readonly DrillCriterion[],
+  filters: readonly TabFilter[],
+): DrillFilterMatch[] {
+  if (!criteria.length || !filters.length) return []
+  const byName = new Map(filters.map((f) => [f.name, f]))
+  const matches: DrillFilterMatch[] = []
+  const seen = new Set<string>()
+  for (const c of criteria) {
+    if (seen.has(c.column)) continue
+    const filter = byName.get(c.column)
+    if (!filter) continue
+    const value = coerceTabFilterValue(filter, c.value)
+    if (value === null) continue
+    seen.add(c.column)
+    matches.push({ name: filter.name, value })
+  }
+  return matches
 }
 
 export interface ChartDrillEvent {

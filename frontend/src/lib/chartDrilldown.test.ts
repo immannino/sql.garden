@@ -5,9 +5,11 @@ import {
   drillCriteria,
   formatDrillCriteria,
   isDrillableChartType,
+  matchDrillFilters,
   singleReadOnlyStatement,
   wireDrillMarks,
 } from './chartDrilldown'
+import { collectTabFilters } from './exploreFilters'
 
 describe('isDrillableChartType', () => {
   it('enables only the 6 supported chart types', () => {
@@ -131,6 +133,46 @@ describe('formatDrillCriteria', () => {
   it('formats values and NULLs readably', () => {
     expect(formatDrillCriteria([{ column: 'region', value: 'North' }, { column: 'note', value: null }]))
       .toBe('region = North · note IS NULL')
+  })
+})
+
+describe('matchDrillFilters', () => {
+  const filters = collectTabFilters([
+    { paneId: 'q1', sql: '-- param: region text\n-- param: year int\n-- param: active bool\nSELECT @region, @year, @active' },
+  ])
+
+  it('matches clicked columns with the same name as tab filters', () => {
+    expect(matchDrillFilters([{ column: 'region', value: 'North' }], filters)).toEqual([
+      { name: 'region', value: 'North' },
+    ])
+    expect(
+      matchDrillFilters(
+        [{ column: 'region', value: 'North' }, { column: 'year', value: 2026 }, { column: 'other', value: 'x' }],
+        filters,
+      ),
+    ).toEqual([
+      { name: 'region', value: 'North' },
+      { name: 'year', value: '2026' },
+    ])
+  })
+
+  it('returns empty when no column matches, or value is NULL or rejected by type', () => {
+    expect(matchDrillFilters([{ column: 'city', value: 'NYC' }], filters)).toEqual([])
+    expect(matchDrillFilters([{ column: 'region', value: null }], filters)).toEqual([])
+    expect(matchDrillFilters([{ column: 'region', value: undefined }], filters)).toEqual([])
+    expect(matchDrillFilters([{ column: 'region', value: '' }], filters)).toEqual([])
+    expect(matchDrillFilters([{ column: 'year', value: 'not-an-int' }], filters)).toEqual([])
+    expect(matchDrillFilters([{ column: 'year', value: 2.5 }], filters)).toEqual([])
+    expect(matchDrillFilters([{ column: 'active', value: 'maybe' }], filters)).toEqual([])
+  })
+
+  it('skips NULL or type-rejected criteria while keeping valid matches on multi-column marks', () => {
+    expect(
+      matchDrillFilters(
+        [{ column: 'region', value: 'North' }, { column: 'year', value: null }, { column: 'active', value: 'nope' }],
+        filters,
+      ),
+    ).toEqual([{ name: 'region', value: 'North' }])
   })
 })
 
