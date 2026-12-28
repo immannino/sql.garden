@@ -500,6 +500,7 @@ function moveCheck(id: string, dir: -1 | 1) {
   background: var(--surface-2);
   flex-shrink: 0;
 }
+.card-header:hover :deep(.ncp-trigger) { opacity: 0.7; }
 .card-icon { font-size: 13px; flex-shrink: 0; }
 .card-name { font-size: 11.5px; font-weight: 600; color: var(--text-primary); flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rename-input { flex: 1; background: transparent; border: none; outline: 1px solid var(--accent); border-radius: 3px; font-size: 11.5px; font-weight: 600; color: var(--text-primary); padding: 0 4px; }
