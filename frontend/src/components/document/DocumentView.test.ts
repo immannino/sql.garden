@@ -347,3 +347,29 @@ describe('DocumentView query display', () => {
     w.unmount()
   })
 })
+
+describe('DocumentView insert menu', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('doc-menu')
+  })
+
+  it('stays open while a menu item is pressed where buttons take no focus, and closes on a press elsewhere', async () => {
+    const store = useSchemaStore()
+    store.addMarkdownNode({ id: 'a', name: 'a', x: 0, y: 0, content: 'a' })
+    const w = mount(DocumentView, { attachTo: document.body })
+    await nextTick()
+
+    await w.find('.doc-insert-btn').trigger('click')
+    await nextTick()
+    // What WebKit sends on mousedown: focus leaves for nothing.
+    await w.find('.doc-insert-menu button').trigger('focusout', { relatedTarget: null })
+    expect(w.find('.doc-insert-menu').exists()).toBe(true)
+
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(w.find('.doc-insert-menu').exists()).toBe(false)
+    w.unmount()
+  })
+})

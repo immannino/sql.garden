@@ -37,6 +37,7 @@ export interface TableColumn {
     "formatType"?: string;
     "decimals"?: number | null;
     "currencySymbol"?: string;
+    "compact"?: boolean;
     "datePattern"?: string;
     "align"?: string;
 }
