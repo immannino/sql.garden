@@ -156,4 +156,37 @@ describe('ExploreFilterBar', () => {
 
     w.unmount()
   })
+
+  it('applies values programmatically through the same validation and apply path', async () => {
+    const filters = collectTabFilters([
+      { paneId: 'q1', sql: '-- param: region = US\nSELECT @region' },
+      { paneId: 'q2', sql: '-- param: limit int = 10\nSELECT @limit' },
+    ])
+    const w = mount(ExploreFilterBar, {
+      props: { tabId: 't1', workspaceKey: 'filter-bar-test', filters },
+    })
+
+    // Unknown variable name is ignored
+    ;(w.vm as unknown as { applyValues: (v: Record<string, string>) => void }).applyValues({ unknown: 'x' })
+    await nextTick()
+    expect(w.emitted('apply')).toBeUndefined()
+
+    // Valid value sets draft, commits tab params, and emits only affected panes
+    ;(w.vm as unknown as { applyValues: (v: Record<string, string>) => void }).applyValues({ region: 'EU' })
+    await nextTick()
+    expect((w.find('input[aria-label="region"]').element as HTMLInputElement).value).toBe('EU')
+    expect(paramValues(tabParams('t1'))).toEqual({ region: 'EU' })
+    expect(w.emitted('apply')).toEqual([[['q1']]])
+
+    // An existing invalid draft in another filter blocks apply, same as typing + pressing Apply
+    await w.find('input[aria-label="limit"]').setValue('nope')
+    ;(w.vm as unknown as { applyValues: (v: Record<string, string>) => void }).applyValues({ region: 'APAC' })
+    await nextTick()
+    expect((w.find('input[aria-label="region"]').element as HTMLInputElement).value).toBe('APAC')
+    expect(paramValues(tabParams('t1'))).toEqual({ region: 'EU' })
+    expect(w.emitted('apply')).toHaveLength(1)
+    expect(w.find('[role="alert"]').text()).toContain('whole number')
+
+    w.unmount()
+  })
 })

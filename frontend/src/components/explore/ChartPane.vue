@@ -11,10 +11,19 @@ import { paneState, useExplore } from '../../composables/useExplore'
 import type { ChartResult } from '../../composables/useChartResults'
 import type { Connection } from '../../lib/connection'
 import { displayOf, type ChartDisplay } from '../../lib/chartConfig'
+import type { TabFilter } from '../../lib/exploreFilters'
 import type { ChartNode } from '../../stores/schema'
 
-const props = defineProps<{ id: string; sources: { id: string; label: string }[]; readonly?: boolean }>()
-const emit = defineEmits<{ create: [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }] }>()
+const props = defineProps<{
+  id: string
+  sources: { id: string; label: string }[]
+  readonly?: boolean
+  tabFilters?: TabFilter[]
+}>()
+const emit = defineEmits<{
+  create: [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }]
+  'filter-tab': [values: Record<string, string>]
+}>()
 
 const { results, runs } = useExplore()
 const state = computed(() => paneState(props.id))
@@ -122,8 +131,10 @@ function addToCanvas() {
       <ChartDrilldown
         ref="drill"
         :resolve-source="resolveDrillSource"
+        :tab-filters="tabFilters"
         :reset-key="`${source}:${chart.chartType}`"
         :state-key="`explore-drill:${id}`"
+        @filter-tab="emit('filter-tab', $event)"
       >
         <div ref="stage" class="stage">
           <ChartCard

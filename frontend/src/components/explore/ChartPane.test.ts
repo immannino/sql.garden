@@ -8,22 +8,33 @@ vi.mock('../../composables/useDuckDB', () => ({ useDuckDB: () => ({ queryPreview
 
 const { default: ChartPane } = await import('./ChartPane.vue')
 const { paneState, useExplore } = await import('../../composables/useExplore')
+const { collectTabFilters } = await import('../../lib/exploreFilters')
+import type { TabFilter } from '../../lib/exploreFilters'
 
 const { results } = useExplore()
 const settle = async () => { for (let i = 0; i < 4; i++) { await new Promise(r => setTimeout(r)); await nextTick() } }
 
 const mounted: App[] = []
-async function mount(id: string) {
+async function mount(id: string, tabFilters?: TabFilter[]) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const created: unknown[] = []
+  const filtered: Record<string, string>[] = []
   const el = document.body.appendChild(document.createElement('div'))
-  const app = createApp({ render: () => h(ChartPane, { id, sources: [{ id: 'q', label: 'Query 1' }], onCreate: (c: unknown) => created.push(c) }) })
+  const app = createApp({
+    render: () => h(ChartPane, {
+      id,
+      sources: [{ id: 'q', label: 'Query 1' }],
+      tabFilters,
+      onCreate: (c: unknown) => created.push(c),
+      onFilterTab: (v: Record<string, string>) => filtered.push(v),
+    }),
+  })
   app.use(pinia).mount(el)
   mounted.push(app)
   await settle()
   const button = (label: string) => [...el.querySelectorAll('button')].find(b => b.textContent?.trim() === label)!
-  return { el, created, button }
+  return { el, created, filtered, button }
 }
 
 describe('ChartPane', () => {
@@ -190,6 +201,66 @@ describe('ChartPane', () => {
         5000,
         undefined,
       )
+    } finally {
+      globalThis.ResizeObserver = origRO
+    }
+  })
+
+  it('shows "Filter tab" beside "Show rows" only when a tab filter matches and accepts the clicked value', async () => {
+    const origRO = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      cb: ResizeObserverCallback
+      constructor(cb: ResizeObserverCallback) { this.cb = cb }
+      observe(target: Element) {
+        this.cb([{ contentRect: { width: 420, height: 260 }, target } as ResizeObserverEntry], this as unknown as ResizeObserver)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    try {
+      const popoverBtns = () => [...document.body.querySelectorAll<HTMLButtonElement>('.drill-popover-btn')]
+
+      // 1. No matching variable name -> only "Show rows"
+      paneState('q').sql = 'SELECT month, total FROM sales'
+      results.q = {
+        columns: ['month', 'total'],
+        rows: [{ month: 'Jan', total: 10 }, { month: null, total: 5 }],
+        rowCount: 2,
+      } as never
+      const unmatchedFilters = collectTabFilters([{ paneId: 'q2', sql: 'SELECT * FROM t WHERE region = @region' }])
+      const m1 = await mount('p1', unmatchedFilters)
+      m1.el.querySelector<SVGElement>('[data-drill-mark]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await settle()
+      expect(popoverBtns().map((b) => b.textContent?.trim())).toEqual(['Show rows'])
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await settle()
+
+      // 2. Matching variable name with valid value -> shows "Filter tab" and emits value on click
+      const matchingFilters = collectTabFilters([{ paneId: 'q2', sql: '-- param: month text\nSELECT * FROM t WHERE month = @month' }])
+      const m2 = await mount('p2', matchingFilters)
+      const marks2 = m2.el.querySelectorAll<SVGElement>('[data-drill-mark]')
+      marks2[0].dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await settle()
+      expect(popoverBtns().map((b) => b.textContent?.trim())).toEqual(['Show rows', 'Filter tab'])
+      popoverBtns()[1].click()
+      await settle()
+      expect(m2.filtered).toEqual([{ month: 'Jan' }])
+      expect(document.body.querySelector('.drill-popover')).toBeNull()
+      expect(queryPreview).not.toHaveBeenCalled()
+
+      // 3. Matching variable name with NULL value -> no "Filter tab"
+      marks2[1].dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await settle()
+      expect(popoverBtns().map((b) => b.textContent?.trim())).toEqual(['Show rows'])
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await settle()
+
+      // 4. Matching variable name whose type rejects the clicked value -> no "Filter tab"
+      const intFilters = collectTabFilters([{ paneId: 'q2', sql: '-- param: month int\nSELECT * FROM t WHERE month = @month' }])
+      const m3 = await mount('p3', intFilters)
+      m3.el.querySelector<SVGElement>('[data-drill-mark]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await settle()
+      expect(popoverBtns().map((b) => b.textContent?.trim())).toEqual(['Show rows'])
     } finally {
       globalThis.ResizeObserver = origRO
     }

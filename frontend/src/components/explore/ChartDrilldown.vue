@@ -12,17 +12,26 @@ import { rowCountLabel } from '../../lib/rows'
 import {
   buildDrillSql,
   formatDrillCriteria,
+  matchDrillFilters,
   type ChartDrillEvent,
+  type DrillFilterMatch,
 } from '../../lib/chartDrilldown'
+import type { TabFilter } from '../../lib/exploreFilters'
 import type { Dialect } from '../../lib/params'
 
 const props = defineProps<{
   /** Resolves the bound source SQL and connection when a mark is clicked. */
   resolveSource: () => { sql: string; connection?: Connection } | null
+  /** Active Explore tab filters, used to offer "Filter tab" on matching columns. */
+  tabFilters?: TabFilter[]
   /** Changing this key closes any open popover or drill-down table. */
   resetKey?: string
   /** Ephemeral state key for ResultsTable sort/filter/column visibility. */
   stateKey?: string
+}>()
+
+const emit = defineEmits<{
+  'filter-tab': [values: Record<string, string>]
 }>()
 
 const { queryPreview } = useDuckDB()
@@ -32,6 +41,8 @@ interface PopoverState {
   sql: string | null
   connection?: Connection
   disabledReason: string
+  filterMatches: DrillFilterMatch[]
+  filterTitle: string
   left: number
   top: number
   anchorEl: Element | null
@@ -48,19 +59,22 @@ const popover = ref<PopoverState | null>(null)
 const drawer = ref<DrawerState | null>(null)
 const popoverRef = ref<HTMLElement | null>(null)
 const showRowsBtn = ref<HTMLButtonElement | null>(null)
+const filterTabBtn = ref<HTMLButtonElement | null>(null)
 
 const POPOVER_W = 240
 const POPOVER_H = 92
+const POPOVER_H_WITH_FILTER = 124
 const SHOWN = 500
 let seq = 0
 
-function clampPosition(clientX: number, clientY: number): { left: number; top: number } {
+function clampPosition(clientX: number, clientY: number, hasFilter: boolean): { left: number; top: number } {
   const vw = window.innerWidth || 800
   const vh = window.innerHeight || 600
+  const h = hasFilter ? POPOVER_H_WITH_FILTER : POPOVER_H
   const left = Math.max(8, Math.min(clientX + 8, vw - POPOVER_W - 8))
-  const top = clientY + POPOVER_H + 12 <= vh
+  const top = clientY + h + 12 <= vh
     ? clientY + 8
-    : Math.max(8, clientY - POPOVER_H - 8)
+    : Math.max(8, clientY - h - 8)
   return { left, top }
 }
 
@@ -82,20 +96,36 @@ function open(ev: ChartDrillEvent) {
     disabledReason = e instanceof Error ? e.message : String(e)
   }
 
-  const { left, top } = clampPosition(ev.clientX, ev.clientY)
+  const filterMatches = matchDrillFilters(ev.criteria, props.tabFilters ?? [])
+  const filterTitle = filterMatches.length
+    ? `Set ${filterMatches.map((m) => `${m.name} = ${m.value}`).join(', ')} and apply`
+    : ''
+  const { left, top } = clampPosition(ev.clientX, ev.clientY, filterMatches.length > 0)
   popover.value = {
     label: formatDrillCriteria(ev.criteria),
     sql,
     connection,
     disabledReason,
+    filterMatches,
+    filterTitle,
     left,
     top,
     anchorEl: ev.anchorEl,
   }
   nextTick(() => {
     if (sql) showRowsBtn.value?.focus()
+    else if (filterMatches.length) filterTabBtn.value?.focus()
     else popoverRef.value?.focus()
   })
+}
+
+function filterTab() {
+  const p = popover.value
+  if (!p || !p.filterMatches.length) return
+  const values: Record<string, string> = {}
+  for (const m of p.filterMatches) values[m.name] = m.value
+  popover.value = null
+  emit('filter-tab', values)
 }
 
 function closePopover(restoreFocus = false) {
@@ -240,6 +270,16 @@ defineExpose({ open, close })
           Show rows
         </button>
         <div v-if="popover.disabledReason" class="drill-popover-note">{{ popover.disabledReason }}</div>
+        <button
+          v-if="popover.filterMatches.length"
+          ref="filterTabBtn"
+          type="button"
+          class="drill-popover-btn"
+          :title="popover.filterTitle"
+          @click="filterTab"
+        >
+          Filter tab
+        </button>
       </div>
     </Teleport>
   </div>

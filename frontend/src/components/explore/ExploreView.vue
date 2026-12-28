@@ -61,6 +61,11 @@ const filterSources = computed<FilterSource[]>(() => {
   return out
 })
 const tabFilters = computed(() => collectTabFilters(filterSources.value))
+const filterBar = ref<InstanceType<typeof ExploreFilterBar> | null>(null)
+
+function onFilterTab(values: Record<string, string>) {
+  filterBar.value?.applyValues(values)
+}
 
 function onApplyFilters(paneIds: string[]) {
   for (const id of paneIds) {
@@ -315,6 +320,7 @@ function drag(d: Divider, e: PointerEvent) {
 <template>
   <div class="explore">
     <ExploreFilterBar
+      ref="filterBar"
       :tab-id="activeId"
       :workspace-key="workspaceKey"
       :filters="tabFilters"
@@ -348,10 +354,10 @@ function drag(d: Divider, e: PointerEvent) {
         </header>
         <div class="body">
           <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" @add-to-log="(sql, connection, from) => emit('add-to-log', sql, connection, from)" />
-          <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" />
+          <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" :tab-filters="tabFilters" @filter-tab="onFilterTab" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="(table, query) => pick(table, p.id, query)" />
           <FilesPane v-else-if="p.view === 'files'" :readonly="dashboard" @open="(file) => openFile(file, p.id)" />
-          <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" @create="emit('add-chart', $event)" />
+          <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" :tab-filters="tabFilters" @create="emit('add-chart', $event)" @filter-tab="onFilterTab" />
         </div>
       </section>
       <template v-if="!zoomed && !dashboard">

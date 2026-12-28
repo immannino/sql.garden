@@ -80,6 +80,16 @@ function onApply() {
   if (affected.length) emit('apply', affected)
 }
 
+function applyValues(values: Readonly<Record<string, string>>) {
+  let updated = false
+  for (const [name, value] of Object.entries(values)) {
+    if (!props.filters.some((f) => f.name === name)) continue
+    onInput(name, value)
+    updated = true
+  }
+  if (updated) onApply()
+}
+
 function onReset() {
   const prevActive = new Set(props.filters.filter((f) => isActive(f.name)).map((f) => f.name))
   const affected = panesUsingNames(props.filters, prevActive)
@@ -89,6 +99,8 @@ function onReset() {
   clearParamValues(tabParams(props.tabId))
   if (affected.length) emit('reset', affected)
 }
+
+defineExpose({ applyValues })
 </script>
 
 <template>

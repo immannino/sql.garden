@@ -16,10 +16,12 @@ import { boundSql, paramValues, tabParams } from '../../composables/useParams'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import { isReadOnly } from '../../lib/sqlText'
+import type { TabFilter } from '../../lib/exploreFilters'
 import { useSchemaStore, type ChartNode, type QueryNode } from '../../stores/schema'
 import type { Connection } from '../../lib/connection'
 
-const props = defineProps<{ id: string; readonly?: boolean }>()
+const props = defineProps<{ id: string; readonly?: boolean; tabFilters?: TabFilter[] }>()
+const emit = defineEmits<{ 'filter-tab': [values: Record<string, string>] }>()
 
 const schemaStore = useSchemaStore()
 const { results } = useQueryResults()
@@ -162,8 +164,10 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       v-else
       ref="drill"
       :resolve-source="resolveDrillSource"
+      :tab-filters="tabFilters"
       :reset-key="`${nodeId ?? ''}:${chart?.chartType ?? ''}`"
       :state-key="`explore-node-drill:${id}`"
+      @filter-tab="emit('filter-tab', $event)"
     >
       <div ref="stage" class="stage">
         <pre v-if="paneRes?.error" class="error">{{ paneRes.error }}</pre>

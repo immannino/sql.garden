@@ -245,4 +245,117 @@ describe('ExploreView', () => {
 
     w.unmount()
   })
+
+  it('filters the tab from a chart drill-down click through the filter bar apply path', async () => {
+    const origRO = globalThis.ResizeObserver
+    globalThis.ResizeObserver = class {
+      cb: ResizeObserverCallback
+      constructor(cb: ResizeObserverCallback) { this.cb = cb }
+      observe(target: Element) {
+        this.cb([{ contentRect: { width: 420, height: 260 }, target } as ResizeObserverEntry], this as unknown as ResizeObserver)
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    try {
+      loadParams('chart-to-filter')
+      localStorage.setItem('explore:v1:chart-to-filter', JSON.stringify({
+        tabs: [{
+          id: 't1',
+          name: 'Dash',
+          dashboard: true,
+          tree: {
+            kind: 'split',
+            id: 's1',
+            dir: 'row',
+            ratio: 0.5,
+            a: {
+              kind: 'split',
+              id: 's2',
+              dir: 'column',
+              ratio: 0.5,
+              a: { kind: 'pane', id: 'q-chart', view: 'query' },
+              b: { kind: 'pane', id: 'c1', view: 'chart' },
+            },
+            b: {
+              kind: 'split',
+              id: 's3',
+              dir: 'column',
+              ratio: 0.5,
+              a: { kind: 'pane', id: 'q-target', view: 'query' },
+              b: {
+                kind: 'split',
+                id: 's4',
+                dir: 'column',
+                ratio: 0.5,
+                a: { kind: 'pane', id: 'q-write', view: 'query' },
+                b: { kind: 'pane', id: 'q-file', view: 'query' },
+              },
+            },
+          },
+        }],
+        active: 't1',
+        states: {
+          'q-chart': { sql: 'SELECT region, total FROM sales' },
+          c1: { source: 'q-chart', chart: { kind: 'chart', id: 'explore_c1', name: 'chart', x: 0, y: 0, sourceId: null, sql: '', color: '#18b569', chartType: 'barY', xColumn: 'region', yColumn: 'total' } },
+          'q-target': { sql: '-- param: region = US\n-- param: limit int = 5\nSELECT * FROM orders WHERE region = @region LIMIT @limit' },
+          'q-write': { sql: 'DELETE FROM orders WHERE region = @region' },
+          'q-file': { sql: 'SELECT * FROM audit WHERE region = @region', file: 'queries/audit.sql', base: 'SELECT * FROM audit WHERE region = @region' },
+        },
+      }))
+
+      const w = mount(ExploreView, {
+        props: { workspaceKey: 'chart-to-filter' },
+        global: { stubs: { QueryPane: true, SchemaPane: true, NodePane: true, FilesPane: true } },
+      })
+      const explore = useExplore()
+      explore.results['q-chart'] = {
+        columns: ['region', 'total'],
+        rows: [{ region: "O'Brien", total: 40 }, { region: 'EU', total: 20 }],
+        rowCount: 2,
+      } as never
+      await flushPromises()
+      await nextTick()
+
+      // Clicking a bar opens the popover with both "Show rows" and "Filter tab", without running anything yet
+      const marks = (w.element as HTMLElement).querySelectorAll<SVGElement>('[data-drill-mark]')
+      expect(marks.length).toBe(2)
+      marks[0].dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 80, clientY: 90 }))
+      await flushPromises()
+      expect(queryPreview).not.toHaveBeenCalled()
+
+      const buttons = [...document.body.querySelectorAll<HTMLButtonElement>('.drill-popover-btn')]
+      expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Show rows', 'Filter tab'])
+
+      // Clicking "Filter tab" populates the filter bar and applies via the filter bar's own path
+      buttons[1].click()
+      await flushPromises()
+      expect(document.body.querySelector('.drill-popover')).toBeNull()
+      expect((w.find('input[aria-label="region"]').element as HTMLInputElement).value).toBe("O'Brien")
+      expect(paramValues(tabParams('t1'))).toEqual({ region: "O'Brien" })
+      // Only q-target ran; q-chart (no @region), q-write (write), and q-file (unrun query file) were skipped
+      expect(queryPreview).toHaveBeenCalledTimes(1)
+      expect(queryPreview.mock.calls[0][0]).toBe(
+        "-- param: region = US\n-- param: limit int = 5\nSELECT * FROM orders WHERE region = 'O''Brien' LIMIT 5",
+      )
+
+      // An invalid draft in another filter blocks "Filter tab", same as typing + pressing Apply
+      queryPreview.mockClear()
+      await w.find('input[aria-label="limit"]').setValue('bad')
+      marks[1].dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 80, clientY: 90 }))
+      await flushPromises()
+      const filterBtn2 = [...document.body.querySelectorAll<HTMLButtonElement>('.drill-popover-btn')]
+        .find((b) => b.textContent?.trim() === 'Filter tab')!
+      filterBtn2.click()
+      await flushPromises()
+      expect((w.find('input[aria-label="region"]').element as HTMLInputElement).value).toBe('EU')
+      expect(paramValues(tabParams('t1'))).toEqual({ region: "O'Brien" })
+      expect(w.find('[role="alert"]').text()).toContain('whole number')
+      expect(queryPreview).not.toHaveBeenCalled()
+
+      w.unmount()
+    } finally {
+      globalThis.ResizeObserver = origRO
+    }
+  })
 })
