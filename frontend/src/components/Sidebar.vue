@@ -6,6 +6,8 @@ import { useSchemaStore } from '../stores/schema'
 import { readingNodes, runAll } from '../composables/useRunAll'
 import { useSelection } from '../composables/useSelection'
 import type { CanvasNode } from '../stores/schema'
+import { documentOutline } from '../lib/documentOrder'
+import { outlineItems, type OutlineTarget } from '../lib/outline'
 import {
   ListConnections,
   SaveConnection,
@@ -38,8 +40,42 @@ const { selectedIds, selectNode } = useSelection()
 
 // ── Layers tab ────────────────────────────────────────────────────────────────
 
-// Display order is reversed: index 0 = frontmost (top of list), last = back
-const displayLayers = computed(() => [...schemaStore.nodes].reverse())
+// The list is the document's outline: top is first, sections hold their cards.
+const collapsed = ref(new Set<string>())
+
+interface Row {
+  node: CanvasNode
+  /** In a section's folder. */
+  nested: boolean
+  /** Rows before and after among its siblings, for the move buttons. */
+  prev: string | null
+  next: string | null
+}
+
+// The outline reads positions, so it recomputes while cards are dragged; keep
+// the previous rows when nothing changed, so the list isn't rendered again.
+const rows = computed<Row[]>((previous) => {
+  const out: Row[] = []
+  const items = outlineItems(documentOutline(schemaStore.nodes, schemaStore.manualOrder))
+  items.forEach((item, i) => {
+    out.push({ node: item.head, nested: false, prev: items[i - 1]?.head.id ?? null, next: items[i + 1]?.head.id ?? null })
+    if (collapsed.value.has(item.head.id)) return
+    item.members.forEach((m, j) => {
+      out.push({ node: m, nested: true, prev: item.members[j - 1]?.id ?? null, next: item.members[j + 1]?.id ?? null })
+    })
+  })
+  const same = previous?.length === out.length && out.every((r, i) => {
+    const p = previous[i]
+    return r.node === p.node && r.nested === p.nested && r.prev === p.prev && r.next === p.next
+  })
+  return same ? previous! : out
+})
+
+function toggleSection(id: string) {
+  const next = new Set(collapsed.value)
+  if (!next.delete(id)) next.add(id)
+  collapsed.value = next
+}
 
 function onItemClick(e: MouseEvent, node: CanvasNode) {
   selectNode(node.id, e.shiftKey)
@@ -48,47 +84,47 @@ function onItemClick(e: MouseEvent, node: CanvasNode) {
 
 // Drag-to-reorder state
 const dragId = ref<string | null>(null)
-const dropIndex = ref<number | null>(null) // display-space insert position
+const dropAt = ref<OutlineTarget | null>(null)
 
 function onDragStart(e: DragEvent, id: string) {
   dragId.value = id
   if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
 }
 
-function onDragOver(e: DragEvent, displayIdx: number) {
+function onDragOver(e: DragEvent, row: Row) {
   e.preventDefault()
+  e.stopPropagation()
   if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-  const el = (e.currentTarget as HTMLElement)
-  const mid = el.getBoundingClientRect().top + el.offsetHeight / 2
-  dropIndex.value = e.clientY < mid ? displayIdx : displayIdx + 1
+  const el = e.currentTarget as HTMLElement
+  const top = e.clientY < el.getBoundingClientRect().top + el.offsetHeight / 2
+  const dragged = schemaStore.nodes.find((n) => n.id === dragId.value)
+  // The lower half of a section's row drops a card into it.
+  const into = !top && row.node.kind === 'section' && dragged?.kind !== 'section'
+  dropAt.value = { id: row.node.id, place: top ? 'before' : into ? 'into' : 'after' }
+}
+
+function onDragOverEnd(e: DragEvent) {
+  e.preventDefault()
+  e.stopPropagation()
+  dropAt.value = { id: null, place: 'after' }
 }
 
 function onDrop(e: DragEvent) {
   e.preventDefault()
-  if (dragId.value === null || dropIndex.value === null) return
-  const layers = displayLayers.value
-  const fromDisplay = layers.findIndex((n) => n.id === dragId.value)
-  if (fromDisplay === -1) return
-
-  const n = layers.length
-  // Where the item actually lands in display space after removal
-  const effectiveTarget = dropIndex.value <= fromDisplay ? dropIndex.value : dropIndex.value - 1
-  if (effectiveTarget === fromDisplay) { dragId.value = null; dropIndex.value = null; return }
-
-  // Convert to store-space indices (display is reversed: display[d] = store[n-1-d])
-  const targetStore = n - 1 - effectiveTarget
-  const fromStore = n - 1 - fromDisplay
-  // moveNodeToIndex uses "final desired position in original array" semantics
-  const storeArg = targetStore < fromStore ? targetStore : targetStore + 1
-  schemaStore.moveNodeToIndex(dragId.value, storeArg)
-  dragId.value = null
-  dropIndex.value = null
+  if (dragId.value !== null && dropAt.value) {
+    if (dropAt.value.place === 'into' && dropAt.value.id) collapsed.value.delete(dropAt.value.id)
+    schemaStore.arrange(dragId.value, dropAt.value)
+  }
+  onDragEnd()
 }
 
 function onDragEnd() {
   dragId.value = null
-  dropIndex.value = null
+  dropAt.value = null
 }
+
+const dropClass = (id: string) =>
+  dragId.value !== null && dragId.value !== id && dropAt.value?.id === id ? `drop-${dropAt.value.place}` : ''
 
 // ── Connections tab ───────────────────────────────────────────────────────────
 
@@ -587,32 +623,39 @@ onMounted(async () => {
     <!-- ── Layers tab ─────────────────────────────────────────────────────── -->
     <div v-if="activeTab === 'layers'" class="sidebar-body">
       <div class="layers-list" @dragover.prevent @drop="onDrop" @dragend="onDragEnd">
-        <div v-if="dropIndex === 0 && dragId !== null" class="drop-indicator" />
-        <template v-for="(node, i) in displayLayers" :key="node.id">
+        <template v-for="row in rows" :key="row.node.id">
           <div
             class="layer-item"
-            :class="{ selected: selectedIds.has(node.id), dragging: dragId === node.id }"
+            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId === row.node.id, nested: row.nested }, dropClass(row.node.id)]"
+            :data-layer-id="row.node.id"
             draggable="true"
-            @dragstart="onDragStart($event, node.id)"
-            @dragover="onDragOver($event, i)"
-            @click="onItemClick($event, node)"
+            @dragstart="onDragStart($event, row.node.id)"
+            @dragover="onDragOver($event, row)"
+            @click="onItemClick($event, row.node)"
           >
             <span class="drag-handle">⠿</span>
-            <span class="layer-color-dot" :style="{ background: node.color }" />
-            <svg v-if="node.kind === 'table'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <button
+              v-if="row.node.kind === 'section'"
+              class="layer-fold"
+              :title="collapsed.has(row.node.id) ? 'Show cards' : 'Hide cards'"
+              :aria-expanded="!collapsed.has(row.node.id)"
+              @click.stop="toggleSection(row.node.id)"
+            >{{ collapsed.has(row.node.id) ? '▸' : '▾' }}</button>
+            <span class="layer-color-dot" :style="{ background: row.node.color }" />
+            <svg v-if="row.node.kind === 'table'" class="node-icon" viewBox="0 0 14 14" fill="none">
               <rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
               <line x1="1" y1="4.5" x2="13" y2="4.5" stroke="currentColor" stroke-width="1.2"/>
               <line x1="4.5" y1="4.5" x2="4.5" y2="13" stroke="currentColor" stroke-width="1.2"/>
             </svg>
-            <svg v-else-if="node.kind === 'query'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <svg v-else-if="row.node.kind === 'query'" class="node-icon" viewBox="0 0 14 14" fill="none">
               <polyline points="2,4 5,7 2,10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
               <line x1="7" y1="10" x2="12" y2="10" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
             </svg>
-            <svg v-else-if="node.kind === 'chart'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <svg v-else-if="row.node.kind === 'chart'" class="node-icon" viewBox="0 0 14 14" fill="none">
               <rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
               <polyline points="3,9 5,5 8,7 11,3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <svg v-else-if="node.kind === 'section'" class="node-icon" viewBox="0 0 14 14" fill="none">
+            <svg v-else-if="row.node.kind === 'section'" class="node-icon" viewBox="0 0 14 14" fill="none">
               <rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2" stroke-dasharray="2 1.5"/>
             </svg>
             <svg v-else class="node-icon" viewBox="0 0 14 14" fill="none">
@@ -620,14 +663,14 @@ onMounted(async () => {
               <line x1="3.5" y1="5.5" x2="10.5" y2="5.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
               <line x1="3.5" y1="8" x2="7.5" y2="8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
             </svg>
-            <span class="node-name">{{ node.name }}</span>
+            <span class="node-name">{{ row.node.name }}</span>
             <div class="layer-actions">
-              <button class="layer-act-btn" title="Bring to front" @click.stop="schemaStore.bringToFront(node.id)">↑</button>
-              <button class="layer-act-btn" title="Send to back" @click.stop="schemaStore.sendToBack(node.id)">↓</button>
+              <button class="layer-act-btn" title="Move up" :disabled="!row.prev" @click.stop="schemaStore.arrange(row.node.id, { id: row.prev, place: 'before' })">↑</button>
+              <button class="layer-act-btn" title="Move down" :disabled="!row.next" @click.stop="schemaStore.arrange(row.node.id, { id: row.next, place: 'after' })">↓</button>
             </div>
           </div>
-          <div v-if="dropIndex === i + 1 && dragId !== null" class="drop-indicator" />
         </template>
+        <div v-if="dragId !== null" class="layer-end" :class="{ 'drop-before': dropAt?.id === null }" @dragover="onDragOverEnd" />
       </div>
       <div v-if="!schemaStore.nodes.length" class="empty-hint">No nodes on canvas</div>
     </div>
@@ -905,6 +948,12 @@ onMounted(async () => {
 .layer-item:hover { color: var(--text-primary); background: var(--surface-2); }
 .layer-item.selected { color: var(--accent); background: rgba(88, 166, 255, 0.1); }
 .layer-item.dragging { opacity: 0.4; }
+.layer-item.nested { padding-left: 28px; }
+.layer-item.drop-before, .layer-end.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.layer-item.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.layer-item.drop-into { outline: 1px solid var(--accent); outline-offset: -1px; }
+.layer-end { height: 24px; }
+.layer-fold { border: none; background: none; padding: 0; width: 12px; color: var(--text-muted); cursor: pointer; font-size: 10px; }
 
 .drag-handle {
   font-size: 11px; color: var(--text-muted); opacity: 0;
@@ -940,11 +989,7 @@ onMounted(async () => {
 }
 .layer-act-btn:hover { color: var(--accent); border-color: var(--accent); }
 
-.drop-indicator {
-  height: 2px; margin: 0 6px;
-  background: var(--accent); border-radius: 1px;
-  pointer-events: none;
-}
+.layer-act-btn:disabled { opacity: 0.35; cursor: default; }
 
 /* ── Connections: add button ── */
 .add-conn-btn {

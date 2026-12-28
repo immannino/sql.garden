@@ -66,6 +66,7 @@ export function usePersistenceWeb() {
       canvases: canvases.map(tab => ({
         id: tab.id,
         name: tab.name,
+        manualOrder: tab.manualOrder || undefined,
         nodes: tab.nodes.map(serializeNode),
       })),
     })
@@ -180,9 +181,9 @@ export function usePersistenceWeb() {
 
     // v2 multi-canvas format
     if (saved && typeof saved === 'object' && !Array.isArray(saved) && saved.version === 2) {
-      const tabs: Array<{ id: string; name: string; nodes: unknown[] }> = saved.canvases ?? []
+      const tabs: Array<{ id: string; name: string; manualOrder?: boolean; nodes: unknown[] }> = saved.canvases ?? []
       if (!tabs.length) return false
-      schemaStore.loadCanvases(tabs.map(t => ({ id: t.id, name: t.name })), saved.activeCanvasId ?? tabs[0].id)
+      schemaStore.loadCanvases(tabs.map(t => ({ id: t.id, name: t.name, manualOrder: t.manualOrder })), saved.activeCanvasId ?? tabs[0].id)
       const tables = await restoreTables(tabs.flatMap(t => (Array.isArray(t.nodes) ? t.nodes : [])))
       let total = 0
       for (const tab of tabs) {

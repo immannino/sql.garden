@@ -449,6 +449,23 @@ func buildExportCanvas(state workspace.State, explore []workspace.ExploreLayout,
 		}
 	}
 
+	// A canvas arranged in the sidebar keeps that order. Cards come out of the
+	// loop above split between tables and nodes, so the order is listed apart.
+	if active.ManualOrder {
+		exported := map[string]bool{}
+		for _, t := range cf.Tables {
+			exported[t.NodeID] = true
+		}
+		for _, a := range cf.Nodes {
+			exported[a.NodeID] = true
+		}
+		for _, n := range active.Nodes {
+			if id := nodeStr(n, "id"); exported[id] {
+				cf.Order = append(cf.Order, id)
+			}
+		}
+	}
+
 	// Clean up cross-node references so linked charts and exercise chains never
 	// point to omitted nodes, and linked charts don't carry stale inline SQL.
 	exportedIDs := map[string]bool{}

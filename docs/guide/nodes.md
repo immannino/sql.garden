@@ -101,6 +101,8 @@ A resizable container that sits behind nodes on the canvas to group related work
 
 A node belongs to the section containing its center point. When a node inside a section grows (from new query results, manual resizing, or **Fit to Content**), the section expands to keep it enclosed. Sections expand automatically and never shrink on their own. If an expanding section collides with another section, the neighboring section shifts out of the way along with its nodes. Undo reverts the entire layout change in one step.
 
+The **Layers** list shows each section as a folder of the cards inside it; dragging there sets the [document's order](/guide/document-view#card-order).
+
 ## Node actions
 
 Right-click any node to open its context menu (available actions depend on the node type and selection):

@@ -47,6 +47,7 @@ var (
 		"tables":  true,
 		"nodes":   true,
 		"explore": true,
+		"order":   true,
 	}
 
 	canvasTableKeys  = structJSONKeys(reflect.TypeOf(sampledata.Table{}))
@@ -297,6 +298,13 @@ func parseCanvas(raw []byte) (sampledata.CanvasFile, []workspace.CanvasAction, b
 	}
 
 	probs = append(probs, checkUnknownKeys(file, "", obj, canvasTopKeys)...)
+
+	// order: optional array of card ids
+	if oRaw, ok := obj["order"]; ok && !isJSONNull(oRaw) {
+		if err := json.Unmarshal(oRaw, &cf.Order); err != nil {
+			add("order must be an array of card ids")
+		}
+	}
 
 	// tables: optional array of Table
 	if tRaw, ok := obj["tables"]; ok && !isJSONNull(tRaw) {

@@ -452,6 +452,7 @@ async function exportReport() {
       title: canvasName,
       subtitle: workspace.value?.name,
       nodes,
+      manualOrder: schemaStore.manualOrder,
       results,
       charts: captured,
       generatedAt: new Date(),

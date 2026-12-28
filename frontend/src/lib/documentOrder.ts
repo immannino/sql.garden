@@ -12,11 +12,11 @@ export type DocumentRunnableNode = QueryNode | ChartNode | TestNode
 
 /**
  * Cards for Document view in reading order (sections with their members, and
- * loose nodes around them). Nodes at the same coordinates keep their array
- * order (canvas.yml `order:`).
+ * loose nodes around them). With `manual`, in array order (canvas.yml
+ * `order:`); otherwise by position, ties keeping array order.
  */
-export function documentOutline(nodes: readonly CanvasNode[]): DocumentSection[] {
-  return reportOutline(nodes)
+export function documentOutline(nodes: readonly CanvasNode[], manual = false): DocumentSection[] {
+  return reportOutline(nodes, manual)
 }
 
 /**
@@ -53,11 +53,11 @@ export function appendPosition(nodes: readonly CanvasNode[]): { x: number; y: nu
  * so only queries, inline charts, data-linked charts, and tests are listed.
  * Ingest nodes write data and are excluded.
  */
-export function documentRunnableNodes(nodes: readonly CanvasNode[]): DocumentRunnableNode[] {
+export function documentRunnableNodes(nodes: readonly CanvasNode[], manual = false): DocumentRunnableNode[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const out: DocumentRunnableNode[] = []
 
-  for (const block of documentOutline(nodes)) {
+  for (const block of documentOutline(nodes, manual)) {
     for (const n of block.nodes) {
       if (n.kind === 'query' || n.kind === 'test') {
         if (n.sql.trim()) out.push(n)
@@ -84,13 +84,13 @@ export function isRunnableReadOnly(node: DocumentRunnableNode, nodes: readonly C
 }
 
 /** Splits runnable nodes (in document order) into read-only ones to run and writes to skip. */
-export function partitionReadOnly(nodes: readonly CanvasNode[]): {
+export function partitionReadOnly(nodes: readonly CanvasNode[], manual = false): {
   toRun: DocumentRunnableNode[]
   skipped: DocumentRunnableNode[]
 } {
   const toRun: DocumentRunnableNode[] = []
   const skipped: DocumentRunnableNode[] = []
-  for (const n of documentRunnableNodes(nodes)) {
+  for (const n of documentRunnableNodes(nodes, manual)) {
     if (isRunnableReadOnly(n, nodes)) toRun.push(n)
     else skipped.push(n)
   }

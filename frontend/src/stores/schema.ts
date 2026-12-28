@@ -1,4 +1,8 @@
 import type { Connection } from '../lib/connection'
+import { getNodeCanvasBounds } from '../lib/canvasGeometry'
+import { appendPosition, documentOutline } from '../lib/documentOrder'
+import { planMove, type OutlineTarget } from '../lib/outline'
+import { growSections, sectionMembership, SECTION_PAD } from '../lib/sectionGrow'
 import { defineStore } from 'pinia'
 import { ref, computed, toRaw } from 'vue'
 
@@ -276,6 +280,8 @@ export interface CanvasTab {
   id: string
   name: string
   nodes: CanvasNode[]
+  /** The sidebar order was arranged by hand; otherwise the document follows the layout. */
+  manualOrder?: boolean
 }
 
 const PALETTE = [
@@ -284,6 +290,9 @@ const PALETTE = [
 ]
 
 let colorCursor = 0
+
+/** Room left above the first card put into an empty section, for its title. */
+const SECTION_HEADER = 48
 
 function nextColor(override?: string): string {
   return override ?? PALETTE[colorCursor++ % PALETTE.length]
@@ -298,6 +307,7 @@ export const useSchemaStore = defineStore('schema', () => {
   const canvases      = computed(() => _canvases.value)
   const activeCanvasId = computed(() => _activeId.value)
   const _activeCanvas = computed(() => _canvases.value.find(c => c.id === _activeId.value) ?? _canvases.value[0])
+  const manualOrder = computed(() => !!_activeCanvas.value.manualOrder)
 
   // Writable computed — all existing node mutations work unchanged
   const nodes = computed({
@@ -374,8 +384,8 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   // Called by persistence layer before filling nodes per-canvas
-  function loadCanvases(tabs: Array<{ id: string; name: string }>, activeId: string) {
-    _canvases.value = tabs.map(t => ({ id: t.id, name: t.name, nodes: [] }))
+  function loadCanvases(tabs: Array<{ id: string; name: string; manualOrder?: boolean }>, activeId: string) {
+    _canvases.value = tabs.map(t => ({ id: t.id, name: t.name, nodes: [], manualOrder: !!t.manualOrder }))
     _activeId.value = tabs.find(t => t.id === activeId) ? activeId : (tabs[0]?.id ?? 'tab_1')
     _viewports.value = {}
     _undoStack.value = []
@@ -384,8 +394,9 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   // ── Undo / Redo ────────────────────────────────────────────────────────────
-  const _undoStack = ref<string[]>([])
-  const _redoStack = ref<string[]>([])
+  interface HistoryEntry { nodes: string; manualOrder: boolean }
+  const _undoStack = ref<HistoryEntry[]>([])
+  const _redoStack = ref<HistoryEntry[]>([])
   const MAX_HISTORY = 60
 
   // Read through toRaw: stringifying the reactive array goes through a proxy
@@ -394,8 +405,15 @@ export const useSchemaStore = defineStore('schema', () => {
     return JSON.stringify(toRaw(nodes.value))
   }
 
+  const current = (): HistoryEntry => ({ nodes: serializeNodes(), manualOrder: manualOrder.value })
+
+  function restore(entry: HistoryEntry) {
+    nodes.value = JSON.parse(entry.nodes)
+    _activeCanvas.value.manualOrder = entry.manualOrder
+  }
+
   function snapshot() {
-    _undoStack.value.push(serializeNodes())
+    _undoStack.value.push(current())
     if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
     _redoStack.value = []
   }
@@ -403,15 +421,15 @@ export const useSchemaStore = defineStore('schema', () => {
   function undo() {
     const prev = _undoStack.value.pop()
     if (prev === undefined) return
-    _redoStack.value.push(serializeNodes())
-    nodes.value = JSON.parse(prev)
+    _redoStack.value.push(current())
+    restore(prev)
   }
 
   function redo() {
     const next = _redoStack.value.pop()
     if (next === undefined) return
-    _undoStack.value.push(serializeNodes())
-    nodes.value = JSON.parse(next)
+    _undoStack.value.push(current())
+    restore(next)
   }
 
   /**
@@ -430,7 +448,7 @@ export const useSchemaStore = defineStore('schema', () => {
 
   /** Makes `nodesJson` (a serializeNodes() result) the next undo step. */
   function pushUndoState(nodesJson: string) {
-    _undoStack.value.push(nodesJson)
+    _undoStack.value.push({ nodes: nodesJson, manualOrder: manualOrder.value })
     if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
     _redoStack.value = []
   }
@@ -465,7 +483,11 @@ export const useSchemaStore = defineStore('schema', () => {
   function addSection(node: Omit<SectionNode, 'kind' | 'color'> & { color?: string }) {
     if (nodes.value.some((n) => n.id === node.id)) return
     snapshot()
-    nodes.value.unshift({ kind: 'section', ...node, color: nextColor(node.color) })
+    const section: SectionNode = { kind: 'section', ...node, color: nextColor(node.color) }
+    // On an arranged canvas the array is the document's order, so a new section
+    // goes last (and a restored one stays where it was).
+    if (manualOrder.value) nodes.value.push(section)
+    else nodes.value.unshift(section)
   }
 
   function addDataNode(node: Omit<DataNode, 'kind' | 'color'> & { color?: string }) {
@@ -534,6 +556,41 @@ export const useSchemaStore = defineStore('schema', () => {
     if (!nodes.value.some((n) => gone.has(n.id))) return
     snapshot()
     nodes.value = nodes.value.filter((n) => !gone.has(n.id))
+  }
+
+  /**
+   * Moves a card or section in the sidebar outline. The first move fixes the
+   * order as it stands, so the document stops following the layout. A card
+   * moved into or out of a section also moves on the canvas, since a section
+   * holds whatever lies inside it.
+   */
+  function arrange(dragId: string, target: OutlineTarget) {
+    const move = planMove(documentOutline(nodes.value, manualOrder.value), dragId, target)
+    if (!move) return
+    snapshot()
+    const membership = sectionMembership(nodes.value)
+    nodes.value = move.nodes
+    _activeCanvas.value.manualOrder = true
+    const node = nodes.value.find((n) => n.id === dragId)!
+    if (move.leaves) {
+      Object.assign(node, appendPosition(nodes.value.filter((n) => n.id !== dragId)))
+    } else if (move.joins) {
+      const section = nodes.value.find((n): n is SectionNode => n.id === move.joins)!
+      for (const [id, ids] of membership) membership.set(id, ids.filter((x) => x !== dragId))
+      const members = membership.get(section.id) ?? []
+      const bottoms = nodes.value
+        .filter((n) => members.includes(n.id))
+        .map((n) => { const b = getNodeCanvasBounds(n); return b.y + b.h })
+      node.x = section.x + SECTION_PAD
+      node.y = bottoms.length ? Math.max(...bottoms) + SECTION_PAD : section.y + SECTION_HEADER
+      membership.set(section.id, [...members, dragId])
+      const grown = growSections(nodes.value, membership)
+      updatePositions(grown.positions)
+      for (const n of nodes.value) {
+        const size = grown.sizes.get(n.id)
+        if (size && n.kind === 'section') Object.assign(n, size)
+      }
+    }
   }
 
   function moveNodeToIndex(id: string, toStoreIndex: number) {
@@ -738,7 +795,7 @@ export const useSchemaStore = defineStore('schema', () => {
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     onNodeCanvas, addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
-    moveNodeToIndex, bringToFront, sendToBack,
+    moveNodeToIndex, arrange, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
     snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
