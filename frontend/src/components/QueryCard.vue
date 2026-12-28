@@ -24,7 +24,7 @@ import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import SqlEditor from './SqlEditor.vue'
 import { useSchemaCompletions } from '../composables/useSchemaCompletions'
 import NodeColorPicker from './NodeColorPicker.vue'
-import { classifyColumnType } from '../lib/columnType'
+import ResultsTable from './ResultsTable.vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import { usePrefs, RESULTS_SPLIT_DEFAULT } from '../composables/usePrefs'
 import { splitFromPointer, clampSplit } from '../lib/splitPane'
@@ -105,6 +105,8 @@ function onFullscreenKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     // If focus is inside CodeMirror, let it handle ESC first (e.g. dismiss autocomplete)
     if ((e.target as HTMLElement).closest('.cm-editor')) return
+    // Let open results column menu or focused filter input consume Escape first
+    if (document.querySelector('.rt-columns-menu') || (e.target as HTMLElement).closest('.rt-filter-input')) return
     e.preventDefault()
     e.stopImmediatePropagation()
     isFullscreen.value = false
@@ -148,11 +150,9 @@ const resultRowCount = computed(() => {
 })
 
 const TABLE_DISPLAY_CAP = 500
-const displayRows = computed(() => nodeResult.value?.rows.slice(0, TABLE_DISPLAY_CAP) ?? [])
 /** True row count — rows may hold only the first RESULT_ROW_LIMIT. */
 const totalRows = computed(() => nodeResult.value ? (nodeResult.value.totalRows ?? nodeResult.value.rows.length) : 0)
 const totalLabel = computed(() => rowCountLabel(totalRows.value, nodeResult.value?.more))
-const isCapped = computed(() => totalRows.value > TABLE_DISPLAY_CAP)
 
 // ── View mode ─────────────────────────────────────────────────────────────────
 const isCollapsed = computed(() => props.node.viewMode === 'collapsed')
@@ -710,54 +710,51 @@ onUnmounted(() => {
 
     <!-- Results -->
     <div v-show="activeTab === 'results'" class="card-results" :style="{ height: `${node.h ?? 84}px` }" @mousedown.stop>
-      <!-- Export bar -->
-      <div v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error" class="export-bar">
-        <span class="export-count">{{ totalLabel }} rows</span>
-        <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
-        <template v-if="!exportPending && !isExporting">
-          <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
+      <ResultsTable
+        v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error && nodeResult.rows.length"
+        :state-key="`card:${node.id}`"
+        :columns="nodeResult.columns"
+        :column-types="nodeResult.columnTypes"
+        :rows="nodeResult.rows"
+        :total-rows="totalRows"
+        :more="nodeResult.more"
+        :truncated="nodeResult.truncated"
+        :max-display-rows="TABLE_DISPLAY_CAP"
+        export-hint
+      >
+        <template #toolbar-left>
+          <span class="export-count">{{ totalLabel }} rows</span>
+          <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
         </template>
-        <span v-else-if="isExporting" class="export-status">Exporting…</span>
-      </div>
-      <!-- Limit confirmation -->
-      <div v-if="exportPending" class="export-confirm" @mousedown.stop>
-        <span>{{ totalLabel }} rows (limited). Export anyway?</span>
-        <button class="export-confirm-btn" @click.stop="exportCurrent(exportPending!)">Export {{ totalLabel }}</button>
-        <button class="export-confirm-btn accent" @click.stop="exportWithoutLimit">Re-run without LIMIT</button>
-        <button class="export-dismiss" @click.stop="exportPending = null">✕</button>
-      </div>
-      <div v-if="exportError" class="export-error-msg" @mousedown.stop>{{ exportError }} <button @click.stop="exportError = null">✕</button></div>
-
-      <template v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error && nodeResult.rows.length">
-        <div class="results-scroll">
-          <table class="mini-table">
-            <thead>
-              <tr>
-                <th v-for="(col, i) in nodeResult.columns" :key="col">
-                  <span class="col-name">{{ col }}</span>
-                  <span
-                    class="col-type-badge"
-                    :class="`type-${classifyColumnType(nodeResult.columnTypes?.[i]).category}`"
-                  >{{ classifyColumnType(nodeResult.columnTypes?.[i]).label }}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, i) in displayRows" :key="i">
-                <td v-for="col in nodeResult.columns" :key="col" :class="{ 'is-null': row[col] == null }">
-                  {{ row[col] == null ? 'NULL' : String(row[col]) }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <template #toolbar-right>
+          <template v-if="!exportPending && !isExporting">
+            <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
+          </template>
+          <span v-else-if="isExporting" class="export-status">Exporting…</span>
+        </template>
+        <template #below-toolbar>
+          <div v-if="exportPending" class="export-confirm" @mousedown.stop>
+            <span>{{ totalLabel }} rows (limited). Export anyway?</span>
+            <button class="export-confirm-btn" @click.stop="exportCurrent(exportPending!)">Export {{ totalLabel }}</button>
+            <button class="export-confirm-btn accent" @click.stop="exportWithoutLimit">Re-run without LIMIT</button>
+            <button class="export-dismiss" @click.stop="exportPending = null">✕</button>
+          </div>
+          <div v-if="exportError" class="export-error-msg" @mousedown.stop>{{ exportError }} <button @click.stop="exportError = null">✕</button></div>
+        </template>
+      </ResultsTable>
+      <template v-else-if="nodeResult && !nodeResult.isRunning && !nodeResult.error && !nodeResult.rows.length">
+        <div class="export-bar">
+          <span class="export-count">{{ totalLabel }} rows</span>
+          <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
+          <template v-if="!exportPending && !isExporting">
+            <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
+          </template>
+          <span v-else-if="isExporting" class="export-status">Exporting…</span>
         </div>
-        <div v-if="isCapped" class="results-cap-notice">
-          Showing {{ TABLE_DISPLAY_CAP.toLocaleString() }} of {{ totalLabel }} rows — export for full data
-        </div>
+        <div class="results-state">No rows returned</div>
       </template>
       <div v-else-if="nodeResult?.isRunning" class="results-state">Running…</div>
       <div v-else-if="nodeResult?.error" class="results-state results-error">{{ nodeResult.error }}</div>
-      <div v-else-if="nodeResult && !nodeResult.rows.length" class="results-state">No rows returned</div>
       <div v-else class="results-state">Run to see results</div>
     </div>
 
@@ -982,48 +979,51 @@ onUnmounted(() => {
 
             <!-- Results content -->
             <div v-show="fsResultsTab === 'results'" class="qf-pane-content">
-              <div v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error" class="export-bar">
-                <span class="export-count">{{ totalLabel }} rows</span>
-                <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
-                <template v-if="!exportPending && !isExporting">
-                  <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
+              <ResultsTable
+                v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error && nodeResult.rows.length"
+                :state-key="`card:${node.id}`"
+                :columns="nodeResult.columns"
+                :column-types="nodeResult.columnTypes"
+                :rows="nodeResult.rows"
+                :total-rows="totalRows"
+                :more="nodeResult.more"
+                :truncated="nodeResult.truncated"
+                :max-display-rows="TABLE_DISPLAY_CAP"
+                export-hint
+              >
+                <template #toolbar-left>
+                  <span class="export-count">{{ totalLabel }} rows</span>
+                  <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
                 </template>
-                <span v-else-if="isExporting" class="export-status">Exporting…</span>
-              </div>
-              <div v-if="exportPending" class="export-confirm">
-                <span>{{ totalLabel }} rows (limited). Export anyway?</span>
-                <button class="export-confirm-btn" @click.stop="exportCurrent(exportPending!)">Export {{ totalLabel }}</button>
-                <button class="export-confirm-btn accent" @click.stop="exportWithoutLimit">Re-run without LIMIT</button>
-                <button class="export-dismiss" @click.stop="exportPending = null">✕</button>
-              </div>
-              <div v-if="exportError" class="export-error-msg">{{ exportError }} <button @click.stop="exportError = null">✕</button></div>
-              <template v-if="nodeResult && !nodeResult.isRunning && !nodeResult.error && nodeResult.rows.length">
-                <div class="results-scroll">
-                  <table class="mini-table">
-                    <thead>
-                      <tr>
-                        <th v-for="(col, i) in nodeResult.columns" :key="col">
-                          <span class="col-name">{{ col }}</span>
-                          <span class="col-type-badge" :class="`type-${classifyColumnType(nodeResult.columnTypes?.[i]).category}`">{{ classifyColumnType(nodeResult.columnTypes?.[i]).label }}</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr v-for="(row, ri) in displayRows" :key="ri">
-                        <td v-for="col in nodeResult.columns" :key="col" :class="{ 'is-null': row[col] == null }">
-                          {{ row[col] == null ? 'NULL' : String(row[col]) }}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
+                <template #toolbar-right>
+                  <template v-if="!exportPending && !isExporting">
+                    <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
+                  </template>
+                  <span v-else-if="isExporting" class="export-status">Exporting…</span>
+                </template>
+                <template #below-toolbar>
+                  <div v-if="exportPending" class="export-confirm">
+                    <span>{{ totalLabel }} rows (limited). Export anyway?</span>
+                    <button class="export-confirm-btn" @click.stop="exportCurrent(exportPending!)">Export {{ totalLabel }}</button>
+                    <button class="export-confirm-btn accent" @click.stop="exportWithoutLimit">Re-run without LIMIT</button>
+                    <button class="export-dismiss" @click.stop="exportPending = null">✕</button>
+                  </div>
+                  <div v-if="exportError" class="export-error-msg">{{ exportError }} <button @click.stop="exportError = null">✕</button></div>
+                </template>
+              </ResultsTable>
+              <template v-else-if="nodeResult && !nodeResult.isRunning && !nodeResult.error && !nodeResult.rows.length">
+                <div class="export-bar">
+                  <span class="export-count">{{ totalLabel }} rows</span>
+                  <span v-if="hasLimitInSql" class="export-limit-warn" title="SQL has a LIMIT — result may be partial">⚠ LIMIT</span>
+                  <template v-if="!exportPending && !isExporting">
+                    <button v-for="fmt in (['csv','tsv','json','md'] as const)" :key="fmt" class="export-fmt-btn" @click.stop="onExportClick(fmt)">{{ fmt.toUpperCase() }}</button>
+                  </template>
+                  <span v-else-if="isExporting" class="export-status">Exporting…</span>
                 </div>
-                <div v-if="isCapped" class="results-cap-notice">
-                  Showing {{ TABLE_DISPLAY_CAP.toLocaleString() }} of {{ totalLabel }} rows — export for full data
-                </div>
+                <div class="results-state">No rows returned</div>
               </template>
               <div v-else-if="nodeResult?.isRunning" class="results-state">Running…</div>
               <div v-else-if="nodeResult?.error" class="results-state results-error">{{ nodeResult.error }}</div>
-              <div v-else-if="nodeResult && !nodeResult.rows.length" class="results-state">No rows returned</div>
               <div v-else class="results-state">Run to see results</div>
             </div>
 
@@ -1362,71 +1362,6 @@ onUnmounted(() => {
   min-height: 60px;
 }
 
-.results-scroll {
-  flex: 1;
-  overflow: auto;
-  height: 100%;
-}
-
-.mini-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 10.5px;
-  font-family: var(--font-mono);
-}
-
-.mini-table thead th {
-  position: sticky;
-  top: 0;
-  background: var(--surface-2);
-  color: var(--text-muted);
-  font-size: 9.5px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 3px 8px;
-  text-align: left;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-
-.mini-table thead th .col-name { margin-right: 4px; }
-
-.col-type-badge {
-  display: inline-block;
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  padding: 1px 3px;
-  border-radius: 3px;
-  vertical-align: middle;
-  opacity: 0.85;
-}
-.type-int   { background: #1e3a5f; color: #7eb8f7; }
-.type-float { background: #1e3a40; color: #6dd5c8; }
-.type-text  { background: #2d2d1e; color: #d4c97a; }
-.type-bool  { background: #2a1e3a; color: #c084f5; }
-.type-date  { background: #1e3a28; color: #6dcc8a; }
-.type-other { background: var(--surface-1); color: var(--text-muted); }
-
-.mini-table tbody tr:hover td { background: var(--surface-1); }
-
-.mini-table tbody td {
-  padding: 2.5px 8px;
-  color: var(--text-primary);
-  border-bottom: 1px solid var(--surface-2);
-  max-width: 160px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  user-select: text;
-}
-
-.mini-table tbody td.is-null {
-  color: var(--text-muted);
-  font-style: italic;
-}
-
 .results-state {
   flex: 1;
   display: flex;
@@ -1440,16 +1375,6 @@ onUnmounted(() => {
 }
 
 .results-error { color: var(--error); font-style: normal; }
-
-.results-cap-notice {
-  flex-shrink: 0;
-  padding: 4px 10px;
-  font-size: 10px;
-  color: var(--text-muted);
-  background: var(--surface-0);
-  border-top: 1px solid var(--border);
-  text-align: center;
-}
 
 /* ── Footer ──────────────────────────────────────────────────────────────── */
 .card-footer {
@@ -1612,6 +1537,10 @@ onUnmounted(() => {
   font-size: 10px;
   font-family: var(--font-mono);
   color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.export-bar .export-count {
   flex: 1;
 }
 

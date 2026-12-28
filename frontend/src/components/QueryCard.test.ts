@@ -17,6 +17,7 @@ const { default: QueryCard } = await import('./QueryCard.vue')
 const { useSchemaStore } = await import('../stores/schema')
 const { useQueryResults } = await import('../composables/useQueryResults')
 const { loadParams, paramValues, setParamValue } = await import('../composables/useParams')
+const { clearResultsTableState } = await import('../lib/resultsTable')
 
 describe('QueryCard', () => {
   beforeEach(() => {
@@ -24,6 +25,7 @@ describe('QueryCard', () => {
     vi.clearAllMocks()
     localStorage.clear()
     loadParams('qcard-test')
+    clearResultsTableState()
   })
 
   it('migrates params on rename and updates DuckDB view on restoreHistory', async () => {
@@ -82,6 +84,51 @@ describe('QueryCard', () => {
     await flushPromises()
     expect(query).toHaveBeenCalledWith('-- param: n int\nSELECT 5 AS v')
     expect(exportData).toHaveBeenCalledWith('csv', ['n'], [{ n: 1 }], 'q_exp')
+    w.unmount()
+  })
+
+  it('shares results sort/hidden view state between inline Results tab and fullscreen, while exports include all columns', async () => {
+    const store = useSchemaStore()
+    store.addQueryNode({
+      id: 'q_grid',
+      name: 'q_grid',
+      x: 0,
+      y: 0,
+      sql: 'SELECT a, b FROM t',
+      isView: false,
+    })
+    useQueryResults().setResult('q_grid', {
+      columns: ['a', 'b'],
+      columnTypes: ['INTEGER', 'VARCHAR'],
+      rows: [{ a: 10, b: 'ten' }, { a: 2, b: 'two' }],
+      totalRows: 2,
+      truncated: false,
+      error: null,
+      isRunning: false,
+    })
+    const node = store.nodes[0] as QueryNode
+    const w = mount(QueryCard, { props: { node }, global: { stubs: { teleport: true } } })
+
+    // Inline Results tab: sort ascending by `a` and hide column `b`
+    await w.findAll('.card-tab').find((b) => b.text().includes('Results'))!.trigger('click')
+    await w.find('.card-results button.rt-sort-btn').trigger('click')
+    expect(w.findAll('.card-results tbody tr').map((tr) => tr.find('td').text())).toEqual(['2', '10'])
+
+    await w.find('.card-results button.rt-eye-btn').trigger('click')
+    const checkboxes = w.findAll('.rt-columns-menu input[type="checkbox"]')
+    await checkboxes[1].setValue(false)
+    expect(w.findAll('.card-results thead .col-name').map((c) => c.text())).toEqual(['a'])
+
+    // Open fullscreen: same sorted order & hidden column are active
+    await w.find('.expand-btn').trigger('click')
+    expect(w.findAll('.qf-overlay thead .col-name').map((c) => c.text())).toEqual(['a'])
+    expect(w.findAll('.qf-overlay tbody tr').map((tr) => tr.find('td').text())).toEqual(['2', '10'])
+
+    // Export still exports ALL columns (both a and b)
+    await w.findAll('.qf-overlay .export-fmt-btn').find((b) => b.text() === 'CSV')!.trigger('click')
+    await flushPromises()
+    expect(exportData).toHaveBeenCalledWith('csv', ['a', 'b'], [{ a: 10, b: 'ten' }, { a: 2, b: 'two' }], 'q_grid')
+
     w.unmount()
   })
 })
