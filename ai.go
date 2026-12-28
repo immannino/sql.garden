@@ -113,6 +113,7 @@ type AISettings struct {
 	UserPrompt string `json:"userPrompt"`
 	// AllowChanges is set for one message by SendAIMessage, never saved.
 	AllowChanges bool `json:"-"`
+	steps        *[]AIStep
 }
 
 type AIChatMessage struct {
@@ -180,6 +181,15 @@ type CanvasAction struct {
 type AIResponse struct {
 	Content       string         `json:"content"`
 	CanvasActions []CanvasAction `json:"canvasActions"`
+	// Steps are the tools the assistant used, in order.
+	Steps []AIStep `json:"steps"`
+}
+
+// AIStep is one tool the assistant used, so the user can see what it did.
+type AIStep struct {
+	Tool  string `json:"tool"`
+	SQL   string `json:"sql,omitempty"`
+	Error string `json:"error,omitempty"`
 }
 
 // ── Settings persistence ──────────────────────────────────────────────────────
@@ -235,18 +245,23 @@ func (a *App) SendAIMessage(ctx context.Context, history []AIChatMessage, allowC
 		return AIResponse{}, fmt.Errorf("API key not configured")
 	}
 	settings.AllowChanges = allowChanges
+	steps := []AIStep{}
+	settings.steps = &steps
 
 	sysPrompt := AISystemPrompt
 	if strings.TrimSpace(settings.UserPrompt) != "" {
 		sysPrompt += "\n\n## Additional context from user\n" + settings.UserPrompt
 	}
 
+	var resp AIResponse
 	switch strings.ToLower(settings.Provider) {
 	case "openai":
-		return a.runOpenAILoop(ctx, settings, sysPrompt, history)
+		resp, err = a.runOpenAILoop(ctx, settings, sysPrompt, history)
 	default:
-		return a.runAnthropicLoop(ctx, settings, sysPrompt, history)
+		resp, err = a.runAnthropicLoop(ctx, settings, sysPrompt, history)
 	}
+	resp.Steps = steps
+	return resp, err
 }
 
 // ── Tool execution ────────────────────────────────────────────────────────────
@@ -1453,7 +1468,7 @@ func (a *App) runAnthropicLoop(ctx context.Context, s AISettings, sysPrompt stri
 				}
 			}
 			if result == "" {
-				result = a.execAITool(ctx, s.AllowChanges, blk.Name, input, &canvasActions)
+				result = a.execAITool(ctx, s, blk.Name, input, &canvasActions)
 			}
 			results = append(results, anthropicBlock{
 				Type:      "tool_result",
@@ -1608,7 +1623,7 @@ func (a *App) runOpenAILoop(ctx context.Context, s AISettings, sysPrompt string,
 				}
 			}
 			if result == "" {
-				result = a.execAITool(ctx, s.AllowChanges, tc.Function.Name, input, &canvasActions)
+				result = a.execAITool(ctx, s, tc.Function.Name, input, &canvasActions)
 			}
 			msgs = append(msgs, openAIMsg{
 				Role:       "tool",

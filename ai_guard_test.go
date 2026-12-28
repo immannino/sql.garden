@@ -90,7 +90,7 @@ func TestAssistantToolsNeedAllowChanges(t *testing.T) {
 	}
 	for _, c := range refused {
 		var actions []CanvasAction
-		got := a.execAITool(bg, false, c.tool, c.input, &actions)
+		got := a.execAITool(bg, AISettings{}, c.tool, c.input, &actions)
 		if err := a.checkAITool(bg, c.tool, c.input); err == nil || len(actions) != 0 {
 			t.Errorf("%s %v was allowed: %s", c.tool, c.input, got)
 		}
@@ -100,13 +100,26 @@ func TestAssistantToolsNeedAllowChanges(t *testing.T) {
 	}
 
 	var actions []CanvasAction
-	a.execAITool(bg, false, "add_query_node", map[string]any{"name": "q", "sql": "SELECT 1"}, &actions)
-	a.execAITool(bg, false, "add_markdown_node", map[string]any{"name": "n", "content": "Totals are **up**, x < 3"}, &actions)
+	a.execAITool(bg, AISettings{}, "add_query_node", map[string]any{"name": "q", "sql": "SELECT 1"}, &actions)
+	a.execAITool(bg, AISettings{}, "add_markdown_node", map[string]any{"name": "n", "content": "Totals are **up**, x < 3"}, &actions)
 	if len(actions) != 2 {
 		t.Errorf("reading tools added %d cards, want 2", len(actions))
 	}
-	a.execAITool(bg, true, "run_query", map[string]any{"sql": "CREATE TABLE made (i INTEGER)"}, &actions)
+	a.execAITool(bg, AISettings{AllowChanges: true}, "run_query", map[string]any{"sql": "CREATE TABLE made (i INTEGER)"}, &actions)
 	if _, err := a.sess(bg).duck.Exec(`SELECT * FROM made`); err != nil {
 		t.Errorf("with changes allowed the query didn't run: %v", err)
+	}
+}
+
+func TestAssistantRecordsItsSteps(t *testing.T) {
+	a := newTestApp(t)
+	var steps []AIStep
+	var actions []CanvasAction
+	s := AISettings{steps: &steps}
+	a.execAITool(context.Background(), s, "run_query", map[string]any{"sql": "SELECT 1"}, &actions)
+	a.execAITool(context.Background(), s, "run_query", map[string]any{"sql": "SELECT * FROM missing"}, &actions)
+	a.execAITool(context.Background(), s, "clear_canvas", nil, &actions)
+	if len(steps) != 3 || steps[0].SQL != "SELECT 1" || steps[0].Error != "" || steps[1].Error == "" || steps[2].Error != "refused: clear_canvas changes things" {
+		t.Errorf("steps = %+v", steps)
 	}
 }

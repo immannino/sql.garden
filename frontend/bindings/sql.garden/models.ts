@@ -16,6 +16,11 @@ export interface AIChatMessage {
 export interface AIResponse {
     "content": string;
     "canvasActions": CanvasAction[] | null;
+
+    /**
+     * Steps are the tools the assistant used, in order.
+     */
+    "steps": AIStep[] | null;
 }
 
 export interface AISettings {
@@ -28,6 +33,15 @@ export interface AISettings {
     "apiKey": string;
     "model": string;
     "userPrompt": string;
+}
+
+/**
+ * AIStep is one tool the assistant used, so the user can see what it did.
+ */
+export interface AIStep {
+    "tool": string;
+    "sql"?: string;
+    "error"?: string;
 }
 
 export interface AppSettings {

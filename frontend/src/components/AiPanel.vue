@@ -51,6 +51,12 @@ watch(() => store.settings.provider, (p) => {
   }
 })
 
+/** Puts a query the assistant ran on the canvas as a card. */
+function addQuery(sql: string) {
+  const id = `ai_query_${Date.now()}`
+  emit('canvasAction', { type: 'query', nodeId: id, name: id, sql } as main.CanvasAction)
+}
+
 async function send() {
   const text = inputText.value.trim()
   if (!text || store.thinking) return
@@ -231,22 +237,20 @@ onMounted(scrollToBottom)
             <div v-if="msg.error" class="msg-error">{{ msg.error }}</div>
             <div v-else-if="msg.content" class="msg-content">{{ msg.content }}</div>
 
-            <!-- Canvas action cards -->
-            <div
-              v-for="(action, j) in msg.canvasActions"
-              :key="j"
-              class="action-card"
-              :class="'action-' + action.type"
-            >
-              <div class="action-header">
-                <span class="action-kind">{{ action.type === 'chart' ? 'Chart' : 'Query' }}</span>
-                <span class="action-name">{{ action.name }}</span>
+            <!-- What it did -->
+            <details v-if="msg.steps?.length" class="steps" open>
+              <summary>{{ msg.steps.length }} {{ msg.steps.length === 1 ? 'step' : 'steps' }}</summary>
+              <div v-for="(step, j) in msg.steps" :key="j" class="action-card">
+                <div class="action-header">
+                  <span class="action-name">{{ step.tool.replaceAll('_', ' ') }}</span>
+                </div>
+                <pre v-if="step.sql" class="action-sql">{{ step.sql }}</pre>
+                <div v-if="step.error" class="msg-error">{{ step.error }}</div>
+                <button v-else-if="step.tool === 'run_query' && step.sql" class="action-add-btn" @click="addQuery(step.sql)">
+                  + Add to canvas
+                </button>
               </div>
-              <pre class="action-sql">{{ action.sql }}</pre>
-              <button class="action-add-btn" @click="emit('canvasAction', action)">
-                + Add to canvas
-              </button>
-            </div>
+            </details>
           </div>
 
           <div v-if="store.thinking" class="ai-msg assistant ai-thinking">
@@ -489,12 +493,6 @@ onMounted(scrollToBottom)
   display: flex; align-items: center; gap: 6px;
   padding: 5px 8px; background: var(--surface-2);
 }
-.action-kind {
-  font-size: 9px; font-weight: 700; letter-spacing: 0.04em;
-  padding: 1px 4px; border-radius: 3px;
-  background: rgba(99,102,241,0.15); color: #818cf8;
-}
-.action-chart .action-kind { background: rgba(245,158,11,0.15); color: #fbbf24; }
 .action-name { font-size: 11.5px; font-weight: 600; color: var(--text-primary); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .action-sql {
   margin: 0; padding: 6px 8px;
@@ -544,6 +542,8 @@ onMounted(scrollToBottom)
 .ai-send:hover:not(:disabled) { opacity: 0.88; }
 .ai-send:disabled { opacity: 0.35; cursor: default; }
 
+.steps { display: flex; flex-direction: column; gap: 4px; }
+.steps summary { font-size: 10.5px; color: var(--text-muted); cursor: pointer; }
 .ai-allow {
   display: flex; align-items: center; gap: 4px;
   font-size: 10.5px; color: var(--text-muted); cursor: pointer;
