@@ -121,9 +121,23 @@ Right-click any node to open its context menu (available actions depend on the n
 - **Copy to "…":** Copy selected nodes to another canvas tab.
 - **Bring to Front** / **Send to Back:** Change stacking order.
 - **Export node…:** Save the selected node(s) as a `.sql.garden.json` bundle.
-- **Delete** (`Backspace`): Remove the node from the canvas (does not drop the underlying DuckDB table).
+- **Delete** (`Backspace`): Remove what's selected. See [deleting and undo](#deleting-and-undo).
 
 Double-click a node's title to rename it, or click the header color swatch to set its accent color. To export data as CSV, TSV, JSON, or Markdown, use a query node's **Results** tab or a chart node's **Export** menu.
+
+## Deleting and undo
+
+Deleting one card from the canvas happens at once. sql.garden asks first when you delete several, a table, or anything from Document view or from the Layers menu, and **Enter** confirms. Deleting a table also drops its data. Removing a saved connection asks too, and can't be undone.
+
+**⌘Z** / **Ctrl+Z** undoes and **⇧⌘Z** / **Ctrl+Shift+Z** redoes, across the whole app: adding, deleting, moving, resizing, grouping, renaming, recolouring and collapsing cards, and adding, duplicating, renaming and closing canvas tabs, as well as closing Explore tabs. If the change was on another canvas, undo takes you there. While you're typing in an editor, undo applies to the text.
+
+Undo doesn't bring back a deleted table's data, or rename a table, view or server table back. History starts fresh when you reopen the app or switch workspaces.
+
+## Canvas tabs
+
+Right-click a tab to **Rename**, **Duplicate**, export or close it. A duplicate has its own copy of every card, so you can rearrange it or write a different document without touching the original. Both copies read the same tables.
+
+Closing a tab takes two steps: click **×**, then the red **Close** (or press **Enter**). **Escape** or clicking elsewhere keeps the tab.
 
 ## Export a report
 

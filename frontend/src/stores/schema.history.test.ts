@@ -7,18 +7,89 @@ const note = (id: string) => ({ id, name: id, x: 0, y: 0, content: '' })
 beforeEach(() => setActivePinia(createPinia()))
 
 describe('undo across canvases', () => {
-  it('leaves this canvas\'s history alone when a card is added to another', () => {
+  it('is one history: undo goes back to the canvas that changed', () => {
     const s = useSchemaStore()
     s.loadCanvases([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], 'b')
     s.addMarkdownNode(note('b1'))
     s.switchCanvas('a')
     s.addMarkdownNode(note('a1'))
     s.addNodeToCanvas('b', () => s.addMarkdownNode(note('b2')))
+    expect(s.nextUndoCanvas()).toBe('b')
     s.undo()
-    expect(s.nodes).toEqual([])
+    expect([s.activeCanvasId, s.nodes.map((n) => n.id)]).toEqual(['b', ['b1']])
+    s.undo()
+    expect([s.activeCanvasId, s.nodes.map((n) => n.id)]).toEqual(['a', []])
     s.redo()
+    s.redo()
+    expect(s.nodes.map((n) => n.id)).toEqual(['b1', 'b2'])
+  })
+
+  it('takes back closing, renaming and adding a canvas', () => {
+    const s = useSchemaStore()
+    s.loadCanvases([{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], 'a')
+    s.addMarkdownNode(note('a1'))
+    s.renameCanvas('a', 'Errors')
+    s.removeCanvas('a')
+    s.addCanvas({ id: 'c', name: 'C' })
+    s.undo()
+    s.undo()
+    expect(s.canvases.map((c) => c.name)).toEqual(['Errors', 'B'])
     expect(s.nodes.map((n) => n.id)).toEqual(['a1'])
-    expect(s.canvases.find((c) => c.id === 'b')!.nodes.map((n) => n.id)).toEqual(['b1', 'b2'])
+    s.undo()
+    expect(s.canvases[0].name).toBe('A')
+    s.redo()
+    s.redo()
+    expect(s.canvases.map((c) => c.name)).toEqual(['B'])
+  })
+
+  it('takes a rename back, and leaves a view\'s name to its database', () => {
+    const s = useSchemaStore()
+    s.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1' })
+    s.renameNode('q', 'errors')
+    s.undo()
+    expect(s.nodes[0]).toMatchObject({ id: 'q', name: 'q' })
+    s.redo()
+    expect(s.nodes[0].id).toBe('errors')
+
+    s.addQueryNode({ id: 'v', name: 'v', x: 0, y: 0, sql: 'SELECT 1', isView: true })
+    s.renameNode('v', 'w')
+    s.undo() // takes back adding it, not the rename
+    expect(s.nodes.map((n) => n.id)).toEqual(['errors'])
+  })
+
+  it('keeps what was typed after the step being undone', () => {
+    const s = useSchemaStore()
+    s.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1' })
+    s.setNodeColor('q', '#000000')
+    s.updateQuerySql('q', 'SELECT 2', true)
+    s.undo()
+    expect(s.nodes[0]).toMatchObject({ sql: 'SELECT 2' })
+    expect(s.nodes[0].color).not.toBe('#000000')
+  })
+
+  it('still undoes a change to SQL that was not typed', () => {
+    const s = useSchemaStore()
+    s.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1' })
+    s.snapshot()
+    s.updateQuerySql('q', 'SELECT 2')
+    s.undo()
+    expect(s.nodes[0]).toMatchObject({ sql: 'SELECT 1' })
+  })
+
+  it('copies a canvas, keeping the links between its cards', () => {
+    const s = useSchemaStore()
+    s.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1', isView: true, file: 'queries/q.sql' })
+    s.addChartNode({ id: 'c', name: 'c', x: 0, y: 0, sourceId: 'q', sql: '', chartType: 'barY', xColumn: '', yColumn: '' })
+    const id = s.duplicateCanvas(s.activeCanvasId)!
+    expect(s.activeCanvasId).toBe(id)
+    expect(s.canvases.map((c) => c.name)).toEqual(['Main', 'Main copy'])
+    const [query, chart] = s.nodes as any[]
+    expect(query.id).not.toBe('q')
+    expect(query).toMatchObject({ name: 'q', isView: false })
+    expect(query.file).toBeUndefined()
+    expect(chart.sourceId).toBe(query.id)
+    s.undo()
+    expect(s.canvases.map((c) => c.name)).toEqual(['Main'])
   })
 })
 

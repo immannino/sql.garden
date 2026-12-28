@@ -36,7 +36,7 @@ To keep a query you've written, press **Save as file…** (or **Cmd+S** / **Ctrl
 
 ## Tabs
 
-You can open multiple Explore tabs, each with its own pane layout and Explore/Dashboard mode. Click **+** next to an open Explore tab to add another, and double-click a tab to rename it. Auto-refresh timers run only on the currently visible tab.
+You can open multiple Explore tabs, each with its own pane layout and Explore/Dashboard mode. Click **+** next to an open Explore tab to add another, and double-click a tab to rename it. Closing one takes two steps (**×**, then **Close** or **Enter**), and **⌘Z** brings it back. Auto-refresh timers run only on the currently visible tab.
 
 ## Dashboard mode
 

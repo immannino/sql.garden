@@ -2,9 +2,11 @@
 // Vertical, runnable Document view of the active canvas. Shows the exact same
 // cards in reading order (sections + loose nodes), editable in place, with
 // nothing run on open until the user clicks Run or "Run all in order".
-import { computed, nextTick, provide, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import DocumentItems from './DocumentItems.vue'
 import { documentContext, type InsertKind } from './context'
+import { useDocumentPosition } from '../../composables/useDocumentPosition'
+import { useSelection } from '../../composables/useSelection'
 import { appendPosition, partitionReadOnly } from '../../lib/documentOrder'
 import type { OutlineTarget } from '../../lib/outline'
 import { outlineTree, type OutlineItem } from '../../lib/report'
@@ -103,7 +105,7 @@ let highlightTimer: ReturnType<typeof setTimeout> | null = null
 function focusNode(id: string) {
   nextTick(() => {
     const el = scrollRef.value?.querySelector<HTMLElement>(`[data-doc-node-id="${CSS.escape(id)}"]`)
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     highlightedId.value = id
     if (highlightTimer) clearTimeout(highlightTimer)
     highlightTimer = setTimeout(() => { highlightedId.value = null }, 1400)
@@ -140,6 +142,45 @@ function insert(kind: InsertKind, target: OutlineTarget) {
   })
   reveal(kind, id)
 }
+
+// ── Where you are ─────────────────────────────────────────────────────────────
+const { currentCardId } = useDocumentPosition()
+const { selectedIds, clearSelection } = useSelection()
+let frame = 0
+
+/** The last card or heading that starts above a line near the top. */
+function findCurrent() {
+  frame = 0
+  const scroller = scrollRef.value
+  if (!scroller) return
+  const line = scroller.getBoundingClientRect().top + 120
+  let current: string | null = null
+  for (const el of scroller.querySelectorAll<HTMLElement>('[data-doc-node-id]')) {
+    if (current !== null && el.getBoundingClientRect().top > line) break
+    current = el.dataset.docNodeId ?? null
+  }
+  // The last cards can't be scrolled up to that line.
+  if (scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2) {
+    const cards = [...scroller.querySelectorAll<HTMLElement>('[data-doc-node-id]')]
+    const chosen = cards.find((el) => selectedIds.value.has(el.dataset.docNodeId!) && el.getBoundingClientRect().top >= line)
+    current = (chosen ?? cards[cards.length - 1])?.dataset.docNodeId ?? current
+  }
+  currentCardId.value = current
+}
+
+function onScroll() {
+  if (!frame) frame = requestAnimationFrame(findCurrent)
+}
+
+watch(outline, () => nextTick(findCurrent))
+onMounted(() => {
+  findCurrent()
+  if (selectedIds.value.size === 1) focusNode([...selectedIds.value][0])
+})
+onUnmounted(() => {
+  cancelAnimationFrame(frame)
+  currentCardId.value = null
+})
 
 // ── Drag to reorder ───────────────────────────────────────────────────────────
 const dragId = ref<string | null>(null)
@@ -198,7 +239,7 @@ defineExpose({ runAllInOrder, focusNode })
       </div>
     </div>
 
-    <div ref="scrollRef" class="doc-scroll" @drop.capture="onDrop" @dragover.prevent @dragend="onDragEnd">
+    <div ref="scrollRef" class="doc-scroll" @scroll.passive="onScroll" @pointerdown.self="clearSelection" @drop.capture="onDrop" @dragover.prevent @dragend="onDragEnd">
       <div class="doc-column">
         <div v-if="!outline.length" class="doc-empty">
           <h2>Empty document</h2>
@@ -224,6 +265,8 @@ defineExpose({ runAllInOrder, focusNode })
 </template>
 
 <style scoped>
+/* A card jumped to lands just under the top of the page. */
+.doc-scroll :deep([data-doc-node-id]) { scroll-margin-top: 72px; }
 .document-view {
   flex: 1;
   min-width: 0;

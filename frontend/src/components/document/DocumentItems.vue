@@ -8,6 +8,7 @@ import DocumentChartBlock from './DocumentChartBlock.vue'
 import DocumentTestBlock from './DocumentTestBlock.vue'
 import DocumentInsert from './DocumentInsert.vue'
 import { documentContext } from './context'
+import { useSelection } from '../../composables/useSelection'
 import type { OutlineItem } from '../../lib/report'
 import type { OutlineTarget } from '../../lib/outline'
 import { useSchemaStore, type CanvasNode, type SectionNode } from '../../stores/schema'
@@ -23,6 +24,14 @@ const props = defineProps<{
 const ctx = inject(documentContext)!
 const { highlightedId, skippedWriteIds, dragId, dropAt } = ctx
 const schemaStore = useSchemaStore()
+const { selectedIds, selectNode } = useSelection()
+
+/** Working in a block selects it, so Layers shows where you are. */
+function pick(id: string, e: MouseEvent | FocusEvent) {
+  const adding = e instanceof MouseEvent && (e.metaKey || e.ctrlKey || e.shiftKey)
+  if (adding) selectNode(id, true)
+  else if (!selectedIds.value.has(id)) selectNode(id, false)
+}
 
 /** The spot before item `i`, or after the last one. */
 function spot(i: number): OutlineTarget {
@@ -101,7 +110,13 @@ function isOtherCard(n: CanvasNode): boolean {
       <DocumentInsert :target="spot(i)" :disabled="frozen" />
 
       <section v-if="node.kind === 'section'" class="doc-section" :class="{ dragging: dragId === node.id }">
-        <div class="doc-item" @dragover="onDragOver($event, i)">
+        <div
+          class="doc-item"
+          :class="{ picked: selectedIds.has(node.id) }"
+          @dragover="onDragOver($event, i)"
+          @pointerdown="pick(node.id, $event)"
+          @focusin="pick(node.id, $event)"
+        >
           <span
             class="doc-drag"
             draggable="true"
@@ -134,8 +149,10 @@ function isOtherCard(n: CanvasNode): boolean {
       <div
         v-else
         class="doc-item doc-block-wrap"
-        :class="{ highlighted: highlightedId === node.id, dragging: dragId === node.id }"
+        :class="{ highlighted: highlightedId === node.id, dragging: dragId === node.id, picked: selectedIds.has(node.id) }"
         @dragover.capture="onDragOver($event, i)"
+        @pointerdown.capture="pick(node.id, $event)"
+        @focusin="pick(node.id, $event)"
       >
         <span
           class="doc-drag"
@@ -222,7 +239,9 @@ function isOtherCard(n: CanvasNode): boolean {
   border-radius: 9px;
   transition: box-shadow 0.25s;
 }
+.doc-block-wrap.picked { box-shadow: 0 0 0 1px var(--accent); }
 .doc-block-wrap.highlighted { box-shadow: 0 0 0 2px var(--accent); }
+.doc-item.picked > .doc-section-header { background: rgb(99 102 241 / 0.08); }
 
 .doc-section-header {
   display: flex;

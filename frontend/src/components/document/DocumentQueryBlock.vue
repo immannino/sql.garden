@@ -66,14 +66,14 @@ function onSqlChange(value: string) {
   clearSqlTimer()
   sqlTimer = setTimeout(() => {
     sqlTimer = null
-    schemaStore.updateQuerySql(props.node.id, localSql.value)
+    schemaStore.updateQuerySql(props.node.id, localSql.value, true)
   }, 300)
 }
 
 function flushSql() {
   clearSqlTimer()
   if (localSql.value !== props.node.sql) {
-    schemaStore.updateQuerySql(props.node.id, localSql.value)
+    schemaStore.updateQuerySql(props.node.id, localSql.value, true)
   }
 }
 

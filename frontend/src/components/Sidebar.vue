@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { useTables } from '../composables/useTables'
 import AppSelect from './AppSelect.vue'
-import { ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue'
+import { ref, computed, reactive, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useSchemaStore } from '../stores/schema'
 import { readingNodes, runAll } from '../composables/useRunAll'
 import { useSelection } from '../composables/useSelection'
 import type { CanvasNode } from '../stores/schema'
 import { outlineTree, type OutlineItem } from '../lib/report'
 import type { OutlineTarget } from '../lib/outline'
+import ConfirmDialog from './ConfirmDialog.vue'
 import { useContextMenu } from '../composables/useContextMenu'
+import { useDocumentPosition } from '../composables/useDocumentPosition'
 import { hiddenIds, hideKey, type ViewName } from '../lib/presentation'
 import {
   ListConnections,
@@ -92,6 +94,39 @@ function toggleSection(id: string) {
   collapsed.value = next
 }
 
+// The list keeps up: with what's selected anywhere, and with where the
+// document has been scrolled to.
+const { currentCardId } = useDocumentPosition()
+
+function reveal(id: string | null | undefined) {
+  if (!id) return
+  nextTick(() => document.querySelector(`[data-layer-id="${CSS.escape(id)}"]`)?.scrollIntoView?.({ block: 'nearest' }))
+}
+
+/** Opens the folders around a card. */
+function unfold(id: string) {
+  const path = (items: OutlineItem[]): string[] | null => {
+    for (const item of items) {
+      if (item.node.id === id) return []
+      const inside = path(item.children)
+      if (inside) return [item.node.id, ...inside]
+    }
+    return null
+  }
+  const folders = path(outlineTree(schemaStore.nodes, schemaStore.manualOrder)) ?? []
+  if (folders.some((f) => collapsed.value.has(f))) {
+    collapsed.value = new Set([...collapsed.value].filter((f) => !folders.includes(f)))
+  }
+}
+
+watch(selectedIds, (ids) => {
+  const [first] = ids
+  if (!first || ids.size > 1) return
+  unfold(first)
+  reveal(first)
+})
+watch(currentCardId, reveal)
+
 // Where a Shift+click range starts: the last row clicked without Shift.
 let anchor: string | null = null
 
@@ -111,7 +146,7 @@ function onItemClick(e: MouseEvent, node: CanvasNode) {
 function onItemMenu(e: MouseEvent, node: CanvasNode) {
   // Right-clicking outside the selection acts on that row alone.
   if (!selectedIds.value.has(node.id)) selectNode(node.id, false)
-  openNodeMenu(node.id, e.clientX, e.clientY)
+  openNodeMenu(node.id, e.clientX, e.clientY, true)
 }
 
 // Drag-to-reorder state
@@ -331,7 +366,11 @@ async function submitForm() {
   }
 }
 
+// A saved connection can't be undone back, so its ✕ asks first.
+const removing = ref<{ id: string; name: string } | null>(null)
+
 async function removeConnection(id: string) {
+  removing.value = null
   if (connectedIds.value.has(id)) {
     try { await DisconnectSaved(id) } catch { /* IF EXISTS — never throws */ }
     connectedIds.value.delete(id)
@@ -661,7 +700,7 @@ onMounted(async () => {
         <template v-for="row in rows" :key="row.node.id">
           <div
             class="layer-item"
-            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId !== null && dragIds.includes(row.node.id), concealed: hidden.has(row.node.id) }, dropClass(row.node.id)]"
+            :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId !== null && dragIds.includes(row.node.id), concealed: hidden.has(row.node.id), current: view === 'document' && currentCardId === row.node.id }, dropClass(row.node.id)]"
             :style="row.depth ? { paddingLeft: `${10 + row.depth * 18}px` } : undefined"
             :data-layer-id="row.node.id"
             draggable="true"
@@ -838,7 +877,7 @@ onMounted(async () => {
           >
             {{ connecting.has(conn.id) ? '…' : connectedIds.has(conn.id) ? 'Disconnect' : 'Connect' }}
           </button>
-          <button v-if="!conn.ws" class="conn-delete" :disabled="connecting.has(conn.id)" @click="removeConnection(conn.id)">✕</button>
+          <button v-if="!conn.ws" class="conn-delete" :disabled="connecting.has(conn.id)" title="Remove this connection" @click="removing = { id: conn.id, name: conn.name }">✕</button>
         </div>
         <div v-if="connectErrors[conn.id]" class="conn-error">{{ connectErrors[conn.id] }}</div>
 
@@ -926,9 +965,20 @@ onMounted(async () => {
       <div v-if="!listedConns.length && !showForm" class="empty-hint">No saved connections</div>
     </div>
   </aside>
+  <Teleport to="body">
+    <ConfirmDialog
+      v-if="removing"
+      :title="`Remove the connection ${removing.name}?`"
+      detail="Its saved details are deleted. This can't be undone."
+      confirm-label="Remove"
+      @confirm="removeConnection(removing.id)"
+      @cancel="removing = null"
+    />
+  </Teleport>
 </template>
 
 <style scoped>
+.layer-item.current { box-shadow: inset 2px 0 0 var(--accent); }
 .layer-item.concealed .node-name,
 .layer-item.concealed .node-icon,
 .layer-item.concealed .layer-color-dot { opacity: 0.45; }
