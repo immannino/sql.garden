@@ -30,14 +30,8 @@ export function classifyColumnType(raw: string | undefined): TypeBadge {
   if (/^TIME/.test(t))       return { label: 'TIME', category: 'date' }
   if (/^INTERVAL/.test(t))   return { label: 'IVTL', category: 'date' }
 
-  // Arrow names (from WASM path)
-  if (/^Int(8|16|32|64)?$/.test(raw))   return { label: 'INT',   category: 'int' }
-  if (/^Uint(8|16|32|64)?$/.test(raw))  return { label: 'INT',   category: 'int' }
-  if (/^Float(16|32|64)?$/.test(raw))   return { label: 'FLOAT', category: 'float' }
-  if (/^Decimal/.test(raw))             return { label: 'DEC',   category: 'float' }
+  // Arrow names (from WASM path) not matched by the SQL checks above
   if (/^Utf8$|^LargeUtf8$/.test(raw))  return { label: 'TEXT',  category: 'text' }
-  if (/^Bool$/.test(raw))               return { label: 'BOOL',  category: 'bool' }
-  if (/^Timestamp/.test(raw))           return { label: 'TS',    category: 'date' }
   if (/^Date/.test(raw))                return { label: 'DATE',  category: 'date' }
   if (/^Time/.test(raw))                return { label: 'TIME',  category: 'date' }
   if (/^LIST\b|^FIXEDSIZELIST/.test(t)) return { label: 'LIST', category: 'other' }

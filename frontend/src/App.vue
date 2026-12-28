@@ -40,7 +40,7 @@ import { menuCommands, matchesAccel, singleKeyCommands, accelLabel } from './lib
 import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
-import { useSchemaStore, type ChartNode } from './stores/schema'
+import { useSchemaStore, type CanvasNode, type ChartNode, type ExerciseCheck } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
 import { useUpdater } from './composables/useUpdater'
@@ -49,7 +49,6 @@ import { useTheme } from './composables/useTheme'
 import { useChartPanel } from './composables/useChartPanel'
 import { useQueryResults } from './composables/useQueryResults'
 import { useChartResults } from './composables/useChartResults'
-import { exportData, type ExportFormat } from './lib/exportData'
 import { useSelection } from './composables/useSelection'
 import { IS_DESKTOP, IN_WINDOW_MENU } from './lib/env'
 import { scheduleTemplateFit } from './lib/templateFit'
@@ -664,10 +663,6 @@ function onFocusNode(id: string) {
   canvasRef.value?.focusNode(id)
 }
 
-function onPaletteSelect(id: string) {
-  canvasRef.value?.focusNode(id)
-}
-
 function contextMenuSections(): MenuSection[] {
   const cm = contextMenu.value
   if (!cm) return []
@@ -805,8 +800,6 @@ function onCreateQueryFromConnection(payload: { name: string; sql: string }) {
 // ── Node export / import ──────────────────────────────────────────────────────
 
 const jsonImportInputRef = ref<HTMLInputElement | null>(null)
-
-import type { CanvasNode, ExerciseCheck } from './stores/schema'
 
 function serializeForExport(node: CanvasNode): Record<string, unknown> {
   // Spread all fields; drop sqlHistory (internal undo state, not useful in export)
@@ -1136,63 +1129,6 @@ function nextAIPosition(): { x: number; y: number } {
   return { x, y: aiRowY[row] }
 }
 
-/** Record the node just placed by nextAIPosition (ids drive spacing of the next ones). */
-function noteAIPlaced(id: string) { aiPlacedIds.push(id) }
-
-async function exportNodeData(nodeId: string, fmt: ExportFormat) {
-  const node = schemaStore.nodes.find((n) => n.id === nodeId)
-  if (!node) return
-
-  if (node.kind === 'markdown') {
-    // Markdown nodes: export raw content as .md
-    if (IS_DESKTOP) {
-      const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
-      await SaveFileWithDialog(`${node.name}.md`, node.content)
-    } else {
-      const url = URL.createObjectURL(new Blob([node.content], { type: 'text/markdown' }))
-      const a = document.createElement('a')
-      a.href = url; a.download = `${node.name}.md`
-      document.body.appendChild(a); a.click(); document.body.removeChild(a)
-      setTimeout(() => URL.revokeObjectURL(url), 150)
-    }
-    return
-  }
-
-  let columns: string[] = []
-  let rows: Record<string, unknown>[] = []
-
-  if (node.kind === 'query') {
-    const cached = queryResults[nodeId]
-    if (cached && !cached.error && !cached.isRunning && !cached.truncated) {
-      columns = cached.columns; rows = cached.rows as Record<string, unknown>[]
-    } else if (node.sql.trim()) {
-      const result = await query(boundSql(node))
-      columns = result.columns; rows = result.rows as Record<string, unknown>[]
-    }
-  } else if (node.kind === 'chart') {
-    const sourceId = node.sourceId
-    const cached = sourceId ? queryResults[sourceId] : chartResults[nodeId]
-    if (cached && !cached.error && !cached.isRunning && !cached.truncated) {
-      columns = cached.columns; rows = cached.rows as Record<string, unknown>[]
-    } else if (!sourceId && node.sql.trim()) {
-      const result = await query(boundSql(node))
-      columns = result.columns; rows = result.rows as Record<string, unknown>[]
-    } else if (sourceId) {
-      // Linked source not cached in full (missing or truncated): run it.
-      const src = schemaStore.nodes.find((n) => n.id === sourceId)
-      const sql = src?.kind === 'query' ? boundSql(src).trim()
-        : src?.kind === 'data' ? `SELECT * FROM "${src.name.replace(/"/g, '""')}"`
-        : ''
-      if (sql) {
-        const result = await query(sql)
-        columns = result.columns; rows = result.rows as Record<string, unknown>[]
-      }
-    }
-  }
-
-  if (columns.length) exportData(fmt, columns, rows, node.name)
-}
-
 function applyNodeEdit(id: string, action: main.CanvasAction) {
   if (action.type === 'set_color') { schemaStore.setNodeColor(id, action.name); return }
   if (action.type === 'remove_node') { schemaStore.removeNode(id); return }
@@ -1255,13 +1191,6 @@ function handleCanvasAction(action: main.CanvasAction) {
     }
     return
   }
-  if (action.type === 'export') {
-    const a = action as any
-    const fmt = (a.exportFormat ?? 'csv') as ExportFormat
-    const nodeId = a.nodeId as string | undefined
-    if (nodeId) exportNodeData(nodeId, fmt)
-    return
-  }
 
   // ── Node mutation (no canvas targeting needed — nodes are referenced by id) ─
   if (action.type === 'resize_node') {
@@ -1304,7 +1233,7 @@ function handleCanvasAction(action: main.CanvasAction) {
   // ── Node creation — route to target canvas if specified ────────────────────
   const pos = action.hasPosition ? { x: action.x ?? 0, y: action.y ?? 0 } : nextAIPosition()
   const id = action.nodeId ?? `ai_${Date.now()}`
-  if (!action.hasPosition) noteAIPlaced(id)
+  if (!action.hasPosition) aiPlacedIds.push(id)
   const targetCanvasId = (action as any).canvasId as string | undefined
 
   const withTarget = (fn: () => void) => {
@@ -2006,7 +1935,6 @@ onMounted(async () => {
     canvasReady = true
     takeWorkspaceReview().catch(console.warn)
   }
-  await wsReady
   if (restored && workspace.value?.kind === 'template') {
     await nextTick()
     cancelTemplateFit = scheduleTemplateFit(
@@ -2401,7 +2329,7 @@ onUnmounted(async () => {
     <SearchPalette
       v-if="showPalette"
       @close="showPalette = false"
-      @select="onPaletteSelect"
+      @select="onFocusNode"
     />
 
     <!-- Right-click context menu -->
@@ -2729,12 +2657,6 @@ onUnmounted(async () => {
 .toolbar-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.toolbar-btn.active {
-  color: var(--accent);
-  background: rgba(88, 166, 255, 0.08);
-  border-color: rgba(88, 166, 255, 0.25);
 }
 
 /* ── Alignment tools ── */

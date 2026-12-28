@@ -74,16 +74,6 @@ func (p Problem) String() string {
 	return fmt.Sprintf("%s: %s: %s", p.Severity, p.Path, p.Message)
 }
 
-// HasErrors reports whether any problem is an error (not just a warning).
-func HasErrors(ps []Problem) bool {
-	for _, p := range ps {
-		if p.Severity == Error {
-			return true
-		}
-	}
-	return false
-}
-
 // ── Field mapping ────────────────────────────────────────────────────────────
 
 // layoutField maps a node's layout fields (JSON name → canvas.yml name), in

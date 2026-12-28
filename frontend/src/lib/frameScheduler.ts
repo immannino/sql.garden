@@ -7,7 +7,6 @@ export interface FrameScheduler {
   schedule(): void
   flush(): void
   cancel(): void
-  readonly pending: boolean
 }
 
 export function createFrameScheduler(run: () => void): FrameScheduler {
@@ -26,6 +25,5 @@ export function createFrameScheduler(run: () => void): FrameScheduler {
       if (handle !== null) cancelAnimationFrame(handle)
       handle = null
     },
-    get pending() { return handle !== null },
   }
 }

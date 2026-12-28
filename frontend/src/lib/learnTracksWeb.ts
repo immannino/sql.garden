@@ -2,19 +2,9 @@
 // tableAction() nodes (which need Go-side column introspection) are replaced with
 // query preview nodes — equally useful for learners.
 
-export interface WebLearnTrack {
-  id: string
-  name: string
-  description: string
-  icon: string
-  level: string
-  chapters: number
-  tables: string[]
-  rowCount: number
-  tags: string[]
-}
+import type { LearnTrack } from '../../bindings/sql.garden/models'
 
-export const WEB_LEARN_TRACKS: WebLearnTrack[] = [
+export const WEB_LEARN_TRACKS: LearnTrack[] = [
   {
     id: 'ecommerce-sql',
     name: 'SQL Fundamentals: E-Commerce',

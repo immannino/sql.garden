@@ -140,9 +140,7 @@ func TestCommunityTemplateGoodOpensLockedAndReusesCache(t *testing.T) {
 	zipBytes := makeZip(t, validTemplateZipEntries())
 	catJSON := makeCatalogJSON(t, []map[string]any{validCatalogEntry("running-log", zipBytes)})
 
-	var requested []string
 	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		requested = append(requested, r.URL.String())
 		switch r.URL.String() {
 		case communityCatalogBaseURL + "templates.json":
 			return httpResponse(http.StatusOK, catJSON, nil), nil

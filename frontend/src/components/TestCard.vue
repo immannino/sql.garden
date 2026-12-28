@@ -4,7 +4,7 @@ import { boundSql, setParamValue } from '../composables/useParams'
 import { formatDuration } from '../lib/duration'
 import AppSelect from './AppSelect.vue'
 import ConnectionSelect from './ConnectionSelect.vue'
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { isStale, takeStale } from '../composables/useRunAll'
 import { useSchemaStore } from '../stores/schema'
 import { useDuckDB } from '../composables/useDuckDB'
@@ -49,7 +49,7 @@ function startRename(e: MouseEvent) {
   if ((e.target as HTMLElement).closest('button')) return
   renaming.value = true
   renameValue.value = props.node.name
-  import('vue').then(({ nextTick }) => nextTick(() => renameInputRef.value?.select()))
+  nextTick(() => renameInputRef.value?.select())
 }
 function commitRename() {
   const v = renameValue.value.trim()

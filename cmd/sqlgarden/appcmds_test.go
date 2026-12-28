@@ -53,7 +53,6 @@ func TestConnectionCommands(t *testing.T) {
 	if code, _, stderr := runCLI("connection", "add", "wh", "--type", "duckdb"); code != 2 || !strings.Contains(stderr, "--path") {
 		t.Fatalf("duckdb without --path: %d %s", code, stderr)
 	}
-	stdin = strings.NewReader("/data/wh.duckdb\n")
 	if code, _, stderr := runCLI("connection", "add", "Warehouse", "--type", "duckdb", "--path", "/data/wh.duckdb", "--read-write"); code != 0 {
 		t.Fatalf("add duckdb: %d %s", code, stderr)
 	}

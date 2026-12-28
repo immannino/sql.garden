@@ -240,11 +240,6 @@ type queryRef struct {
 	server                    bool // its SQL is sent to the server as written
 }
 
-func queryFiles(dir string) []workspace.QueryFile {
-	files, _ := workspace.ReadQueries(dir) // Read reported any problems
-	return files
-}
-
 // findQuery finds a query node by id, or by name ignoring case. With files,
 // it looks in queries/ too, where a file's id is its path, with or without
 // queries/ and .sql.
@@ -361,7 +356,8 @@ func runAction(ctx context.Context, cmd *cli.Command) error {
 		}
 	}
 	if sqlText == "" {
-		q, err := findQuery(st, cmd.Args().First(), queryFiles(dir))
+		files, _ := workspace.ReadQueries(dir) // Read reported any problems
+		q, err := findQuery(st, cmd.Args().First(), files)
 		if err != nil {
 			return exit(exitUsage, "%v", err)
 		}

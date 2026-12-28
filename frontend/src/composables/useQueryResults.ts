@@ -41,6 +41,5 @@ export function useQueryResults() {
         for (const fn of _listeners) fn(id, stored)
       }
     },
-    clearResult(id: string) { delete _results[id] },
   }
 }

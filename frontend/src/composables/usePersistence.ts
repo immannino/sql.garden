@@ -18,6 +18,7 @@ import {
   RestoreSavedTables,
   KeepUnsavedCanvas,
   UnapprovedSQL,
+  CreateView,
   // Legacy migration only — remove once all users are on SQLite persistence
   ImportFileFromBase64,
 } from '../../bindings/sql.garden/app'
@@ -128,11 +129,6 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     SaveCanvasState(json).catch(console.warn)
   }
 
-  function saveCanvas(): void {
-    writeCanvas(serializeCanvases())
-  }
-
-
   // ── Restore from SQLite ─────────────────────────────────────────────────────
 
   // Tables already loaded into DuckDB by RestoreSavedTables during this restore.
@@ -149,10 +145,8 @@ function useDesktopPersistence(options?: PersistenceOptions) {
   }
 
   // Restores a flat array of node entries into the currently active canvas.
-  // Returns the number of physical tables/data nodes actually loaded.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  async function restoreNodeEntries(entries: any[]): Promise<number> {
-    let tablesRestored = 0
+  async function restoreNodeEntries(entries: any[]): Promise<void> {
     for (const entry of entries) {
       const kind: string = entry.kind ?? 'table'
       try {
@@ -165,12 +159,10 @@ function useDesktopPersistence(options?: PersistenceOptions) {
           ])
           schemaStore.addTable({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, color: entry.color, columns: columns as Column[], columnCasts: entry.columnCasts, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
           schemaStore.setRowCount(entry.id, Number(countResult.rows[0]?.n ?? 0))
-          tablesRestored++
         } else if (kind === 'query') {
           schemaStore.addQueryNode({ id: entry.id, name: entry.name, x: entry.x, y: entry.y, sql: entry.sql ?? '', connection: entry.connection, asTable: entry.asTable === true || undefined, file: typeof entry.file === 'string' ? entry.file : undefined, color: entry.color, isView: entry.isView ?? false, refreshInterval: entry.refreshInterval, w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode })
           if (entry.isView && entry.sql?.trim()) {
             // Awaited: what's restored next may read the view.
-            const { CreateView } = await import('../../bindings/sql.garden/app')
             await CreateView(entry.name, boundSql(entry)).catch(console.warn)
           }
         } else if (kind === 'markdown') {
@@ -242,13 +234,11 @@ function useDesktopPersistence(options?: PersistenceOptions) {
             sourceId: entry.sourceId, sourceSql: entry.sourceSql, sourceConnection: entry.sourceConnection, columnCasts: entry.columnCasts, columnRenames: entry.columnRenames, droppedColumns: entry.droppedColumns,
             w: entry.w, h: entry.h, autoSize: entry.autoSize === true || undefined, viewMode: entry.viewMode,
           } as Omit<DataNode, 'kind' | 'color'> & { color?: string })
-          tablesRestored++
         }
       } catch (e) {
         console.warn(`Failed to restore node "${entry.name ?? entry.id}":`, e)
       }
     }
-    return tablesRestored
   }
 
   async function restoreFromSQLite(raw: string): Promise<boolean> {
@@ -459,7 +449,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     _autosave = null
   }
 
-  return { loadAll, saveCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
+  return { loadAll, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }
 
 export interface PersistenceOptions {

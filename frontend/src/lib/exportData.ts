@@ -1,3 +1,4 @@
+import { SaveFileWithDialog } from '../../bindings/sql.garden/app'
 import { IS_DESKTOP } from './env'
 
 export type ExportFormat = 'csv' | 'tsv' | 'json' | 'md'
@@ -13,12 +14,6 @@ function triggerWebDownload(content: string, filename: string, mimeType: string)
   a.click()
   document.body.removeChild(a)
   setTimeout(() => URL.revokeObjectURL(url), 150)
-}
-
-// Desktop: show native macOS/Windows save dialog, write via Go backend.
-async function triggerDesktopSave(content: string, filename: string): Promise<void> {
-  const { SaveFileWithDialog } = await import('../../bindings/sql.garden/app')
-  await SaveFileWithDialog(filename, content)
 }
 
 function escCsv(v: unknown): string {
@@ -88,7 +83,7 @@ export async function exportData(
 
   const filename = `${name}.${ext}`
   if (IS_DESKTOP) {
-    await triggerDesktopSave(content, filename)
+    await SaveFileWithDialog(filename, content)
   } else {
     triggerWebDownload(content, filename, mimeType)
   }

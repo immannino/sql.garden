@@ -9,6 +9,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "bindings/**/*.ts"],
-  "exclude": ["src/sw.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "bindings/**/*.ts"]
 }

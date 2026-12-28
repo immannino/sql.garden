@@ -123,10 +123,6 @@ func (q QueryFile) encode() []byte {
 	return []byte(b.String())
 }
 
-// CardConnection is where a file's SQL runs until the user picks otherwise,
-// as the fields of a connection; nil for the workspace's own tables.
-func (q QueryFile) CardConnection() map[string]any { return q.cardConnection() }
-
 // ErrQueryChanged: the file no longer says what the app loaded.
 var ErrQueryChanged = errors.New("the file changed since you opened it")
 
@@ -242,10 +238,10 @@ func ReadQueries(dir string) ([]QueryFile, []Problem) {
 	return out, probs
 }
 
-// cardConnection is where a file's card runs until the user picks otherwise.
+// CardConnection is where a file's card runs until the user picks otherwise.
 // Postgres SQL never falls back to local tables: with no connection named, the
 // card asks for one.
-func (q QueryFile) cardConnection() map[string]any {
+func (q QueryFile) CardConnection() map[string]any {
 	if q.Dialect != "postgres" {
 		return nil
 	}
@@ -258,7 +254,7 @@ func (q QueryFile) cardConnection() map[string]any {
 
 func (q QueryFile) node() Node {
 	n := Node{"kind": "query", "id": q.Path, "file": q.Path, "name": q.Name, "sql": q.SQL}
-	if c := q.cardConnection(); c != nil {
+	if c := q.CardConnection(); c != nil {
 		n["connection"] = c
 	}
 	return n

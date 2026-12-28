@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { GetDuckDBVersion } from '../../bindings/sql.garden/app'
 import { IS_DESKTOP } from '../lib/env'
 import { MENUS, CANVAS_SHORTCUTS, accelKeys, type MenuItem } from '../lib/menus'
 
@@ -28,15 +29,9 @@ function duckdbDocsUrl(raw: string | null): string {
 }
 
 async function loadDuckDBVersion() {
+  if (!IS_DESKTOP) return
   try {
-    if (IS_DESKTOP) {
-      const { GetDuckDBVersion } = await import('../../bindings/sql.garden/app')
-      duckdbVersion.value = await GetDuckDBVersion()
-    } else {
-      // Web/Wasm: query DuckDB directly via the schema store's db instance
-      // Fall back to stable docs if unavailable
-      duckdbVersion.value = null
-    }
+    duckdbVersion.value = await GetDuckDBVersion()
   } catch {
     duckdbVersion.value = null
   }

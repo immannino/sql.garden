@@ -103,10 +103,6 @@ for (const N of [100, 500, 1000]) {
     w = mount(Canvas, { global: { stubs }, attachTo: el })
     await nextTick()
     const mountMs = performance.now() - t0
-    const vp = w.find('.canvas-viewport').element as HTMLElement
-    Object.defineProperty(vp, 'clientWidth', { value: 1440, configurable: true })
-    Object.defineProperty(vp, 'clientHeight', { value: 900, configurable: true })
-    window.dispatchEvent(new Event('resize')) // lets viewport culling see the size
     ;(w.vm as any).setViewport(0, 0, 1)
     await nextTick()
 
