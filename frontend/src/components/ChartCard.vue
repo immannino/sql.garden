@@ -27,6 +27,7 @@ import { isStale, takeStale } from '../composables/useRunAll'
 import { isReadOnly } from '../lib/sqlText'
 import * as Plot from '@observablehq/plot'
 import type { ChartNode, TableColumnConfig } from '../stores/schema'
+import { formatCell, formatStat } from '../lib/valueFormat'
 import { useSchemaStore } from '../stores/schema'
 import NodeColorPicker from './NodeColorPicker.vue'
 import { useContextMenu } from '../composables/useContextMenu'
@@ -229,11 +230,10 @@ const statValue = computed(() => {
   return raw !== null && raw !== undefined ? Number(raw) : null
 })
 
-const formattedStatValue = computed(() => {
-  const v = statValue.value
-  if (v === null) return '—'
-  return Number.isFinite(v) ? v.toLocaleString(undefined, { maximumFractionDigits: 6 }) : String(v)
-})
+// The Value column's format, as a table chart would hold it.
+const formattedStatValue = computed(() =>
+  formatStat(statValue.value, props.node.yColumn ? props.node.tableColumnConfigs?.[props.node.yColumn] : undefined),
+)
 
 // ── Condition rule evaluator ──────────────────────────────────────────────────
 function evalConditionMatch(match: string, raw: unknown): boolean {
@@ -328,57 +328,6 @@ watch([effectiveData, isTableType, () => props.node.tableColumnConfigs], () => {
 if (!props.preview) {
   const unregisterFitter = autoSize.registerContentFitter(props.node.id, tableFit)
   onUnmounted(unregisterFitter)
-}
-
-function relativeTime(d: Date): string {
-  const diff = Date.now() - d.getTime()
-  const abs = Math.abs(diff)
-  if (abs < 60_000) return 'just now'
-  const sign = diff < 0 ? 'in ' : ''
-  const suffix = diff < 0 ? '' : ' ago'
-  if (abs < 3_600_000)     return `${sign}${Math.round(abs / 60_000)}m${suffix}`
-  if (abs < 86_400_000)    return `${sign}${Math.round(abs / 3_600_000)}h${suffix}`
-  if (abs < 2_592_000_000) return `${sign}${Math.round(abs / 86_400_000)}d${suffix}`
-  return `${sign}${Math.round(abs / 2_592_000_000)}mo${suffix}`
-}
-
-function formatCell(value: unknown, cfg: TableColumnConfig | undefined): string {
-  if (value === null || value === undefined) return '—'
-  const fmt = cfg?.formatType ?? 'auto'
-
-  if (fmt === 'number' || (fmt === 'auto' && typeof value === 'number')) {
-    const n = Number(value)
-    if (isNaN(n)) return String(value)
-    const dec = cfg?.decimals ?? (fmt === 'number' ? 0 : undefined)
-    return n.toLocaleString(undefined, dec !== undefined ? { minimumFractionDigits: dec, maximumFractionDigits: dec } : undefined)
-  }
-  if (fmt === 'currency') {
-    const n = Number(value); if (isNaN(n)) return String(value)
-    const dec = cfg?.decimals ?? 2
-    const sym = cfg?.currencySymbol ?? '$'
-    return sym + n.toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec })
-  }
-  if (fmt === 'percent') {
-    const n = Number(value); if (isNaN(n)) return String(value)
-    const dec = cfg?.decimals ?? 1
-    return (n * 100).toLocaleString(undefined, { minimumFractionDigits: dec, maximumFractionDigits: dec }) + '%'
-  }
-  if (fmt === 'date') {
-    const d = value instanceof Date ? value : new Date(String(value))
-    if (isNaN(d.getTime())) return String(value)
-    switch (cfg?.datePattern ?? 'date') {
-      case 'datetime': return d.toLocaleString()
-      case 'iso':      return d.toISOString().slice(0, 10)
-      case 'us':       return `${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getDate()).padStart(2,'0')}/${d.getFullYear()}`
-      case 'eu':       return `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${d.getFullYear()}`
-      case 'relative': return relativeTime(d)
-      default:         return d.toLocaleDateString()
-    }
-  }
-  if (fmt === 'text') return String(value)
-  // auto — detect Date objects and ISO-ish strings
-  if (value instanceof Date) return value.toLocaleString()
-  return String(value)
 }
 
 function cellAlign(cfg: TableColumnConfig | undefined): string {

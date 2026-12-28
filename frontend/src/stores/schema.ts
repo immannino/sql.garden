@@ -81,6 +81,7 @@ export interface TableColumnConfig {
   formatType?: ColumnFormatType
   decimals?: number       // number / currency / percent
   currencySymbol?: string // currency (default '$')
+  compact?: boolean       // number / currency: 1.2M
   datePattern?: DatePattern
   align?: ColumnAlign
 }

@@ -597,11 +597,11 @@ func (r *runner) runAll() {
 			return fmt.Errorf("conditions = %s", got)
 		}
 		grid, err := add(map[string]any{"name": "grid", "chart_type": "table",
-			"table_columns": []any{map[string]any{"column": "v", "label": "Value", "format": "currency", "decimals": 0}}})
+			"table_columns": []any{map[string]any{"column": "v", "label": "Value", "format": "currency", "decimals": 0, "compact": true}}})
 		if err != nil {
 			return err
 		}
-		if got := fmt.Sprint(grid.TableColumnConfigs); got != "map[v:map[decimals:0 formatType:currency label:Value]]" {
+		if got := fmt.Sprint(grid.TableColumnConfigs); got != "map[v:map[compact:true decimals:0 formatType:currency label:Value]]" {
 			return fmt.Errorf("tableColumnConfigs = %s", got)
 		}
 		badge, err := add(map[string]any{"name": "badge", "chart_type": "boolean", "true_text": "Up", "false_color": "#ef4444", "chart_label": "x"})

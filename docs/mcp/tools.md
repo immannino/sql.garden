@@ -173,7 +173,7 @@ Add a chart node visualizing query results or rendering a Mermaid diagram.
 | `true_text`, `false_text` | string | | `boolean`: badge text (default `True` / `False`) |
 | `true_color`, `false_color` | string | | `boolean`: badge colour as `#rrggbb` |
 | `conditions` | object[] | | `conditional`: rules `{ match, label, color }`, checked top to bottom. `match` is a comparison (`>`, `>=`, `<`, `<=`, `!=`, `= N`), `contains X`, `starts X`, `ends X`, an exact value, or `*` |
-| `table_columns` | object[] | | `table`: per column `{ column, label, hidden, format, decimals, currency_symbol, date_pattern, align }`. `format` is `auto`, `number`, `currency`, `percent`, `date` or `text`; `date_pattern` is `date`, `datetime`, `iso`, `us`, `eu` or `relative`; `align` is `left`, `center` or `right` |
+| `table_columns` | object[] | | `table`: per column `{ column, label, hidden, format, decimals, currency_symbol, compact, date_pattern, align }`. A `number` chart is formatted by the entry for its value column (`y_column`). `compact` shortens large numbers and amounts (`1.2M`). `format` is `auto`, `number`, `currency`, `percent`, `date` or `text`; `date_pattern` is `date`, `datetime`, `iso`, `us`, `eu` or `relative`; `align` is `left`, `center` or `right` |
 | `connection` | string | | Attached database alias for inline SQL. Omit for local tables (desktop only) |
 | `connection_schema` | string | | Target schema (default: `main`; typically `public` for Postgres). Pass `""` to run natively on the Postgres server |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
