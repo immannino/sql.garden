@@ -1,0 +1,59 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
+import { clearResultsTableState } from '../../lib/resultsTable'
+
+vi.mock('../../lib/env', () => ({ IS_DESKTOP: false }))
+vi.mock('../../composables/useDuckDB', () => ({ useDuckDB: () => ({ isReady: { value: true }, queryPreview: vi.fn() }) }))
+vi.mock('../../composables/useSchemaCompletions', () => ({ useSchemaCompletions: () => ({ sqlSchema: { value: {} }, onServer: { value: false } }) }))
+vi.mock('../../composables/useTables', () => ({ useTables: () => ({ refresh: vi.fn() }) }))
+vi.mock('../../composables/useQueryFiles', () => ({ useQueryFiles: () => ({ files: { value: [] }, loaded: { value: false }, folder: { value: '' }, refresh: vi.fn(), save: vi.fn(), create: vi.fn() }) }))
+vi.mock('../SqlEditor.vue', () => ({ default: { props: ['modelValue'], emits: ['update:modelValue', 'run', 'selection'], template: '<div />' } }))
+
+const { default: QueryPane } = await import('./QueryPane.vue')
+const { useExplore } = await import('../../composables/useExplore')
+
+describe('QueryPane', () => {
+  const writeText = vi.fn(async (_t: string) => {})
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    clearResultsTableState()
+    writeText.mockClear()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  })
+
+  it('uses shared ResultsTable for sorting, filtering, copying, and truncation notice', async () => {
+    const explore = useExplore()
+    explore.results['pane-1'] = {
+      columns: ['id', 'name'],
+      columnTypes: ['INTEGER', 'VARCHAR'],
+      rows: [
+        { id: 10, name: 'Bob' },
+        { id: 2, name: 'Alice' },
+      ],
+      rowCount: 6000,
+      durationMs: 4,
+      truncated: true,
+    }
+
+    const w = mount(QueryPane, { props: { id: 'pane-1' } })
+    await nextTick()
+
+    // Type badges rendered
+    expect(w.findAll('thead .col-type-badge').map((b) => b.text())).toEqual(['INT', 'TEXT'])
+
+    // Click id header to sort ascending by value (2 before 10) + truncation notice
+    await w.find('button.rt-sort-btn').trigger('click')
+    expect(w.findAll('tbody tr').map((tr) => tr.find('td').text())).toEqual(['2', '10'])
+    expect(w.find('.rt-trunc-notice').text()).toContain('Sorting the first 2 rows')
+
+    // Click cell to copy
+    await w.find('tbody td').trigger('click')
+    expect(writeText).toHaveBeenCalledWith('2')
+
+    w.unmount()
+  })
+})

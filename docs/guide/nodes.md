@@ -12,6 +12,17 @@ A query node pairs a SQL editor with an inline results table.
 - **Run on open:** Queries execute automatically when you open a canvas so results stay up to date.
 - **Auto-refresh:** Pick an interval (5 s to 30 min) in the node's footer to rerun the query on a timer. Timers keep running even when the node is scrolled off-screen.
 
+### Results table
+
+Both the inline **Results** tab and the full-screen view share the same interactive results table:
+
+- **Sort:** Click a column header to cycle ascending, descending, and off. Numbers and dates sort by value, with `NULL` values last.
+- **Filter:** Click the filter icon in the results bar to open per-column text filters.
+- **Copy cell:** Click any cell (or move focus with the arrow keys and press `Enter` or `Space`) to copy its text value.
+- **Show or hide columns:** Click the eye button to toggle column visibility with checkboxes. Exports (CSV, TSV, JSON, Markdown) always include all columns.
+
+Sort order, column filters, and hidden columns apply to the rows already loaded without rewriting your SQL — when a query's results are truncated, the table notes that it is sorting or filtering the first N rows. They are kept as temporary view state per card (shared between the card and its full-screen view) and are not saved in the workspace.
+
 ### Run All
 
 Click **Run All** in the toolbar (`⇧⌘R`, also in the View menu and canvas context menu) to rerun every query, chart, and test node on the active canvas. This is useful after importing new data. Ingest nodes are skipped since they write data.

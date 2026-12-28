@@ -7,6 +7,7 @@ import type { Connection } from '../../lib/connection'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
+import ResultsTable from '../ResultsTable.vue'
 import { paneParams, setParamValue } from '../../composables/useParams'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { paneState, useExplore } from '../../composables/useExplore'
@@ -114,8 +115,6 @@ function setEvery(e: Event) {
   if (v === '') delete every[props.id]
   else every[props.id] = Number(v)
 }
-
-const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v))
 </script>
 
 <template>
@@ -150,7 +149,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <span v-if="running" class="meta">Running…</span>
       <span v-else-if="state?.cancelled" class="meta">Cancelled</span>
       <span v-else-if="writes && seconds" class="meta">Not re-run: it writes</span>
-      <span v-else-if="result" class="meta">{{ rowCountLabel(result.rowCount, result.more) }} rows · {{ formatDuration(result.durationMs) }}<template v-if="result.rows.length > SHOWN"> · first {{ SHOWN }} shown</template></span>
+      <span v-else-if="result" class="meta">{{ rowCountLabel(result.rowCount, result.more) }} rows · {{ formatDuration(result.durationMs) }}</span>
       <span class="spacer" />
       <button v-if="canCreate && !naming" class="pane-btn" title="Save as a new file under queries/ (⌘S / Ctrl+S)" @click="askName">Save as file…</button>
       <button v-if="!readonly"  class="pane-btn" :disabled="!sql.trim()"
@@ -158,14 +157,17 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     </div>
     <div class="results">
       <pre v-if="error" class="error">{{ error }}</pre>
-      <table v-else-if="result && result.columns.length">
-        <thead><tr><th v-for="c in result.columns" :key="c">{{ c }}</th></tr></thead>
-        <tbody>
-          <tr v-for="(row, i) in result.rows.slice(0, SHOWN)" :key="i">
-            <td v-for="c in result.columns" :key="c">{{ cell(row[c]) }}</td>
-          </tr>
-        </tbody>
-      </table>
+      <ResultsTable
+        v-else-if="result && result.columns.length"
+        :state-key="`explore:${id}`"
+        :columns="result.columns"
+        :column-types="result.columnTypes"
+        :rows="result.rows"
+        :total-rows="result.rowCount"
+        :more="result.more"
+        :truncated="result.truncated"
+        :max-display-rows="SHOWN"
+      />
       <p v-else class="hint">{{ readonly ? (sql.trim() ? 'Press Run to load this.' : 'No query here.') : 'Write a query and press Run.' }}</p>
     </div>
   </div>
@@ -181,10 +183,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .file-name { flex: 1; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; padding: 2px 6px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; }
 .save-error { margin: 0; padding: 4px 8px; font-size: 11.5px; color: var(--error, #f85149); }
 .app-select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
-.results { flex: 1; overflow: auto; min-height: 0; }
-.error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }
+.results { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; overflow: auto; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
-table { border-collapse: collapse; font-size: 11.5px; font-family: var(--font-mono, ui-monospace, monospace); }
-th, td { padding: 3px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-th { position: sticky; top: 0; background: var(--surface-1); }
 </style>
