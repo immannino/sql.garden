@@ -56,4 +56,30 @@ describe('QueryPane', () => {
 
     w.unmount()
   })
+
+  it('emits add-to-log with SQL and pane params when Add to log is clicked', async () => {
+    const { paneState } = await import('../../composables/useExplore')
+    paneState('pane-log').sql = 'SELECT 1 AS ok'
+
+    const w = mount(QueryPane, { props: { id: 'pane-log' } })
+    await nextTick()
+
+    const btn = w.findAll('button').find((b) => b.text() === 'Add to log')
+    expect(btn).toBeTruthy()
+    await btn!.trigger('click')
+    expect(w.emitted('add-to-log')).toEqual([['SELECT 1 AS ok', undefined, 'pane:pane-log']])
+
+    w.unmount()
+  })
+
+  it('hides Add to log in readonly (Dashboard) mode', async () => {
+    const { paneState } = await import('../../composables/useExplore')
+    paneState('pane-ro').sql = 'SELECT 1'
+
+    const w = mount(QueryPane, { props: { id: 'pane-ro', readonly: true } })
+    await nextTick()
+
+    expect(w.findAll('button').find((b) => b.text() === 'Add to log')).toBeUndefined()
+    w.unmount()
+  })
 })

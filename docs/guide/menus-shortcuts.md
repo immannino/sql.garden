@@ -12,7 +12,7 @@ When no editor or input field is focused, single keys trigger common canvas acti
 
 ## Toolbars
 
-- **Top toolbar:** **Run All**, **Import**, **Export** (HTML report), and **Fit View**. Selecting two or more nodes reveals alignment and distribution controls.
+- **Top toolbar:** **Canvas / Document** view switch, **Run All** (or **Run all in order** in [Document view](/guide/document-view)), **Import**, **Export** (HTML report), and **Fit View**. Selecting two or more nodes on the canvas reveals alignment and distribution controls.
 - **Bottom toolbar:** Quick-add buttons for **SQL** (query), **Chart**, **Ingest**, **MD** (note), and **Section**, plus **+** for **Test** and **Exercise**.
 - **Left rail:** Toggles the **Layers**, **Exercises**, **Tests**, and **Query** panels, and opens **Settings**.
 - **Context menu:** Right-click the canvas or a node for contextual actions such as **Duplicate**, **Wrap in Section**, and **Arrange as Mosaic**.
