@@ -143,6 +143,11 @@ function literal(p: Param, v: string, dialect: Dialect): string {
   return `'${v.replaceAll("'", "''")}'`
 }
 
+/** Formats a single typed value as a SQL literal using the query-variable quoting rules. */
+export function formatParamLiteral(type: ParamType, value: string, dialect: Dialect = 'duckdb'): string {
+  return literal({ name: 'value', type }, value, dialect)
+}
+
 /**
  * Replaces each variable with a literal: the value given for it, else its
  * default. SQL without variables comes back unchanged.

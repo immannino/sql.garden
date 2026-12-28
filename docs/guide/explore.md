@@ -11,10 +11,16 @@ Right-click a query or chart card and choose **Add to Explore tab** to show it i
 Pick a pane type from its header menu:
 
 - **Query:** A SQL editor and results table. Press **⌘↵** (**Ctrl+Enter** on Windows and Linux) to run. Like a [query node](/guide/nodes#results-table), the results table supports clicking headers to sort (ascending, descending, off — numbers and dates by value, `NULL` last), per-column text filters, clicking a cell to copy its value, and an eye menu to show or hide columns. Sorting and filtering run on the loaded rows without changing your SQL (noting when results are truncated), and view state is kept per pane without being saved to the workspace. Click **Add to log** to append the query at the end of the active canvas in [Document view](/guide/document-view), or **Add to canvas** to place it on the 2D canvas.
-- **Chart:** A query pane's result as any [chart type](/guide/nodes#chart-node) the canvas has. **Settings** opens the same properties panel as a chart card, and **Add to canvas** takes those settings with it. The chart draws the rows the query pane last returned and never runs anything itself.
+- **Chart:** A query pane's result as any [chart type](/guide/nodes#chart-node) the canvas has. **Settings** opens the same properties panel as a chart card, and **Add to canvas** takes those settings with it. The chart draws the rows the query pane last returned and never runs anything itself; clicking a bar, slice, cell, or dot lets you inspect matching source rows (see [Chart drill-down](#chart-drill-down)).
 - **Schema:** Lists your tables and columns. Double-click a column of a table inside sql.garden to rename it. Click **Query** on a table to insert a `SELECT` into a query pane. Its **⋯** button, or a right-click, also offers a row count and copying the table or column names. Nothing runs until you press **Run**.
 - **Canvas card:** Displays an existing query or chart node from the active canvas. Edits stay in sync in both places. A [query file](/guide/queries)'s card waits until you run it, here as on the canvas.
 - **Query files** (desktop): Lists the workspace folder's [query files](/guide/queries). See [Query files](#query-files).
+
+## Chart drill-down
+
+In an Explore **Chart** pane (or a **Canvas card** pane showing a chart), click any bar, slice, cell, or dot on a **Bar** (`barY`), **Bar (horizontal)** (`barX`), **Pie**, **Donut**, **Cell**, or **Scatter** (`dot`) chart to open a small popover for that value. Marks are also keyboard reachable: focus a mark, move between marks with the arrow keys, and press **Enter** or **Space** to open the popover (**Escape** closes it).
+
+Choose **Show rows** to open a sortable, filterable results table below the chart with the source query's rows matching the clicked value. Nothing runs until you click **Show rows**. sql.garden wraps the chart's source query in a read-only `SELECT` with quoted literals (using the same rules as [query variables](/guide/variables)) and, for connected Postgres servers, uses the existing read-only server query path. Drill-down is available for single read-only source queries, in both Explore and Dashboard mode, on desktop and in the web sandbox.
 
 ## Query files
 

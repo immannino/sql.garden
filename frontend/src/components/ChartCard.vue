@@ -44,6 +44,7 @@ import { fitTableChart } from '../lib/autoSize'
 import { registerReportCapture } from '../composables/useReportCapture'
 import { escapeHtml, type ChartCapture } from '../lib/report'
 import { withDateColumn, bandAxisFit } from '../lib/chartData'
+import { isDrillableChartType, wireDrillMarks, type ChartDrillEvent } from '../lib/chartDrilldown'
 
 // preview: drawn in the chart preview window from a draft copy of the node,
 // so the card can't be moved, resized or changed from its header there.
@@ -51,11 +52,12 @@ import { withDateColumn, bandAxisFit } from '../lib/chartData'
 // given them never runs anything itself.
 // bare: just the chart, for a pane that has its own title and controls. The
 // header's buttons float over it on hover.
-const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; bare?: boolean; capture?: boolean; data?: ChartResult | null }>()
+const props = defineProps<{ node: ChartNode; selected?: boolean; preview?: boolean; bare?: boolean; capture?: boolean; data?: ChartResult | null; drillable?: boolean }>()
 const supplied = props.data !== undefined
 const emit = defineEmits<{
   dragStart: [{ id: string; mouseX: number; mouseY: number; shiftKey: boolean }]
   resizeStart: [{ id: string; mouseX: number; mouseY: number; startW: number; startH: number; direction: 'e' | 's' | 'se' }]
+  markClick: [event: ChartDrillEvent]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -409,7 +411,15 @@ function arcPath(cx: number, cy: number, outerR: number, innerR: number, startAn
   return `M ${ox1} ${oy1} A ${outerR} ${outerR} 0 ${large} 1 ${ox2} ${oy2} L ${ix2} ${iy2} A ${innerR} ${innerR} 0 ${large} 0 ${ix1} ${iy1} Z`
 }
 
-function buildPieSvg(rows: Record<string, unknown>[], xColumn: string, yColumn: string, width: number, height: number, isDonut: boolean): SVGSVGElement {
+function buildPieSvg(
+  rows: Record<string, unknown>[],
+  xColumn: string,
+  yColumn: string,
+  width: number,
+  height: number,
+  isDonut: boolean,
+  onDrill?: (ev: ChartDrillEvent) => void,
+): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg'
   const legendW = 110
   const chartW = Math.max(60, width - legendW)
@@ -431,6 +441,7 @@ function buildPieSvg(rows: Record<string, unknown>[], xColumn: string, yColumn: 
     const start = angle; angle += span
     return { row, value, span, start, end: angle, color: PIE_PALETTE[i % PIE_PALETTE.length] }
   })
+  const sliceMarks: Array<{ el: SVGElement; row: Record<string, unknown> }> = []
   slices.forEach((s) => {
     const path = document.createElementNS(ns, 'path')
     path.setAttribute('d', arcPath(cx, cy, r, innerR, s.start, s.end))
@@ -438,6 +449,7 @@ function buildPieSvg(rows: Record<string, unknown>[], xColumn: string, yColumn: 
     path.setAttribute('stroke', 'rgba(0,0,0,0.25)')
     path.setAttribute('stroke-width', '1')
     g.appendChild(path)
+    if (s.span > 0) sliceMarks.push({ el: path, row: s.row })
     if (s.span > 0.35 && r > 40) {
       const midAngle = s.start + s.span / 2
       const labelR = innerR > 0 ? (innerR + r) / 2 : r * 0.65
@@ -451,6 +463,9 @@ function buildPieSvg(rows: Record<string, unknown>[], xColumn: string, yColumn: 
       g.appendChild(text)
     }
   })
+  if (onDrill) {
+    wireDrillMarks(g, sliceMarks, isDonut ? 'donut' : 'pie', { xColumn, yColumn }, onDrill)
+  }
   if (isDonut && r > 30) {
     const label = document.createElementNS(ns, 'text')
     label.setAttribute('x', String(cx)); label.setAttribute('y', String(cy))
@@ -506,8 +521,11 @@ watchEffect(() => {
   try {
     const plotW = (renderW.value ?? 340) - 32
     const plotH = renderH.value ?? 180
+    const onDrill = props.drillable && isDrillableChartType(chartType)
+      ? (ev: ChartDrillEvent) => emit('markClick', ev)
+      : undefined
     if (chartType === 'pie' || chartType === 'donut') {
-      const el = buildPieSvg(data.rows, xColumn, yColumn!, plotW, plotH, chartType === 'donut')
+      const el = buildPieSvg(data.rows, xColumn, yColumn!, plotW, plotH, chartType === 'donut', onDrill)
       chartContainer.value.replaceChildren(el); return
     }
     const fill = colorColumn ?? color, stroke = colorColumn ?? color
@@ -524,14 +542,32 @@ watchEffect(() => {
       scales.x = { type: 'band', tickRotate: fit.tickRotate, tickFormat: fit.tickFormat }
     }
     if (chartType === 'barX' || chartType === 'cell') scales.y = { type: 'band' }
+    const drillOpt: { render?: Plot.RenderFunction } = onDrill
+      ? {
+          render(index, scalesArg, values, dimensions, context, next) {
+            const g = next!(index, scalesArg, values, dimensions, context)
+            if (g) {
+              const items: Array<{ el: SVGElement; row: Record<string, unknown> }> = []
+              const kids = g.children
+              for (let k = 0; k < index.length && k < kids.length; k++) {
+                // Read original data.rows so date text isn't replaced by Date objects.
+                const row = data.rows[index[k]]
+                if (row) items.push({ el: kids[k] as SVGElement, row })
+              }
+              wireDrillMarks(g, items, chartType, { xColumn, yColumn, colorColumn }, onDrill)
+            }
+            return g
+          },
+        }
+      : {}
     const marks: Plot.Markish[] = []
     let colorOptions: Record<string, unknown> | undefined = colorColumn ? { legend: showLegend.value } : undefined
     switch (chartType) {
-      case 'barY':      marks.push(Plot.barY(rows, { x: xColumn, y: yColumn, fill }), Plot.ruleY([0])); break
-      case 'barX':      marks.push(Plot.barX(rows, { x: xColumn, y: yColumn, fill }), Plot.ruleX([0])); break
+      case 'barY':      marks.push(Plot.barY(rows, { x: xColumn, y: yColumn, fill, ...drillOpt }), Plot.ruleY([0])); break
+      case 'barX':      marks.push(Plot.barX(rows, { x: xColumn, y: yColumn, fill, ...drillOpt }), Plot.ruleX([0])); break
       case 'lineY':     marks.push(Plot.lineY(rows, { x: xColumn, y: yColumn, stroke }), Plot.ruleY([0])); break
       case 'areaY':     marks.push(Plot.areaY(rows, { x: xColumn, y: yColumn, fill, fillOpacity: 0.4, stroke }), Plot.ruleY([0])); break
-      case 'cell':      marks.push(Plot.cell(rows, { x: xColumn, y: yColumn, fill })); break
+      case 'cell':      marks.push(Plot.cell(rows, { x: xColumn, y: yColumn, fill, ...drillOpt })); break
       case 'histogram': marks.push(Plot.rectY(rows, { ...Plot.binX({ y: 'count' }, { x: xColumn }), fill: fill ?? '#4e79a7' } as Parameters<typeof Plot.rectY>[1]), Plot.ruleY([0])); break
       case 'boxplot':   marks.push(Plot.boxY(rows, { x: xColumn || undefined, y: yColumn, fill: fill ?? '#4e79a7' })); break
       case 'waterfall': {
@@ -551,7 +587,7 @@ watchEffect(() => {
         colorOptions = { scheme: 'YlOrRd', legend: showLegend.value }
         break
       }
-      default:          marks.push(Plot.dot(rows, { x: xColumn, y: yColumn, fill })); break
+      default:          marks.push(Plot.dot(rows, { x: xColumn, y: yColumn, fill, ...drillOpt })); break
     }
     if (labelColumn && chartType !== 'histogram' && chartType !== 'boxplot' && chartType !== 'waterfall') {
       marks.push(Plot.text(rows, { x: xColumn, y: yColumn, text: labelColumn, fontSize: 9, fill: 'currentColor', dy: -6 }))
@@ -840,6 +876,13 @@ function prepareSvgForExport(svgEl: SVGSVGElement, palette?: SvgPalette): SVGSVG
     if (el.getAttribute('stroke') === 'currentColor') el.setAttribute('stroke', color)
   }
 
+  for (const el of clone.querySelectorAll('[data-drill-mark]')) {
+    el.removeAttribute('tabindex')
+    el.removeAttribute('role')
+    el.removeAttribute('data-drill-mark')
+    el.classList.remove('drill-mark')
+  }
+
   return clone
 }
 
@@ -1125,7 +1168,7 @@ onUnmounted(() => {
 
     <!-- Observable Plot area -->
     <div v-if="!isCollapsed && isPlotType" class="chart-area" :style="{ height: `${(node.h ?? 180) + 36}px` }">
-      <div ref="chartContainer" class="chart-plot" />
+      <div ref="chartContainer" class="chart-plot" :class="{ drillable: drillable && isDrillableChartType(node.chartType) }" />
       <div v-if="!effectiveData || !columnsReady" class="chart-placeholder">
         <svg viewBox="0 0 32 32" fill="none">
           <rect x="2" y="2" width="28" height="28" rx="3" stroke="currentColor" stroke-width="1.5"/>
@@ -1435,6 +1478,15 @@ onUnmounted(() => {
   pointer-events: auto;
 }
 .chart-plot :deep(svg) { max-width: 100%; }
+.chart-plot.drillable :deep(.drill-mark) { cursor: pointer; transition: opacity 0.12s; }
+.chart-plot.drillable :deep(.drill-mark:hover) { opacity: 0.82; }
+.chart-plot.drillable :deep(.drill-mark:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+.chart-plot.drillable :deep(g[aria-label="text"]) { pointer-events: none; }
 
 .mermaid-area { align-items: flex-start; justify-content: flex-start; padding: 10px; }
 .mermaid-plot { width: 100%; overflow: auto; }
