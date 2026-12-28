@@ -164,6 +164,8 @@ export interface DataNode {
   /** Size follows content (set by auto-fit). Unset + no w/h also counts as auto; a manual resize clears it. */
   autoSize?: boolean
   columnCasts?: Record<string, { type: string; expr: string }>
+  /** Renamed columns: the name in the source SQL → the name now. */
+  columnRenames?: Record<string, string>
 }
 
 export interface IngestNode {

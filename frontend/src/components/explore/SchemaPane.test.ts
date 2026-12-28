@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
+import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
 const tables = ref([{ catalog: 'memory', schema: 'main', table: 'orders', columns: [{ name: 'id', type: 'INTEGER' }, { name: 'total', type: 'DOUBLE' }] }])
-vi.mock('../../composables/useTables', () => ({ sqlName: (t: { table: string }) => `"${t.table}"`, useTables: () => ({ tables, error: ref(''), refresh: vi.fn() }) }))
+vi.mock('../../composables/useTables', () => ({ isLocal: () => true, sqlName: (t: { table: string }) => `"${t.table}"`, useTables: () => ({ tables, error: ref(''), refresh: vi.fn() }) }))
 
 const { default: SchemaPane } = await import('./SchemaPane.vue')
 
@@ -43,5 +44,17 @@ describe('SchemaPane row menu', () => {
     expect(parseFloat(menuEl.style.left)).toBeGreaterThanOrEqual(0)
     expect(parseFloat(menuEl.style.top)).toBeGreaterThanOrEqual(0)
     w.unmount()
+  })
+})
+
+describe('SchemaPane columns', () => {
+  it('can be renamed, except in a dashboard', async () => {
+    setActivePinia(createPinia())
+    for (const readonly of [false, true]) {
+      const w = mount(SchemaPane, { props: { readonly } })
+      await w.find('.name').trigger('click')
+      expect(w.find('.column-name').exists()).toBe(!readonly)
+      w.unmount()
+    }
   })
 })

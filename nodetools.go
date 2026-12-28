@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
+	"strings"
 
 	"sql.garden/internal/workspace"
 )
@@ -126,7 +128,33 @@ func (a *App) toolRemoveNode(ctx context.Context, input map[string]any, actions 
 	return fmt.Sprintf("Removed %s card %q", e.Kind, e.ID)
 }
 
-// editToolDefs are the three tools, for both lists.
+func (a *App) toolRenameColumn(ctx context.Context, input map[string]any, actions *[]CanvasAction) string {
+	table, _ := input["table"].(string)
+	column, _ := input["column"].(string)
+	newName, _ := input["new_name"].(string)
+	newName = strings.TrimSpace(newName)
+	if table == "" || column == "" || newName == "" {
+		return "error: table, column and new_name are required"
+	}
+	if !a.tableExists(ctx, table) {
+		return fmt.Sprintf("error: no table %q; only tables inside sql.garden can be changed", table)
+	}
+	cols, err := a.GetTableInfo(ctx, table)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	if !slices.ContainsFunc(cols, func(c ColumnInfo) bool { return strings.EqualFold(c.Name, column) }) {
+		return fmt.Sprintf("error: table %q has no column %q", table, column)
+	}
+	quote := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+	if err := a.Exec(ctx, "ALTER TABLE "+quote(table)+" RENAME COLUMN "+quote(column)+" TO "+quote(newName)); err != nil {
+		return "error: " + err.Error()
+	}
+	*actions = append(*actions, CanvasAction{Type: "rename_column", TargetTable: table, Column: column, NewName: newName})
+	return fmt.Sprintf("Renamed column %q of %q to %q. SQL in cards isn't changed; update any that uses the old name.", column, table, newName)
+}
+
+// editToolDefs are the editing tools, for both lists.
 func editToolDefs(schemaKey string) []map[string]any {
 	str := func(d string) map[string]any { return map[string]any{"type": "string", "description": d} }
 	id := str("Card id, from list_canvas_nodes")
@@ -148,6 +176,9 @@ func editToolDefs(schemaKey string) []map[string]any {
 	return []map[string]any{
 		tool("update_chart_node", "Change an existing chart card. Only the settings you give are changed.", chart),
 		tool("update_markdown_node", "Change the text or label of an existing note.", map[string]any{"content": str("New markdown, replacing the old"), "name": str("New label")}),
+		{"name": "rename_column", "description": "Rename a column of a table inside sql.garden. SQL in cards isn't changed, so update any that uses the old name.",
+			schemaKey: map[string]any{"type": "object", "required": []string{"table", "column", "new_name"}, "properties": map[string]any{
+				"table": str("Table name, from list_tables"), "column": str("The column's current name"), "new_name": str("Its new name")}}},
 		tool("remove_node", "Remove one card from its canvas, when the user asked for that. Cards holding data (tables) can't be removed this way.", map[string]any{}),
 	}
 }

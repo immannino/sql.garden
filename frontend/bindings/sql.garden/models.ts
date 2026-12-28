@@ -170,6 +170,8 @@ export interface CanvasAction {
     "revealHintsAfter"?: number;
     "successText"?: string;
     "nextId"?: string;
+    "column"?: string;
+    "newName"?: string;
 }
 
 /**

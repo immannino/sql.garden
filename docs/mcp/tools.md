@@ -339,6 +339,17 @@ Remove one card. Table and data cards hold data and can't be removed this way.
 
 ---
 
+### `rename_column`
+Rename a column of a table inside sql.garden. Tables in connected databases can't be changed. SQL in cards isn't rewritten.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `table` | string | ✓ | Table name, from `list_tables` |
+| `column` | string | ✓ | The column's current name |
+| `new_name` | string | ✓ | Its new name |
+
+---
+
 ### `move_node`
 Move a node to new canvas coordinates.
 

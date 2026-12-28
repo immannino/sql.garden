@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ColumnName from './ColumnName.vue'
+import { renameStatements } from '../lib/columns'
 import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
@@ -139,6 +141,9 @@ async function refresh(e: MouseEvent) {
     const connection = sourceNode?.kind === 'query' ? sourceNode.connection : props.node.sourceConnection
     const bound = boundSql({ id: sourceNode?.id, sql, connection })
     await snapshotTable(props.node.name, bound, connection && { ...connection })
+    for (const statement of renameStatements(props.node.name, props.node.columnRenames)) {
+      await exec(statement).catch(console.warn)
+    }
     // Re-apply column casts
     if (props.node.columnCasts) {
       for (const [colName, cast] of Object.entries(props.node.columnCasts)) {
@@ -269,7 +274,7 @@ onUnmounted(() => {
       <div class="card-body" :style="{ maxHeight: `${node.h ?? 160}px` }">
         <div v-if="node.columns.length" class="col-list">
           <div v-for="col in node.columns" :key="col.name" class="col-row">
-            <span class="col-name">{{ col.name }}</span>
+            <ColumnName class="col-name" :table="node.name" :column="col.name" />
             <span class="col-type" :class="{ 'col-type-cast': node.columnCasts?.[col.name] }">{{ col.type }}</span>
           </div>
         </div>

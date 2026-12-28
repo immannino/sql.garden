@@ -30,6 +30,7 @@ import type { ChartDisplay } from './lib/chartConfig'
 import { chartPatch } from './lib/chartPatch'
 import ChartPreviewModal from './components/ChartPreviewModal.vue'
 import ImportReviewModal from './components/ImportReviewModal.vue'
+import { useColumnOps } from './composables/useColumnOps'
 import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
 import HelpPanel from './components/HelpPanel.vue'
 import SearchPalette from './components/SearchPalette.vue'
@@ -1047,7 +1048,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
         rowCount = Number(rc.rows[0]?.n ?? 0)
       }
       if (node.kind === 'data') {
-        schemaStore.addDataNode({ ...base, name, columns, rowCount, columnCasts: node.columnCasts, sourceSql: node.sourceSql, sourceConnection: node.sourceConnection })
+        schemaStore.addDataNode({ ...base, name, columns, rowCount, columnCasts: node.columnCasts, columnRenames: node.columnRenames, sourceSql: node.sourceSql, sourceConnection: node.sourceConnection })
       } else {
         schemaStore.addTable({ ...base, name, columns, rowCount, columnCasts: node.columnCasts })
       }
@@ -1271,6 +1272,13 @@ function handleCanvasAction(action: main.CanvasAction) {
   if (action.type === 'move_node') {
     if (action.nodeId != null && action.x != null && action.y != null)
       schemaStore.updatePositions(new Map([[action.nodeId, { x: action.x, y: action.y }]]))
+    return
+  }
+  if (action.type === 'rename_column') {
+    // The column is already renamed in DuckDB; bring the cards up to date.
+    if (action.targetTable && action.column && action.newName) {
+      useColumnOps().applyColumnRename(action.targetTable, action.column, action.newName).catch(console.warn)
+    }
     return
   }
   if (action.type === 'focus_node') {

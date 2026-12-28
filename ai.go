@@ -169,6 +169,8 @@ type CanvasAction struct {
 	RevealHintsAfter int                      `json:"revealHintsAfter,omitempty"`
 	SuccessText      string                   `json:"successText,omitempty"`
 	NextID           string                   `json:"nextId,omitempty"`
+	Column           string                   `json:"column,omitempty"`
+	NewName          string                   `json:"newName,omitempty"`
 }
 
 type AIResponse struct {
@@ -435,6 +437,8 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		return a.toolUpdateChartNode(ctx, input, actions)
 	case "update_markdown_node":
 		return a.toolUpdateMarkdownNode(ctx, input, actions)
+	case "rename_column":
+		return a.toolRenameColumn(ctx, input, actions)
 	case "remove_node":
 		return a.toolRemoveNode(ctx, input, actions)
 	case "set_node_color":

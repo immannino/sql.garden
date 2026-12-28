@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import ColumnName from './ColumnName.vue'
+import { renameStatements } from '../lib/columns'
 import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import AppSelect from './AppSelect.vue'
@@ -138,6 +140,7 @@ async function removeCast(colName: string) {
     try {
       const connection = sourceNode?.kind === 'query' ? sourceNode.connection : n.sourceConnection
       await snapshotTable(n.name, boundSql({ id: sourceNode?.id, sql, connection }), connection)
+      for (const statement of renameStatements(n.name, n.columnRenames)) await exec(statement).catch(console.warn)
       for (const [cn, cast] of Object.entries(newCasts)) {
         const sc = cn.replace(/"/g, '""')
         const s = cast.expr
@@ -225,7 +228,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
             >
               <!-- Row header -->
               <div class="col-row-header" @click="editingCol === col.name ? cancelEdit() : startEdit(col.name)">
-                <span class="col-name">{{ col.name }}</span>
+                <ColumnName class="col-name" :table="node.name" :column="col.name" />
                 <span class="col-type" :class="{ 'col-type-cast': hasCast(col.name) }">
                   {{ col.type }}
                 </span>
@@ -287,7 +290,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         </section>
 
         <div class="pp-hint">
-          Click a column to change its DuckDB type. Use a USING expression to transform values (e.g. strip commas from formatted numbers).
+          Double-click a column's name to rename it. Click its row to change its DuckDB type. Use a USING expression to transform values (e.g. strip commas from formatted numbers).
         </div>
       </div>
     </div>
