@@ -42,7 +42,7 @@ func watchFingerprint(dir string) fingerprint {
 		}
 	}
 	add("garden.yml")
-	for _, sub := range []string{"canvases", workspace.QueriesDir} {
+	for _, sub := range []string{"canvases", workspace.QueriesDir, workspace.ExploreDir} {
 		_ = filepath.WalkDir(filepath.Join(dir, sub), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil

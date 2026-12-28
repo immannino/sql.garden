@@ -94,6 +94,22 @@ layout:
 - Sections are entries in the layout with a `section:` name. Membership stays geometric, as it is today.
 - A layout entry without a node file is ignored with a warning. A node file without a layout entry is placed automatically, below the others, in `order` and then by file name. This makes it safe for an agent to just drop a new file in. `sqlgarden new` also adds the new id to the end of `order`, so nodes it adds stack in the order they were added.
 
+### Explore tabs: `explore/<name>.yml`
+
+One file per saved Explore tab. `garden.yml` lists them in tab order under `explore:`; unlisted files follow by name.
+
+```yaml
+id: tab-4k2f9a
+name: Sales
+dashboard: true
+tree: { kind: split, id: split-1, dir: row, ratio: 0.5, a: { kind: pane, id: card-1, view: node }, b: { kind: pane, id: query-1, view: query } }
+panes:
+  card-1: { nodeId: c_19bd }
+  query-1: { sql: SELECT 1 }
+```
+
+`tree` splits the space (`dir` is `row` or `column`) down to panes, whose `view` is `query`, `chart`, `schema`, `node` (a canvas card) or `files`. `panes` holds what each shows, by pane id; ids are unique across files. SQL in a tab is reviewed like a card's. A file that can't be loaded is reported and left alone.
+
 ### Query files
 
 `queries/**/*.sql` are queries in their own right; the file is the source of truth. Optional leading comment lines (`name`, `description`, `dialect: duckdb|postgres`, `connections`, `canvas`, `card`, `tags`) are metadata; every other line, including `-- param:`, is the SQL.

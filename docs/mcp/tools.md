@@ -96,7 +96,7 @@ Return the cards on the canvases with their kind, ID, name, canvas ID, and (when
 ## Explore
 
 ### `add_explore_tab`
-Show query and chart cards together in an [Explore](/guide/explore) tab. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced; otherwise the new tab gets a number after its name. Explore tabs are kept on this computer, not in the canvas or the workspace folder.
+Show query and chart cards together in an [Explore](/guide/explore) tab. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced; otherwise the new tab gets a number after its name. The tab is saved with the canvases: in a workspace folder, as a file in `explore/`.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

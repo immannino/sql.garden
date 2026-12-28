@@ -23,6 +23,7 @@ type gardenFile struct {
 	Name     string   `yaml:"name"`
 	Canvases []string `yaml:"canvases"`
 	Active   string   `yaml:"active"`
+	Explore  []string `yaml:"explore"` // tab files in explore/, in tab order
 }
 
 // Manifest is garden.yml.
@@ -75,6 +76,9 @@ func Read(dir string) (State, Manifest, []Problem, error) {
 	if st.ActiveCanvasID == "" && len(st.Canvases) > 0 {
 		st.ActiveCanvasID = st.Canvases[0].ID
 	}
+
+	tabs, tprobs := readExplore(dir, g.Explore)
+	st.ExploreTabs, probs = tabs, append(probs, tprobs...)
 
 	// Runtime values (row counts, …) from the local cache, if present.
 	if rb, err := os.ReadFile(filepath.Join(dir, ".garden", "runtime.json")); err == nil {

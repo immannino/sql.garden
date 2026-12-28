@@ -72,7 +72,7 @@ func stateNodes(state string) []workspace.Node {
 	for _, c := range st.Canvases {
 		nodes = append(nodes, c.Nodes...)
 	}
-	return nodes
+	return append(nodes, st.ExploreCode()...)
 }
 
 func (a *App) approved(dir string) (approvedSQL, bool) {

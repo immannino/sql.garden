@@ -103,7 +103,7 @@ func hasCards(state string) bool {
 	if state == "" || json.Unmarshal([]byte(state), &st) != nil {
 		return false
 	}
-	return slices.ContainsFunc(st.Canvases, func(c workspace.Canvas) bool { return len(c.Nodes) > 0 })
+	return len(st.ExploreCode()) > 0 || slices.ContainsFunc(st.Canvases, func(c workspace.Canvas) bool { return len(c.Nodes) > 0 })
 }
 
 // TakeWorkspaceReview returns the next folder to review, or nil.

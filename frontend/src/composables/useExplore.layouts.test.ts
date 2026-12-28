@@ -16,11 +16,13 @@ describe("a template's Explore tabs", () => {
     expect(explore.dashboard.value).toBe(true)
     expect(cards()).toEqual(['a', 'b'])
     await nextTick()
+    const saved = JSON.parse(JSON.stringify(explore.snapshot()))
 
     explore.load('/templates/two')
-    explore.load('/templates/one') // saved now, so not offered again
+    explore.load('/templates/one')
+    explore.restoreTabs(saved) // saved now, so not offered again
     explore.offer([dash])
-    expect(explore.tabs.value.map((t) => t.name)).toEqual(['Dashboard', 'Explore'])
+    expect(explore.tabs.value.map((t) => t.name)).toEqual(['Dashboard']) // the untouched tab isn't saved
     explore.load('/templates/three')
     expect(explore.tabs.value.map((t) => t.name)).toEqual(['Explore'])
   })

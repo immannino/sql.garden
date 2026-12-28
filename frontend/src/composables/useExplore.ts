@@ -2,7 +2,7 @@
 // latest query results (not saved, and nothing runs until the user asks).
 import { ensureServerTables } from './useServerTables'
 import { boundSql, clearParamValues, paneParams, paramValues, tabParams, withHeaders } from './useParams'
-import { computed, markRaw, reactive, ref, watch } from 'vue'
+import { computed, markRaw, reactive, ref, toRaw, watch } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
 import { hasActiveOverride } from '../lib/exploreFilters'
@@ -259,8 +259,6 @@ function tick(ids: string[], now = Date.now()) {
     if (isReadOnly(r.last.sql)) run(id, r.last.sql, r.last.target)
   }
 }
-let storageKey = ''
-
 /** Schema on the left, a query over its chart on the right. */
 function starter(ids = { schema: 'schema-1', query: 'query-1', chart: 'chart-1', outer: 'split-1', inner: 'split-2' }): Tree {
   const query = split(pane(ids.query, 'query'), ids.query, 'column', pane(ids.chart, 'chart'), ids.inner)
@@ -303,6 +301,7 @@ function reopenPane(beside: string): string | undefined {
 
 /** Closes a tab, stopping its queries. The last one stays. */
 function closeTab(id: string) {
+  markMoved() // closing is a choice the old layout mustn't undo
   const i = tabs.value.findIndex((t) => t.id === id)
   if (i < 0 || tabs.value.length < 2) return
   for (const p of paneIds(tabs.value[i].tree)) {
@@ -341,9 +340,116 @@ export function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-// A template's tabs, for a workspace that has no layout of its own yet.
-let fresh = false
+// ── Saved tabs ───────────────────────────────────────────────────────────────
+// Tabs are saved with the canvases (in a workspace folder, a file each), so the
+// persistence layer reads and restores them. Which tab is in view is kept on
+// this machine.
+
+/** A tab as it's saved: its layout and what each pane holds. */
+export interface SavedTab { id: string; name: string; dashboard: boolean; tree: Tree; panes: Record<string, PaneState> }
+
+/** Nothing has been done to the tab a workspace starts with, so it isn't saved. */
+function untouched(t: ExploreTab): boolean {
+  if (t.id !== 'tab-1' || t.name !== 'Explore' || t.dashboard) return false
+  if (paneIds(t.tree).join() !== paneIds(starter()).join()) return false
+  return paneIds(t.tree).every((id) => {
+    const s = states[id]
+    // A chart pane gives itself an empty chart as soon as it shows.
+    return !s || (!s.nodeId && !s.file && !s.sql && !s.source && !s.target && !s.chart?.sql && !s.chart?.xColumn)
+  })
+}
+
+/** The tabs to save. Read from raw state: the autosave compares it often. */
+function snapshot(): SavedTab[] {
+  const list = toRaw(tabs.value)
+  const all = toRaw(states)
+  return list.filter((t) => !untouched(t)).map((t) => ({
+    id: t.id, name: t.name, dashboard: t.dashboard, tree: t.tree,
+    panes: Object.fromEntries(paneIds(t.tree).filter((id) => all[id]).map((id) => [id, all[id]])),
+  }))
+}
+
+// Set once tabs have been saved with the canvases, after which the layout this
+// machine kept by itself before then is no longer read.
+const movedKey = () => `explore:moved:${storageKey}`
+const oldKey = () => `explore:v1:${storageKey}`
+let storageKey = ''
+/** The canvases have come with tabs of their own. */
+let restored = false
+/** A layout was taken over from this machine and hasn't been saved since. */
+let adopted = false
+function takeAdopted() {
+  const was = adopted
+  adopted = false
+  return was
+}
+// A template's tabs, for a workspace that has none yet.
 let offered: ExploreLayout[] = []
+
+/** Replaces the tabs with those saved with the canvases, if there are any. */
+function restoreTabs(saved: unknown) {
+  const list = (Array.isArray(saved) ? saved : []).filter(
+    (t): t is SavedTab => !!t && typeof t.id === 'string' && isTree(t.tree))
+  if (!list.length) {
+    // They were all removed in the folder.
+    if (restored) show([firstTab()], {})
+    restored = false
+    adopt()
+    return
+  }
+  restored = true
+  const panes: Record<string, PaneState> = {}
+  for (const t of list) {
+    for (const id of paneIds(t.tree)) {
+      const s = t.panes?.[id]
+      if (s && typeof s === 'object') panes[id] = s
+    }
+  }
+  show(list.map((t) => ({ id: t.id, name: String(t.name || 'Explore'), tree: t.tree, dashboard: t.dashboard === true })), panes)
+  markMoved()
+}
+
+function show(list: ExploreTab[], panes: Record<string, PaneState>) {
+  const current = activeId.value
+  for (const id of Object.keys(states)) delete states[id]
+  Object.assign(states, panes)
+  tabs.value = list
+  activeId.value = list.some((t) => t.id === current) ? current : list[0].id
+  selectSaved()
+}
+
+function markMoved() {
+  if (!storageKey) return
+  try { localStorage.setItem(movedKey(), '1') } catch { /* storage full or denied */ }
+}
+
+/** Shows the tab that was in view here last time. */
+function selectSaved() {
+  if (!storageKey) return
+  const id = localStorage.getItem(`explore:active:${storageKey}`)
+  if (id && tabs.value.some((t) => t.id === id)) activeId.value = id
+}
+
+/** Takes over the layout this machine kept before tabs were saved with the canvases. */
+function adopt() {
+  if (!storageKey || restored || localStorage.getItem(movedKey())) return
+  if (!(tabs.value.length === 1 && untouched(tabs.value[0]))) return
+  let saved: { tabs?: unknown; active?: string; tree?: unknown; states?: Record<string, PaneState>; dashboard?: unknown }
+  try { saved = JSON.parse(localStorage.getItem(oldKey()) ?? 'null') } catch { return }
+  if (!saved) return
+  show(savedTabs(saved), saved.states ?? {})
+  adopted = true
+  if (tabs.value.some((t) => t.id === saved.active)) activeId.value = saved.active!
+}
+
+function savedTabs(saved: { tabs?: unknown; tree?: unknown; dashboard?: unknown }): ExploreTab[] {
+  const list = (Array.isArray(saved.tabs) ? saved.tabs : [])
+    .filter((t): t is ExploreTab => !!t && typeof t.id === 'string' && isTree(t.tree))
+    .map((t) => ({ id: t.id, name: String(t.name || 'Explore'), tree: t.tree, dashboard: t.dashboard === true }))
+  if (list.length) return list
+  // Saved before there could be more than one: it becomes the first tab.
+  return [{ ...firstTab(), ...(isTree(saved.tree) ? { tree: saved.tree } : {}), dashboard: saved.dashboard === true }]
+}
 
 function offer(layouts: ExploreLayout[]) {
   offered = layouts
@@ -355,7 +461,7 @@ function applyOffered() {
   // Only for this workspace: never held over for the next one.
   const layouts = offered
   offered = []
-  if (!fresh) return
+  if (restored || localStorage.getItem(movedKey()) || localStorage.getItem(oldKey())) return
   const made = layouts.flatMap((l): ExploreTab[] => {
     const built = Array.isArray(l?.rows) ? fromRows(l.rows.filter(Array.isArray), newId) : undefined
     if (!built) return []
@@ -363,7 +469,6 @@ function applyOffered() {
     return [{ id: newId('tab'), name: String(l.name || 'Dashboard'), tree: built.tree, dashboard: l.dashboard === true }]
   })
   if (!made.length) return
-  fresh = false
   tabs.value = [...made, ...tabs.value]
   activeId.value = made[0].id
 }
@@ -407,43 +512,32 @@ function showCards(nodeIds: string[], newTab = false) {
   dashboard.value = false
 }
 
-/** Loads the layout saved for a workspace (the app's own canvases, or a folder). */
+/** Says which workspace's tabs these are: the app's own canvases, or a folder. */
 function load(workspaceKey: string) {
-  const key = `explore:v1:${workspaceKey}`
-  if (key === storageKey) return
-  storageKey = key
-  for (const id of Object.keys(closed)) delete closed[id]
-  for (const id of Object.keys(states)) delete states[id]
-  for (const id of Object.keys(results)) delete results[id]
-  for (const id of Object.keys(nodeResults)) delete nodeResults[id]
-  for (const id of Object.keys(runs)) { cancel(id); delete runs[id] }
-  for (const id of Object.keys(every)) delete every[id]
-  for (const id of Object.keys(tabTimers)) delete tabTimers[id]
-  let saved: { tabs?: unknown; active?: string; tree?: unknown; states?: Record<string, PaneState>; dashboard?: unknown } = {}
-  const stored = localStorage.getItem(key)
-  fresh = stored === null
-  try { saved = JSON.parse(stored ?? '{}') } catch { /* start fresh */ }
-  tabs.value = savedTabs(saved)
-  activeId.value = tabs.value.some((t) => t.id === saved.active) ? saved.active! : tabs.value[0].id
-  Object.assign(states, saved.states ?? {})
+  if (workspaceKey === storageKey) return
+  // Another workspace: nothing of the last one carries over.
+  if (storageKey) {
+    for (const id of Object.keys(closed)) delete closed[id]
+    for (const id of Object.keys(results)) delete results[id]
+    for (const id of Object.keys(nodeResults)) delete nodeResults[id]
+    for (const id of Object.keys(runs)) { cancel(id); delete runs[id] }
+    for (const id of Object.keys(every)) delete every[id]
+    for (const id of Object.keys(tabTimers)) delete tabTimers[id]
+    restored = false
+    for (const id of Object.keys(states)) delete states[id]
+    tabs.value = [firstTab()]
+    activeId.value = tabs.value[0].id
+  }
+  storageKey = workspaceKey
+  selectSaved()
+  adopt()
   applyOffered()
 }
 
-function savedTabs(saved: { tabs?: unknown; tree?: unknown; dashboard?: unknown }): ExploreTab[] {
-  const list = (Array.isArray(saved.tabs) ? saved.tabs : [])
-    .filter((t): t is ExploreTab => !!t && typeof t.id === 'string' && isTree(t.tree))
-    .map((t) => ({ id: t.id, name: String(t.name || 'Explore'), tree: t.tree, dashboard: t.dashboard === true }))
-  if (list.length) return list
-  // Saved before there could be more than one: it becomes the first tab.
-  return [{ ...firstTab(), ...(isTree(saved.tree) ? { tree: saved.tree } : {}), dashboard: saved.dashboard === true }]
-}
-
-watch([tabs, activeId, states], () => {
+watch(activeId, (id) => {
   if (!storageKey) return
-  try {
-    localStorage.setItem(storageKey, JSON.stringify({ tabs: tabs.value, active: activeId.value, states }))
-  } catch { /* storage full or denied */ }
-}, { deep: true })
+  try { localStorage.setItem(`explore:active:${storageKey}`, id) } catch { /* storage full or denied */ }
+})
 
 export function paneState(id: string): PaneState {
   if (!states[id]) states[id] = {}
@@ -451,5 +545,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards, addCardTab }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards, addCardTab, snapshot, restoreTabs, takeAdopted }
 }

@@ -98,6 +98,7 @@ my-workspace/
 ├── connections.yml                  connections referenced by queries (no secrets)
 ├── queries/                         plain .sql files (optional; see Query files)
 ├── canvases/main/canvas.yml         node order and one layout line per node
+├── explore/sales.yml                one saved Explore tab each
 ├── canvases/main/nodes/
 │   ├── daily-temperature.query.sql  SQL with -- id: / -- name: header comments
 │   ├── intro.note.md                Markdown with id/name front matter
