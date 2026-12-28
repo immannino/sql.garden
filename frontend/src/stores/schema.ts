@@ -1,3 +1,4 @@
+import { moveParamValues } from '../composables/useParams'
 import type { Connection } from '../lib/connection'
 import { getNodeCanvasBounds } from '../lib/canvasGeometry'
 import { appendPosition } from '../lib/documentOrder'
@@ -324,26 +325,62 @@ export const useSchemaStore = defineStore('schema', () => {
     const resolvedName = typeof nameOrOpts === 'string'
       ? nameOrOpts
       : (typeof nameOrOpts === 'object' ? nameOrOpts?.name : undefined) ?? `Canvas ${_canvases.value.length + 1}`
-    _canvases.value.push({ id: resolvedId, name: resolvedName, nodes: [] })
-    switchCanvas(resolvedId)
+    insertCanvas({ id: resolvedId, name: resolvedName, nodes: [] }, _canvases.value.length)
     return resolvedId
+  }
+
+  function takeCanvas(id: string) {
+    const idx = _canvases.value.findIndex((c) => c.id === id)
+    if (idx === -1 || _canvases.value.length <= 1) return
+    const wasActive = _activeId.value === id
+    _canvases.value.splice(idx, 1)
+    if (wasActive) _activeId.value = _canvases.value[Math.max(0, idx - 1)].id
+  }
+
+  function putCanvas(tab: CanvasTab, index: number) {
+    _canvases.value.splice(index, 0, tab)
+    _activeId.value = tab.id
+  }
+
+  /** Adds a tab, shows it, and makes that one undo step. */
+  function insertCanvas(tab: CanvasTab, index: number) {
+    putCanvas(tab, index)
+    record({ undo: () => takeCanvas(tab.id), redo: () => putCanvas(tab, index) })
+  }
+
+  /** A copy of a canvas and its cards, beside the original. */
+  function duplicateCanvas(id: string): string | null {
+    const index = _canvases.value.findIndex((c) => c.id === id)
+    if (index === -1) return null
+    const source = _canvases.value[index]
+    const names = new Set(_canvases.value.map((c) => c.name))
+    let name = `${source.name} copy`
+    for (let i = 2; names.has(name); i++) name = `${source.name} copy ${i}`
+    const stamp = Date.now()
+    const copies = JSON.parse(JSON.stringify(toRaw(source.nodes))) as CanvasNode[]
+    const renamed = new Map(copies.map((n, i) => [n.id, `${n.kind}_${stamp}_${i}`]))
+    for (const n of copies) {
+      n.id = renamed.get(n.id)!
+      const links = n as { sourceId?: string | null; nextId?: string }
+      if (links.sourceId) links.sourceId = renamed.get(links.sourceId) ?? links.sourceId
+      if (links.nextId) links.nextId = renamed.get(links.nextId) ?? links.nextId
+      // The copy owns no file, view or server table, and appends nothing on a timer.
+      if (n.kind === 'query') { n.isView = false; delete n.file; delete n.asTable }
+      if (n.kind === 'ingest') n.interval = 0
+    }
+    const tabId = `tab_${stamp}_${index}`
+    insertCanvas({ id: tabId, name, nodes: copies, manualOrder: source.manualOrder }, index + 1)
+    return tabId
   }
 
   function addNodeToCanvas(canvasId: string, addFn: () => void) {
     if (!canvasId || canvasId === _activeId.value) { addFn(); return }
-    // The undo history belongs to the canvas on screen: what's added elsewhere
-    // stays out of it, or an undo here would bring that canvas's cards with it.
     const saved = _activeId.value
-    const undoStack = _undoStack.value
-    const redoStack = _redoStack.value
-    _undoStack.value = []
     _activeId.value = canvasId
     try {
       addFn()
     } finally {
       _activeId.value = saved
-      _undoStack.value = undoStack
-      _redoStack.value = redoStack
     }
   }
 
@@ -355,27 +392,24 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   function removeCanvas(id: string) {
-    if (_canvases.value.length <= 1) return
-    const idx = _canvases.value.findIndex(c => c.id === id)
-    if (idx === -1) return
-    const wasActive = _activeId.value === id
-    _canvases.value.splice(idx, 1)
-    if (wasActive) {
-      _activeId.value = _canvases.value[Math.max(0, idx - 1)].id
-      _undoStack.value = []
-      _redoStack.value = []
-    }
+    const index = _canvases.value.findIndex((c) => c.id === id)
+    if (index === -1 || _canvases.value.length <= 1) return
+    const tab = _canvases.value[index]
+    takeCanvas(id)
+    record({ undo: () => putCanvas(tab, index), redo: () => takeCanvas(id) })
   }
 
   function renameCanvas(id: string, name: string) {
     const tab = _canvases.value.find(c => c.id === id)
-    if (tab && name.trim()) tab.name = name.trim()
+    const next = name.trim()
+    if (!tab || !next || next === tab.name) return
+    const before = tab.name
+    const set = (value: string) => { const t = _canvases.value.find((c) => c.id === id); if (t) t.name = value }
+    set(next)
+    record({ undo: () => set(before), redo: () => set(next) })
   }
 
   function switchCanvas(id: string) {
-    if (id === _activeId.value) return
-    _undoStack.value = []
-    _redoStack.value = []
     _activeId.value = id
   }
 
@@ -392,16 +426,42 @@ export const useSchemaStore = defineStore('schema', () => {
     _canvases.value = tabs.map(t => ({ id: t.id, name: t.name, nodes: [], manualOrder: !!t.manualOrder }))
     _activeId.value = tabs.find(t => t.id === activeId) ? activeId : (tabs[0]?.id ?? 'tab_1')
     _viewports.value = {}
-    _undoStack.value = []
-    _redoStack.value = []
+    forgetHistory()
     colorCursor = 0
   }
 
   // ── Undo / Redo ────────────────────────────────────────────────────────────
-  interface HistoryEntry { nodes: string; manualOrder: boolean }
+  // One history for the app. A step is either a canvas's cards as they were, or
+  // an action that knows how to reverse itself (closing a tab, say).
+  interface CardsStep { canvasId: string; nodes: string; manualOrder: boolean; seq: number }
+  interface ActionStep { canvasId?: string; undo: () => void; redo: () => void }
+  type HistoryEntry = CardsStep | ActionStep
   const _undoStack = ref<HistoryEntry[]>([])
   const _redoStack = ref<HistoryEntry[]>([])
-  const MAX_HISTORY = 60
+  const MAX_HISTORY = 100
+
+  // Text typed into a card has its editor's own undo, and isn't a step here. A
+  // step taken before the typing must not take it back.
+  interface TextEdit { canvasId: string; id: string; key: 'sql' | 'content'; from: string; to: string; seq: number }
+  let textEdits: TextEdit[] = []
+  let seq = 0
+
+  function push(entry: HistoryEntry) {
+    _undoStack.value.push(entry)
+    if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
+    _redoStack.value = []
+  }
+
+  /** Makes something that isn't a change to cards one undo step. */
+  function record(action: ActionStep) {
+    push(action)
+  }
+
+  function forgetHistory() {
+    _undoStack.value = []
+    _redoStack.value = []
+    textEdits = []
+  }
 
   // Read through toRaw: stringifying the reactive array goes through a proxy
   // trap for every field of every node (several ms at 1000 nodes).
@@ -409,17 +469,21 @@ export const useSchemaStore = defineStore('schema', () => {
     return JSON.stringify(toRaw(nodes.value))
   }
 
-  const current = (): HistoryEntry => ({ nodes: serializeNodes(), manualOrder: manualOrder.value })
+  const current = (): CardsStep => ({ canvasId: _activeId.value, nodes: serializeNodes(), manualOrder: manualOrder.value, seq: ++seq })
 
-  function restore(entry: HistoryEntry) {
-    nodes.value = JSON.parse(entry.nodes)
-    _activeCanvas.value.manualOrder = entry.manualOrder
+  function restore(step: CardsStep) {
+    const restored = JSON.parse(step.nodes) as CanvasNode[]
+    for (const edit of textEdits) {
+      if (edit.seq < step.seq || edit.canvasId !== step.canvasId) continue
+      const node = restored.find((n) => n.id === edit.id) as unknown as Record<string, unknown> | undefined
+      if (node && node[edit.key] === edit.from) node[edit.key] = edit.to
+    }
+    nodes.value = restored
+    _activeCanvas.value.manualOrder = step.manualOrder
   }
 
   function snapshot() {
-    _undoStack.value.push(current())
-    if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
-    _redoStack.value = []
+    push(current())
   }
 
   /** Runs a change made of several edits so that one undo takes it all back. */
@@ -460,19 +524,28 @@ export const useSchemaStore = defineStore('schema', () => {
     else delete node.docDisplay
   }
 
-  function undo() {
-    const prev = _undoStack.value.pop()
-    if (prev === undefined) return
-    _redoStack.value.push(current())
-    restore(prev)
+  const canvasOf = (step: HistoryEntry | undefined) =>
+    step && 'canvasId' in step && _canvases.value.some((c) => c.id === step.canvasId) ? step.canvasId : undefined
+  /** The canvas the next undo or redo changes, so it can be brought on screen first. */
+  const nextUndoCanvas = () => canvasOf(_undoStack.value[_undoStack.value.length - 1])
+  const nextRedoCanvas = () => canvasOf(_redoStack.value[_redoStack.value.length - 1])
+
+  function step(from: HistoryEntry[], to: HistoryEntry[], run: 'undo' | 'redo') {
+    const entry = from.pop()
+    if (!entry) return
+    if ('undo' in entry) {
+      entry[run]()
+      to.push(entry)
+      return
+    }
+    if (!_canvases.value.some((c) => c.id === entry.canvasId)) return
+    _activeId.value = entry.canvasId
+    to.push(current())
+    restore(entry)
   }
 
-  function redo() {
-    const next = _redoStack.value.pop()
-    if (next === undefined) return
-    _undoStack.value.push(current())
-    restore(next)
-  }
+  const undo = () => step(_undoStack.value, _redoStack.value, 'undo')
+  const redo = () => step(_redoStack.value, _undoStack.value, 'redo')
 
   /**
    * Bumped after the canvas is reloaded from a workspace folder's files.
@@ -484,15 +557,12 @@ export const useSchemaStore = defineStore('schema', () => {
 
   /** Forgets undo/redo history (after restoring a saved canvas: restoring isn't an edit). */
   function resetHistory() {
-    _undoStack.value = []
-    _redoStack.value = []
+    forgetHistory()
   }
 
   /** Makes `nodesJson` (a serializeNodes() result) the next undo step. */
   function pushUndoState(nodesJson: string) {
-    _undoStack.value.push({ nodes: nodesJson, manualOrder: manualOrder.value })
-    if (_undoStack.value.length > MAX_HISTORY) _undoStack.value.shift()
-    _redoStack.value = []
+    push({ canvasId: _activeId.value, nodes: nodesJson, manualOrder: manualOrder.value, seq: ++seq })
   }
 
   const canUndo = computed(() => _undoStack.value.length > 0)
@@ -744,9 +814,24 @@ export const useSchemaStore = defineStore('schema', () => {
     nodes.value = [nodes.value[idx], ...arr]
   }
 
+  function setName(id: string, name: string) {
+    const n = nodes.value.find((n) => n.id === id)
+    if (!n) return
+    n.id = name
+    n.name = name
+  }
+
   function renameNode(id: string, newName: string) {
     const n = nodes.value.find((n) => n.id === id)
-    if (n) { n.id = newName; n.name = newName }
+    if (!n || n.name === newName) return
+    // A table, view or server table is renamed in its database too, which undo
+    // can't take back.
+    const inDatabase = n.kind === 'table' || n.kind === 'data' || (n.kind === 'query' && (n.isView || !!n.asTable))
+    setName(id, newName)
+    if (inDatabase) return
+    const canvasId = _activeId.value
+    const move = (from: string, to: string) => addNodeToCanvas(canvasId, () => { setName(from, to); moveParamValues(from, to) })
+    record({ canvasId, undo: () => move(newName, id), redo: () => move(id, newName) })
   }
 
   function setRowCount(id: string, count: number) {
@@ -754,9 +839,12 @@ export const useSchemaStore = defineStore('schema', () => {
     if (n?.kind === 'table') n.rowCount = count
   }
 
-  function updateQuerySql(id: string, sql: string) {
+  /** `typed`: from the card's own editor, which keeps its own undo. */
+  function updateQuerySql(id: string, sql: string, typed = false) {
     const n = nodes.value.find((n) => n.id === id)
-    if (n?.kind === 'query') n.sql = sql
+    if (n?.kind !== 'query' || n.sql === sql) return
+    if (typed) textEdits.push({ canvasId: _activeId.value, id, key: 'sql', from: n.sql, to: sql, seq: ++seq })
+    n.sql = sql
   }
 
   function pushQueryHistory(id: string, sql: string) {
@@ -779,9 +867,12 @@ export const useSchemaStore = defineStore('schema', () => {
     if (n?.kind === 'chart') Object.assign(n, updates)
   }
 
-  function updateMarkdownContent(id: string, content: string) {
+  /** `typed`: from the card's own editor, which keeps its own undo. */
+  function updateMarkdownContent(id: string, content: string, typed = false) {
     const n = nodes.value.find((n) => n.id === id)
-    if (n?.kind === 'markdown') n.content = content
+    if (n?.kind !== 'markdown' || n.content === content) return
+    if (typed) textEdits.push({ canvasId: _activeId.value, id, key: 'content', from: n.content, to: content, seq: ++seq })
+    n.content = content
   }
 
   function setAsTable(id: string, on: boolean) {
@@ -805,7 +896,9 @@ export const useSchemaStore = defineStore('schema', () => {
 
   function updateViewMode(id: string, mode: ViewMode) {
     const idx = nodes.value.findIndex((n) => n.id === id)
-    if (idx >= 0) nodes.value.splice(idx, 1, { ...nodes.value[idx], viewMode: mode })
+    if (idx < 0 || nodes.value[idx].viewMode === mode) return
+    snapshot()
+    nodes.value.splice(idx, 1, { ...nodes.value[idx], viewMode: mode })
   }
 
   /** Explicit size (manual resize, MCP resize_node, sections): turns auto-fit off. */
@@ -828,7 +921,9 @@ export const useSchemaStore = defineStore('schema', () => {
 
   function setNodeColor(id: string, color: string) {
     const n = nodes.value.find((n) => n.id === id)
-    if (n) n.color = color
+    if (!n || n.color === color) return
+    snapshot()
+    n.color = color
   }
 
   function duplicateNode(id: string): string | null {
@@ -909,8 +1004,7 @@ export const useSchemaStore = defineStore('schema', () => {
     _activeId.value = 'tab_1'
     _viewports.value = {}
     colorCursor = 0
-    _undoStack.value = []
-    _redoStack.value = []
+    forgetHistory()
   }
 
   return {
@@ -922,6 +1016,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

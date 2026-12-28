@@ -158,4 +158,23 @@ describe('useExplore tabs', () => {
     x.closeTab(second)
     expect(paramValues(tabParams(second))).toEqual({})
   })
+
+  it('puts a closed tab back with what its panes held and its filters', () => {
+    const x = useExplore()
+    x.load('undo-close')
+    x.addTab()
+    const id = x.activeId.value
+    const query = (x.tree.value as any).b.a.id
+    paneState(query).sql = 'SELECT 7'
+    setParamValues(tabParams(id), { region: 'EU' })
+
+    const closed = x.closeTab(id)!
+    expect(x.tabs.value).toHaveLength(1)
+    closed.undo()
+    expect([x.tabs.value.length, x.activeId.value]).toEqual([2, id])
+    expect(paneState(query).sql).toBe('SELECT 7')
+    expect(paramValues(tabParams(id))).toEqual({ region: 'EU' })
+    closed.redo()
+    expect(x.tabs.value).toHaveLength(1)
+  })
 })

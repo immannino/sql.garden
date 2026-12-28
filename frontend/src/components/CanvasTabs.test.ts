@@ -14,6 +14,9 @@ describe('CanvasTabs context menu', () => {
 
     await open()
     menuItem('Close tab')!.click()
+    await nextTick()
+    expect(w.emitted('remove')).toBeUndefined()
+    document.querySelector<HTMLButtonElement>('.tab-confirm')!.click()
     expect(w.emitted('remove')).toEqual([['b']])
 
     await open()
@@ -24,6 +27,32 @@ describe('CanvasTabs context menu', () => {
     document.body.click()
     await nextTick()
     expect(menuItem('Close tab')).toBeUndefined()
+    w.unmount()
+  })
+})
+
+describe('closing a tab', () => {
+  it('takes a second step, which Escape or a press elsewhere calls off', async () => {
+    const w = mount(CanvasTabs, { attachTo: document.body, props: { canvases, activeId: 'a' } as any })
+    const ask = () => w.findAll('.tab-close')[1].trigger('click')
+
+    await ask()
+    expect(w.emitted('remove')).toBeUndefined()
+    // It has the focus, so Enter presses it.
+    await nextTick()
+    expect(document.activeElement?.className).toBe('tab-confirm')
+
+    await w.find('.tab-confirm').trigger('keydown', { key: 'Escape' })
+    expect(w.find('.tab-confirm').exists()).toBe(false)
+
+    await ask()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await nextTick()
+    expect(w.find('.tab-confirm').exists()).toBe(false)
+
+    await ask()
+    await w.find('.tab-confirm').trigger('click')
+    expect(w.emitted('remove')).toEqual([['b']])
     w.unmount()
   })
 })

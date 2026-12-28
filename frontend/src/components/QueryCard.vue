@@ -244,7 +244,7 @@ async function commitRename() {
     await dropServerTable(oldName)
   }
   clearSqlTimer()
-  if (localSql.value !== props.node.sql) schemaStore.updateQuerySql(oldId, localSql.value)
+  if (localSql.value !== props.node.sql) schemaStore.updateQuerySql(oldId, localSql.value, true)
   moveParamValues(oldId, newName)
   schemaStore.renameNode(oldId, newName)
   // Renaming changes node.id, so Canvas remounts the card and its onMounted runs it once.
@@ -403,7 +403,7 @@ function onSqlChange(value: string) {
   localSql.value = value
   if (sqlTimer) clearTimeout(sqlTimer)
   sqlTimer = setTimeout(() => {
-    schemaStore.updateQuerySql(props.node.id, localSql.value)
+    schemaStore.updateQuerySql(props.node.id, localSql.value, true)
     if (props.node.isView && localSql.value.trim()) {
       updateView()
     }
@@ -430,7 +430,7 @@ async function run(e?: MouseEvent) {
   runError.value = null
   runSummary.value = null
   clearSqlTimer()
-  schemaStore.updateQuerySql(props.node.id, sql)
+  schemaStore.updateQuerySql(props.node.id, sql, true)
 
   setResult(props.node.id, { columns: [], rows: [], error: null, isRunning: true })
 
@@ -483,7 +483,7 @@ function historyRelTime(ts: number): string {
 function restoreHistory(entry: SqlHistoryEntry) {
   clearSqlTimer()
   localSql.value = entry.sql
-  schemaStore.updateQuerySql(props.node.id, entry.sql)
+  schemaStore.updateQuerySql(props.node.id, entry.sql, true)
   if (props.node.isView && entry.sql.trim()) void updateView()
   activeTab.value = 'sql'
 }

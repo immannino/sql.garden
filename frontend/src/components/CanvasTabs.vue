@@ -18,6 +18,7 @@ const emit = defineEmits<{
   remove:  [id: string]
   rename:  [id: string, name: string]
   export:  [id: string]
+  duplicate: [id: string]
   explore: [id: string]
   exploreAdd: []
   exploreRemove: [id: string]
@@ -79,13 +80,58 @@ function ctxExport() {
   closeCtxMenu()
 }
 
-function ctxClose() {
-  if (ctxMenu.value && props.canvases.length > 1) emit('remove', ctxMenu.value.id)
+function ctxDuplicate() {
+  if (ctxMenu.value) emit('duplicate', ctxMenu.value.id)
   closeCtxMenu()
 }
 
-onMounted(() => document.addEventListener('click', closeOnOutsideClick, true))
-onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, true))
+function ctxClose() {
+  if (ctxMenu.value && props.canvases.length > 1) askToClose(ctxMenu.value.id)
+  closeCtxMenu()
+}
+
+// ── Closing takes two steps ──────────────────────────────────────────────────
+// The × turns into a red Close, which has the focus, so Enter confirms.
+const closing = ref<string | null>(null)
+let closingTimer: ReturnType<typeof setTimeout> | null = null
+
+function keepOpen() {
+  closing.value = null
+  if (closingTimer) clearTimeout(closingTimer)
+  closingTimer = null
+}
+
+function askToClose(id: string) {
+  keepOpen()
+  closing.value = id
+  closingTimer = setTimeout(keepOpen, 4000)
+  nextTick(() => document.querySelector<HTMLButtonElement>('.tab-confirm')?.focus())
+}
+
+function close(id: string, isExplore = false) {
+  keepOpen()
+  if (isExplore) emit('exploreRemove', id)
+  else emit('remove', id)
+}
+
+function closeOnPressElsewhere(e: Event) {
+  if (closing.value && !(e.target as Element).closest?.('.tab-confirm')) keepOpen()
+}
+
+// WebKit doesn't focus a pressed button, so only focus going somewhere counts.
+function onConfirmBlur(e: FocusEvent) {
+  if (e.relatedTarget) keepOpen()
+}
+
+onMounted(() => {
+  document.addEventListener('click', closeOnOutsideClick, true)
+  document.addEventListener('pointerdown', closeOnPressElsewhere, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('click', closeOnOutsideClick, true)
+  document.removeEventListener('pointerdown', closeOnPressElsewhere, true)
+  keepOpen()
+})
 </script>
 
 <template>
@@ -101,10 +147,22 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
         @dblclick.stop="startRename(tab, true)"
       >
         <button
+          v-if="closing === tab.id"
+          class="tab-confirm"
+          title="Close this tab. Undo brings it back."
+          @click.stop="close(tab.id, true)"
+          @mousedown.stop
+          @dblclick.stop
+          @blur="onConfirmBlur"
+          @keydown.stop
+          @keydown.escape="keepOpen"
+        >Close</button>
+        <button
+          v-else
           class="tab-close"
           :style="{ visibility: explore.length > 1 ? undefined : 'hidden' }"
           title="Close Explore tab"
-          @click.stop="emit('exploreRemove', tab.id)"
+          @click.stop="askToClose(tab.id)"
           @mousedown.stop
           @dblclick.stop
         >
@@ -144,10 +202,22 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
     >
       <!-- Close button — left side, fades in on hover -->
       <button
+          v-if="closing === tab.id"
+          class="tab-confirm"
+          title="Close this tab. Undo brings it back."
+          @click.stop="close(tab.id)"
+          @mousedown.stop
+          @dblclick.stop
+          @blur="onConfirmBlur"
+          @keydown.stop
+          @keydown.escape="keepOpen"
+        >Close</button>
+        <button
+        v-else
         class="tab-close"
         :style="{ visibility: canvases.length > 1 ? undefined : 'hidden' }"
         title="Close tab"
-        @click.stop="canvases.length > 1 && emit('remove', tab.id)"
+        @click.stop="canvases.length > 1 && askToClose(tab.id)"
         @mousedown.stop
         @dblclick.stop
       >
@@ -188,6 +258,7 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
       @click.stop
     >
       <button class="ctx-item" @click="ctxRename">Rename</button>
+      <button class="ctx-item" @click="ctxDuplicate">Duplicate</button>
       <button class="ctx-item" @click="ctxExport">Export tab as .sql.garden.json</button>
       <div class="ctx-divider" />
       <button class="ctx-item" :disabled="canvases.length <= 1" @click="ctxClose">Close tab</button>
@@ -256,6 +327,18 @@ onUnmounted(() => document.removeEventListener('click', closeOnOutsideClick, tru
 .canvas-tab:hover .tab-close { opacity: 1; }
 .tab-close:hover { background: var(--surface-3, var(--surface-2)); color: var(--text-primary); }
 .tab-close svg { width: 8px; height: 8px; }
+
+.tab-confirm {
+  flex-shrink: 0;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--error, #f85149);
+  color: #fff;
+  cursor: pointer;
+}
 
 .tab-name {
   flex: 1;

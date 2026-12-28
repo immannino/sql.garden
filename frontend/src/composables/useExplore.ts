@@ -1,7 +1,7 @@
 // State shared by the Explore tab's panes: what each pane holds (saved) and the
 // latest query results (not saved, and nothing runs until the user asks).
 import { ensureServerTables } from './useServerTables'
-import { boundSql, clearParamValues, paneParams, paramValues, tabParams, withHeaders } from './useParams'
+import { boundSql, clearParamValues, paneParams, paramValues, setParamValues, tabParams, withHeaders } from './useParams'
 import { computed, markRaw, reactive, ref, toRaw, watch } from 'vue'
 import { IS_DESKTOP } from '../lib/env'
 import { isReadOnly } from '../lib/sqlText'
@@ -299,26 +299,48 @@ function reopenPane(beside: string): string | undefined {
   return spot.pane.id
 }
 
-/** Closes a tab, stopping its queries. The last one stays. */
-function closeTab(id: string) {
+/**
+ * Closes a tab, stopping its queries. The last one stays. Returns how to take
+ * that back: what the tab's panes held is kept, but nothing runs again.
+ */
+function closeTab(id: string): { undo: () => void; redo: () => void } | undefined {
   markMoved() // closing is a choice the old layout mustn't undo
   const i = tabs.value.findIndex((t) => t.id === id)
   if (i < 0 || tabs.value.length < 2) return
-  for (const p of paneIds(tabs.value[i].tree)) {
-    cancel(p)
-    delete states[p]; delete results[p]; delete nodeResults[p]; delete runs[p]; delete every[p]
+  const tab = tabs.value[i]
+  // What closing drops, kept to put back.
+  let kept: (() => void)[] = []
+  const stash = <T>(from: Record<string, T>, key: string) => {
+    const value = toRaw(from)[key]
+    if (value !== undefined) kept.push(() => { from[key] = value })
+    delete from[key]
   }
-  for (const spot of closed[id] ?? []) {
-    const p = spot.pane.id
-    cancel(p)
-    delete states[p]; delete results[p]; delete nodeResults[p]; delete runs[p]; delete every[p]
+  const take = () => {
+    const at = tabs.value.findIndex((t) => t.id === id)
+    if (at < 0 || tabs.value.length < 2) return
+    const panes = [...paneIds(tabs.value[at].tree), ...(closed[id] ?? []).map((spot) => spot.pane.id)]
+    kept = []
+    for (const p of panes) {
+      cancel(p)
+      stash(states, p); stash(results, p); stash(nodeResults, p)
+      delete runs[p]; delete every[p]
+    }
+    const filters = { ...paramValues(tabParams(id)) }
+    if (Object.keys(filters).length) kept.push(() => setParamValues(tabParams(id), filters))
+    clearParamValues(tabParams(id))
+    delete tabTimers[id]
+    const wasActive = activeId.value === id
+    tabs.value.splice(at, 1)
+    if (wasActive) activeId.value = tabs.value[Math.max(0, at - 1)].id
   }
-  delete tabTimers[id]
-  delete closed[id]
-  clearParamValues(tabParams(id))
-  const wasActive = activeId.value === id
-  tabs.value.splice(i, 1)
-  if (wasActive) activeId.value = tabs.value[Math.max(0, i - 1)].id
+  take()
+  const put = () => {
+    if (tabs.value.some((t) => t.id === id)) return
+    for (const back of kept) back()
+    tabs.value.splice(i, 0, tab)
+    activeId.value = id
+  }
+  return { undo: put, redo: take }
 }
 
 function renameTab(id: string, name: string) {

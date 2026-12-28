@@ -19,7 +19,6 @@ import type { CanvasView, DragOffset } from './canvas/types'
 import { useSchemaStore } from '../stores/schema'
 import type { CanvasNode, SectionNode, DataNode, IngestNode, ExerciseNode, TestNode } from '../stores/schema'
 import { useSelection } from '../composables/useSelection'
-import { useTableOps } from '../composables/useTableOps'
 import { useCanvasPins } from '../composables/useCanvasPins'
 import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
@@ -28,13 +27,12 @@ import { descendants, sectionMembership, growSections } from '../lib/sectionGrow
 import { hiddenIds } from '../lib/presentation'
 import { createFrameScheduler } from '../lib/frameScheduler'
 
-const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
+const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string]; delete: [ids: string[]] }>()
 
 const schemaStore = useSchemaStore()
 const autoSize = useAutoSize()
 const { selectedIds, selectNode, clearSelection } = useSelection()
 const { openCanvasMenu } = useContextMenu()
-const { dropTable } = useTableOps()
 const { previewChartId } = useChartPanel()
 const { pinned } = useCanvasPins()
 const { pendingFullscreenId } = usePendingFullscreen()
@@ -517,7 +515,7 @@ function onKeyDown(e: KeyboardEvent) {
 
   if ((e.key === 'Delete' || e.key === 'Backspace') && !inInput && selectedIds.value.size > 0) {
     e.preventDefault()
-    deleteSelection()
+    emit('delete', [...selectedIds.value])
   }
 
   if (e.key === ' ' && !e.repeat) {
@@ -599,15 +597,6 @@ function focusNode(id: string) {
 
 function resetZoom() { zoom.value = 1 }
 
-/** Delete the selected nodes (Backspace, or Edit → Delete). A table node drops its table. */
-function deleteSelection() {
-  const map = nodeMap.value
-  const ids = [...selectedIds.value]
-  const tables = ids.map((id) => map.get(id)).filter((n) => n?.kind === 'table')
-  schemaStore.removeNodes(ids)
-  for (const t of tables) dropTable(t!.id, t!.name)
-  clearSelection()
-}
 
 function getViewportRect(): { x: number; y: number; w: number; h: number } {
   if (!viewportRef.value) return { x: 0, y: 0, w: 1600, h: 900 }
@@ -630,7 +619,7 @@ function setViewport(x: number, y: number, z: number) {
   zoom.value = z
 }
 
-defineExpose({ fitView, resetZoom, deleteSelection, zoomIn, zoomOut, getCenter, getViewportRect, getNodeCanvasBounds, focusNode, zoom, pan, getViewport, setViewport })
+defineExpose({ fitView, resetZoom, zoomIn, zoomOut, getCenter, getViewportRect, getNodeCanvasBounds, focusNode, zoom, pan, getViewport, setViewport })
 
 let resizeObserver: ResizeObserver | null = null
 

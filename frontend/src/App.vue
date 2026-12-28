@@ -15,9 +15,11 @@ import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
 import { hiddenIds, hideKey } from './lib/presentation'
+import ConfirmDialog from './components/ConfirmDialog.vue'
+import { useDeleteCards } from './composables/useDeleteCards'
 import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
-import { isDocumentView, loadCanvasViews, removeCanvasView, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
+import { isDocumentView, loadCanvasViews, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
 import { paneState, useExplore } from './composables/useExplore'
 import { toExploreLayouts } from './lib/exploreLayout'
 import { usePrefs } from './composables/usePrefs'
@@ -569,7 +571,9 @@ function setActiveCanvasView(mode: 'canvas' | 'document') {
   exploreOpen.value = false
   practiceOpen.value = false
   closeContextMenu()
-  selectedIds.value = new Set()
+  // The selection comes along, and the view goes to it.
+  const chosen = selectedIds.value.size === 1 ? [...selectedIds.value][0] : null
+  if (chosen) nextTick(() => nextTick(() => onFocusNode(chosen)))
   if (mode === 'document') {
     if (canvasRef.value) schemaStore.saveViewport(id, canvasRef.value.getViewport())
     setCanvasViewMode(id, 'document')
@@ -642,7 +646,8 @@ const CANVAS_ONLY = /^(add-|zoom-|toggle-)|^(export-report|export-markdown|dupli
 const CANVAS_2D_ONLY = /^(zoom-|fit-view|mosaic|duplicate)$/
 function hiddenCanvasCommand(id: string): boolean {
   if (canvasHidden.value) {
-    if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
+    if (id === 'undo' || id === 'redo') return false
+    if (id === 'delete') return !editableFocus()
     return CANVAS_ONLY.test(id)
   }
   if (inDocumentView.value) {
@@ -720,9 +725,32 @@ function onTabAdd() {
   nextTick(() => canvasRef.value?.fitView())
 }
 
+function onTabDuplicate(id: string) {
+  onTabSwitch(id)
+  if (canvasRef.value) schemaStore.saveViewport(id, canvasRef.value.getViewport())
+  const view = isDocumentView(id) ? 'document' : 'canvas'
+  const copy = schemaStore.duplicateCanvas(id)
+  if (!copy) return
+  setCanvasViewMode(copy, view)
+  nextTick(() => canvasRef.value?.fitView())
+}
+
+/** Closing an Explore tab is a step like any other; undoing it shows the tab. */
+function onExploreRemove(id: string) {
+  const closed = explore.closeTab(id)
+  if (closed) schemaStore.record({ undo: () => { closed.undo(); exploreOpen.value = true }, redo: closed.redo })
+}
+
+/** Undo or redo, bringing the canvas it changes on screen first. */
+function stepHistory(way: 'undo' | 'redo') {
+  const canvas = way === 'undo' ? schemaStore.nextUndoCanvas() : schemaStore.nextRedoCanvas()
+  if (canvas) onTabSwitch(canvas)
+  schemaStore[way]()
+}
+
+// Its view setting is kept, so undo brings the tab back as it was.
 function onTabRemove(id: string) {
   const wasActive = id === schemaStore.activeCanvasId
-  removeCanvasView(id)
   schemaStore.removeCanvas(id)
   if (!wasActive) return
   if (!isDocumentView(schemaStore.activeCanvasId)) {
@@ -734,6 +762,7 @@ function onTabRemove(id: string) {
   }
 }
 
+const deletion = useDeleteCards()
 const canvasRef = ref<InstanceType<typeof Canvas> | null>(null)
 const documentViewRef = ref<InstanceType<typeof DocumentView> | null>(null)
 const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null)
@@ -929,10 +958,7 @@ function contextMenuSections(): MenuSection[] {
       label: 'Delete',
       shortcut: accelLabel('Backspace'),
       danger: true,
-      action: () => {
-        schemaStore.removeNode(id)
-        selectedIds.value = new Set()
-      },
+      action: () => deletion.request(chosen, inDocumentView.value || !!cm.fromList),
     },
   )
 
@@ -1322,7 +1348,7 @@ function handleCanvasAction(action: main.CanvasAction) {
   if (action.type === 'clear') {
     if (action.canvasId) {
       const tab = schemaStore.canvases.find(c => c.id === action.canvasId)
-      if (tab) tab.nodes = []
+      if (tab) schemaStore.addNodeToCanvas(tab.id, () => schemaStore.removeNodes(tab.nodes.map((n) => n.id)))
     } else {
       schemaStore.clear()
       aiPlacementIndex = 0; aiOriginX = null; aiOriginY = null
@@ -1810,10 +1836,10 @@ const commands: Record<string, () => void> = {
   'export-report':   ready(() => { exportReport() }),
   'export-markdown': () => { exportCanvasMarkdown() },
   // In a text field the menu's Undo/Redo act on the text; on the canvas, on the canvas.
-  'undo':            () => { if (editableFocus()) document.execCommand('undo'); else schemaStore.undo() },
-  'redo':            () => { if (editableFocus()) document.execCommand('redo'); else schemaStore.redo() },
+  'undo':            () => { if (editableFocus()) document.execCommand('undo'); else stepHistory('undo') },
+  'redo':            () => { if (editableFocus()) document.execCommand('redo'); else stepHistory('redo') },
   'duplicate':       () => { if (!editableFocus()) duplicateSelection() },
-  'delete':          () => { if (editableFocus()) document.execCommand('delete'); else canvasRef.value?.deleteSelection() },
+  'delete':          () => { if (editableFocus()) document.execCommand('delete'); else deletion.request(selectedIds.value, inDocumentView.value) },
   'group':           () => { if (!editableFocus()) groupSelection() },
   'ungroup':         () => { if (!editableFocus()) schemaStore.ungroup(selectedIds.value) },
   'find-node':       () => { closeContextMenu(); showPalette.value = !showPalette.value },
@@ -1879,6 +1905,8 @@ const SINGLE_KEYS = singleKeyCommands()
 function onGlobalKey(e: KeyboardEvent) {
   // The chart preview window handles its own keys.
   if (previewChartId.value) return
+  // The delete dialog has the keyboard.
+  if (deletion.pending.value) return
   // Cmd+K opens the search palette from anywhere — check before the input guard
   if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
     e.preventDefault()
@@ -1924,13 +1952,23 @@ function onGlobalKey(e: KeyboardEvent) {
     // Copy and paste are the platform's own menu items; on the canvas they copy nodes.
     if (e.key === 'c' && selectedIds.value.size > 0 && !window.getSelection()?.toString()) { e.preventDefault(); copySelectedToClipboard(); return }
     if (e.key === 'v') { e.preventDefault(); pasteFromClipboard(); return }
-    if (e.key === 'y') { e.preventDefault(); schemaStore.redo(); return }
+    if (e.key === 'y') { e.preventDefault(); stepHistory('redo'); return }
     // Handling the key here (preventDefault) keeps the menu from running it again.
     const item = accelItem(e)
     if (item) { e.preventDefault(); runCommand(item.id!) }
     return
   }
   if (e.altKey) return
+
+  // The canvas handles these itself; Document view has no canvas.
+  if (inDocumentView.value) {
+    if (e.key === 'Escape') { selectedIds.value = new Set(); return }
+    if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.value.size) {
+      e.preventDefault()
+      deletion.request(selectedIds.value, true)
+      return
+    }
+  }
 
   const id = SINGLE_KEYS.get(e.key.toLowerCase())
   if (id && commands[id]) { e.preventDefault(); runCommand(id) }
@@ -2318,11 +2356,12 @@ onUnmounted(async () => {
       :explore-active="exploring ? exploreTabId : undefined"
       @explore="openExplore"
       @explore-add="explore.addTab()"
-      @explore-remove="explore.closeTab($event)"
+      @explore-remove="onExploreRemove"
       @explore-rename="explore.renameTab"
       @switch="onTabSwitch"
       @add="onTabAdd"
       @remove="onTabRemove"
+      @duplicate="onTabDuplicate"
       @rename="schemaStore.renameCanvas"
       @export="exportCanvasTab"
     />
@@ -2410,7 +2449,7 @@ onUnmounted(async () => {
       <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
-      <Canvas v-if="!inDocumentView" ref="canvasRef" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
+      <Canvas v-if="!inDocumentView" ref="canvasRef" @delete="deletion.request($event)" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
       <DocumentView v-else ref="documentViewRef" @switch-canvas="setActiveCanvasView('canvas')" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
 
@@ -2491,6 +2530,14 @@ onUnmounted(async () => {
       v-if="showPalette"
       @close="showPalette = false"
       @select="onFocusNode"
+    />
+
+    <ConfirmDialog
+      v-if="deletion.pending.value"
+      :title="deletion.pending.value.title"
+      :detail="deletion.pending.value.detail"
+      @confirm="deletion.confirm"
+      @cancel="deletion.cancel"
     />
 
     <!-- Right-click context menu -->

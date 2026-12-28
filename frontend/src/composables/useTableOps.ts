@@ -10,6 +10,9 @@ export function useTableOps() {
   async function dropTable(id: string, name: string): Promise<void> {
     const safe = name.replace(/"/g, '""')
     schemaStore.removeNode(id)
+    // A duplicated canvas has cards on the same table.
+    const shared = schemaStore.canvases.some((c) => c.nodes.some((n) => (n.kind === 'table' || n.kind === 'data') && n.name === name))
+    if (shared) return
     try {
       await exec(`DROP TABLE IF EXISTS "${safe}"`)
     } catch (e) {

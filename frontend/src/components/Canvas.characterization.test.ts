@@ -418,15 +418,12 @@ describe('fit to content', () => {
 
 // ── Keyboard ──────────────────────────────────────────────────────────────────
 describe('keyboard', () => {
-  it('Delete removes selected nodes; tables go through dropTable', async () => {
-    seed()
-    store.addTable({ id: 't1', name: 'orders', x: 0, y: 0, columns: [] })
-    await mountCanvas()
-    useSelection().selectedIds.value = new Set(['q1', 't1'])
+  it('Delete asks the app to delete the selection', async () => {
+    seed(); await mountCanvas()
+    useSelection().selectedIds.value = new Set(['q1'])
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }))
-    expect(store.nodes.find(n => n.id === 'q1')).toBeUndefined()
-    expect(dropTable).toHaveBeenCalledWith('t1', 'orders')
-    expect(useSelection().selectedIds.value.size).toBe(0)
+    expect(wrapper.emitted('delete')).toEqual([[['q1']]])
+    expect(store.nodes.find(n => n.id === 'q1')).toBeDefined()
   })
 
   it('Escape clears selection', async () => {

@@ -20,6 +20,10 @@ Until you arrange the list yourself, the order follows the layout: top to bottom
 
 Drag a row, or use its **↑** and **↓** buttons, and the order you set is kept from then on. Moving cards around the canvas no longer changes it, and new cards and sections go to the end. **⌘Z** / **Ctrl+Z** undoes a move.
 
+## Finding your place
+
+Click a block and it's selected in Layers too. As you scroll, Layers marks the card at the top of the page and scrolls to keep it in sight, and clicking a row takes you to its block. Switching between Canvas and Document keeps the selected card in view.
+
 - Dragging a section moves its contents with it. Drag several rows at once by selecting them first.
 - Dragging a card or section into or out of a section also moves it into or out of the section's box on the canvas, since a section holds whatever lies inside it. The box grows to fit.
 - On a canvas you have arranged, **Bring to Front** and **Send to Back** move a card to the end or the start of the list, because cards lower in the list are drawn on top.

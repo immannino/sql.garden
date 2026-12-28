@@ -22,7 +22,7 @@ function onContentInput() {
   if (contentTimer) clearTimeout(contentTimer)
   contentTimer = setTimeout(() => {
     contentTimer = null
-    schemaStore.updateMarkdownContent(props.node.id, localContent.value)
+    schemaStore.updateMarkdownContent(props.node.id, localContent.value, true)
   }, 300)
 }
 
@@ -44,7 +44,7 @@ function enterEdit() {
 function exitEdit() {
   if (contentTimer) { clearTimeout(contentTimer); contentTimer = null }
   if (localContent.value !== props.node.content) {
-    schemaStore.updateMarkdownContent(props.node.id, localContent.value)
+    schemaStore.updateMarkdownContent(props.node.id, localContent.value, true)
   }
   isEditing.value = false
 }
@@ -91,7 +91,7 @@ onUnmounted(() => {
     clearTimeout(contentTimer)
     contentTimer = null
     if (localContent.value !== props.node.content) {
-      schemaStore.updateMarkdownContent(props.node.id, localContent.value)
+      schemaStore.updateMarkdownContent(props.node.id, localContent.value, true)
     }
   }
   if (deleteTimer) clearTimeout(deleteTimer)
