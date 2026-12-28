@@ -93,6 +93,7 @@ layout:
 - `order` lists node ids. `manual_order: true` means someone arranged that list, and it is the order of the document view and report; without it they order cards by position.
 - Sections are entries in the layout with a `section:` name. Membership stays geometric, as it is today.
 - `hide_on_canvas: true` and `hide_in_document: true` on a layout line hide that card or section, and what a section holds, from that view. Hidden cards still run.
+- `doc_view: result` or `doc_view: sql` on a query's layout line shows only that part of it in the document and report; without it both show.
 - A layout entry without a node file is ignored with a warning. A node file without a layout entry is placed automatically, below the others, in `order` and then by file name. This makes it safe for an agent to just drop a new file in. `sqlgarden new` also adds the new id to the end of `order`, so nodes it adds stack in the order they were added.
 
 ### Explore tabs: `explore/<name>.yml`

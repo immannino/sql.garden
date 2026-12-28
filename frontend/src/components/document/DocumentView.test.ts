@@ -260,3 +260,90 @@ describe('DocumentView hidden cards', () => {
     w.unmount()
   })
 })
+
+describe('DocumentView query display', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('doc-display')
+  })
+
+  it('shows the SQL, the result, or both, and remembers which', async () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1 AS a' })
+    const w = mount(DocumentView)
+    await nextTick()
+    const pick = (label: string) => w.findAll('.doc-display button').find((b) => b.text() === label)!.trigger('click')
+
+    await pick('Result')
+    expect(w.find('.sql-stub').exists()).toBe(false)
+    expect(w.find('.doc-results').exists()).toBe(true)
+    expect(store.nodes[0].docDisplay).toBe('result')
+
+    await pick('SQL')
+    expect(w.find('.sql-stub').exists()).toBe(true)
+    expect(w.find('.doc-results').exists()).toBe(false)
+
+    await pick('Both')
+    expect('docDisplay' in store.nodes[0]).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('DocumentView query display', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('doc-display')
+  })
+
+  it('shows the SQL, the result, or both, and remembers which', async () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1 AS a' })
+    const w = mount(DocumentView)
+    await nextTick()
+    const pick = (label: string) => w.findAll('.doc-display button').find((b) => b.text() === label)!.trigger('click')
+
+    await pick('Result')
+    expect(w.find('.sql-stub').exists()).toBe(false)
+    expect(w.find('.doc-results').exists()).toBe(true)
+    expect(store.nodes[0].docDisplay).toBe('result')
+
+    await pick('SQL')
+    expect(w.find('.sql-stub').exists()).toBe(true)
+    expect(w.find('.doc-results').exists()).toBe(false)
+
+    await pick('Both')
+    expect('docDisplay' in store.nodes[0]).toBe(false)
+    w.unmount()
+  })
+})
+
+describe('DocumentView query display', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('doc-display')
+  })
+
+  it('shows the SQL, the result, or both, and remembers which', async () => {
+    const store = useSchemaStore()
+    store.addQueryNode({ id: 'q', name: 'q', x: 0, y: 0, sql: 'SELECT 1 AS a' })
+    const w = mount(DocumentView)
+    await nextTick()
+    const pick = (label: string) => w.findAll('.doc-display button').find((b) => b.text() === label)!.trigger('click')
+
+    await pick('Result')
+    expect(w.find('.sql-stub').exists()).toBe(false)
+    expect(w.find('.doc-results').exists()).toBe(true)
+    expect(store.nodes[0].docDisplay).toBe('result')
+
+    await pick('SQL')
+    expect(w.find('.sql-stub').exists()).toBe(true)
+    expect(w.find('.doc-results').exists()).toBe(false)
+
+    await pick('Both')
+    expect('docDisplay' in store.nodes[0]).toBe(false)
+    w.unmount()
+  })
+})

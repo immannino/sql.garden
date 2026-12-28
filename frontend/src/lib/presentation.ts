@@ -1,23 +1,30 @@
-// Cards and sections can be hidden from the canvas and from the document,
-// separately. A hidden section hides what's in it.
+// How cards are shown, saved with their layout: cards and sections can be
+// hidden from the canvas and from the document, separately (a hidden section
+// hides what's in it), and a query can show part of itself in the document.
 
 import type { CanvasNode } from '../stores/schema'
 import { descendants, sectionMembership } from './sectionGrow'
 
-export interface Visibility {
+export interface Presentation {
   hideOnCanvas?: boolean
   hideInDocument?: boolean
+  /** A query in the document: only its result, or only its SQL. Unset: both. */
+  docDisplay?: DocDisplay
 }
+
+export type DocDisplay = 'result' | 'sql'
 
 export type ViewName = 'canvas' | 'document'
 
-export const hideKey = (view: ViewName): keyof Visibility => (view === 'canvas' ? 'hideOnCanvas' : 'hideInDocument')
+export const hideKey = (view: ViewName): 'hideOnCanvas' | 'hideInDocument' =>
+  view === 'canvas' ? 'hideOnCanvas' : 'hideInDocument'
 
 /** The flags that are set, for saving; nothing for a card that shows everywhere. */
-export function visibility(node: Visibility): Visibility {
-  const out: Visibility = {}
+export function presentation(node: Presentation): Presentation {
+  const out: Presentation = {}
   if (node.hideOnCanvas === true) out.hideOnCanvas = true
   if (node.hideInDocument === true) out.hideInDocument = true
+  if (node.docDisplay === 'result' || node.docDisplay === 'sql') out.docDisplay = node.docDisplay
   return out
 }
 

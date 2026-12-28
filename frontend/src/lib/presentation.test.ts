@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
 import type { CanvasNode } from '../stores/schema'
-import { hiddenIds, visibility } from './visibility'
+import { hiddenIds, presentation } from './presentation'
 import { buildReport } from './report'
 
 const note = (id: string, y: number, extra = {}): CanvasNode =>
@@ -17,8 +17,8 @@ describe('hidden cards', () => {
   })
 
   it('saves only the flags that are set', () => {
-    expect(visibility({ hideOnCanvas: false })).toEqual({})
-    expect(visibility({ hideInDocument: true })).toEqual({ hideInDocument: true })
+    expect(presentation({ hideOnCanvas: false })).toEqual({})
+    expect(presentation({ hideInDocument: true })).toEqual({ hideInDocument: true })
   })
 
   it('leaves what is hidden from the document out of the report', () => {

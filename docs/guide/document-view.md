@@ -43,6 +43,12 @@ Hover a row in **Layers** and press the eye to hide that card or section, or rig
 - Hidden cards stay in Layers, dimmed, and still run, so charts built on a hidden query keep working.
 - What's hidden from the document is also left out of the exported report and Markdown. It stays in the workspace files.
 
+## What a query shows
+
+Each query block has **Both**, **Result** and **SQL** buttons. **Result** suits a finished write-up, **SQL** a query that's there to be read or copied. Variables and errors show either way, and the exported report follows the same choice. The Markdown export has no results, so it always includes the SQL.
+
+Block buttons appear when you point at a block or move into it with the keyboard.
+
 ## Editing and running in place
 
 - **Notes:** Double-click a note (or click **Edit**) to edit its Markdown in place; press **Esc** or **Done** to return to rendered prose.

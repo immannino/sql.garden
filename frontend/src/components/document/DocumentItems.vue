@@ -206,6 +206,18 @@ function isOtherCard(n: CanvasNode): boolean {
 .doc-drag::after { content: ''; position: absolute; top: 0; bottom: 0; left: 100%; width: 4px; }
 .doc-item:hover > .doc-drag { opacity: 1; }
 
+/* A block reads as part of the document until you reach for it. Run stays. */
+.doc-item :deep(.doc-block-header .doc-btn:not(.primary)),
+.doc-item :deep(.doc-note-bar .doc-btn) { opacity: 0; transition: opacity 0.12s; }
+/* As specific as the rule above, so these win. */
+.doc-item:hover :deep(.doc-block-header .doc-btn:not(.primary)),
+.doc-item:focus-within :deep(.doc-block-header .doc-btn:not(.primary)),
+.doc-item:hover :deep(.doc-note-bar .doc-btn),
+.doc-item:focus-within :deep(.doc-note-bar .doc-btn) { opacity: 1; }
+@media (hover: none) {
+  .doc-item :deep(.doc-btn) { opacity: 1 !important; }
+}
+
 .doc-block-wrap {
   border-radius: 9px;
   transition: box-shadow 0.25s;
