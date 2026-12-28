@@ -12,13 +12,14 @@ describe('in-window menus', () => {
     inWindowMenus(desktop).find((m) => m.title === title)!.rows.map((r) => (r === '-' ? '-' : r.id))
 
   it('gives the desktop app its folder, window and clipboard items', () => {
-    expect(ids(true, 'File')).toEqual(expect.arrayContaining(['new-window', 'workspace-open', 'open-recent', 'template-open', 'settings']))
+    expect(ids(true, 'File')).toEqual(expect.arrayContaining(['new-window', 'workspace-open', 'open-recent', 'template-open', 'export-template', 'settings']))
     expect(ids(true, 'File')).not.toContain('install-cli')
     expect(ids(true, 'Edit')).toEqual(expect.arrayContaining(['cut', 'copy', 'paste', 'select-all']))
   })
 
   it('leaves them out of the web sandbox', () => {
     expect(ids(false, 'File')).not.toContain('workspace-open')
+    expect(ids(false, 'File')).not.toContain('export-template')
     expect(ids(false, 'File')).not.toContain('settings')
     expect(ids(false, 'Edit')).not.toContain('paste')
   })
