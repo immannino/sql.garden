@@ -60,9 +60,10 @@ export interface SectionGrowth {
 /**
  * Given the current nodes and the membership captured before a change,
  * return section size changes (and moves of sections pushed out of the way,
- * with their members) so every section again contains its members.
+ * with their members) so every section again contains its members. With
+ * `pushCards`, cards in the way are moved too, so a bigger box takes none in.
  */
-export function growSections(nodes: CanvasNode[], membership: Map<string, string[]>): SectionGrowth {
+export function growSections(nodes: CanvasNode[], membership: Map<string, string[]>, pushCards = false): SectionGrowth {
   const sizes = new Map<string, { w: number; h: number }>()
   const positions = new Map<string, Pos>()
   if (!membership.size) return { sizes, positions }
@@ -70,6 +71,7 @@ export function growSections(nodes: CanvasNode[], membership: Map<string, string
   const byId = new Map(nodes.map((n) => [n.id, n]))
   const sections = nodes.filter((n): n is SectionNode => n.kind === 'section')
   const rect = new Map<string, Rect>(sections.map((s) => [s.id, { x: s.x, y: s.y, w: s.w, h: s.h }]))
+  if (pushCards) for (const n of nodes) if (n.kind !== 'section') rect.set(n.id, getNodeCanvasBounds(n))
   const parent = new Map<string, string>()
   for (const [s, ids] of membership) for (const id of ids) parent.set(id, s)
   const depth = (id: string): number => (parent.has(id) ? 1 + depth(parent.get(id)!) : 0)
@@ -104,35 +106,39 @@ export function growSections(nodes: CanvasNode[], membership: Map<string, string
   const push = (grown: string, before: Rect) => {
     const after = rect.get(grown)!
     // Only its neighbours: not what's inside it, or what it's inside.
-    const others = sections.filter((s) => s.id !== grown && parent.get(s.id) === parent.get(grown))
-    const cascade = (seed: string[], dx: number, dy: number, eligible: (r: Rect) => boolean) => {
+    const others = [...rect.keys()]
+      .filter((id) => id !== grown && parent.get(id) === parent.get(grown))
+      .map((id) => ({ id }))
+    // A card counts as beyond an edge when its centre is, as membership does.
+    const lead = (r: Rect, id: string) => (byId.get(id)!.kind === 'section' ? { x: r.x, y: r.y } : { x: r.x + r.w / 2, y: r.y + r.h / 2 })
+    const cascade = (seed: string[], dx: number, dy: number, eligible: (r: Rect, id: string) => boolean) => {
       const moved = new Set<string>()
       let frontier = seed
       while (frontier.length) {
         for (const id of frontier) { shiftSection(id, dx, dy); moved.add(id) }
         const movedRects = [...moved].map((id) => rect.get(id)!)
         frontier = others
-          .filter((s) => !moved.has(s.id) && eligible(rect.get(s.id)!) && movedRects.some((m) => hits(m, rect.get(s.id)!)))
+          .filter((s) => !moved.has(s.id) && eligible(rect.get(s.id)!, s.id) && movedRects.some((m) => hits(m, rect.get(s.id)!)))
           .map((s) => s.id)
       }
     }
     const oldRight = before.x + before.w
     const right = others.filter((s) => {
       const r = rect.get(s.id)!
-      return r.x >= oldRight - 1 && overlaps1D(r.y, r.y + r.h, after.y, after.y + after.h) && hits(after, r)
+      return lead(r, s.id).x >= oldRight - 1 && overlaps1D(r.y, r.y + r.h, after.y, after.y + after.h) && hits(after, r)
     })
     if (right.length) {
       const dx = after.x + after.w + SECTION_GAP - Math.min(...right.map((s) => rect.get(s.id)!.x))
-      if (dx > 0) cascade(right.map((s) => s.id), dx, 0, (r) => r.x >= oldRight - 1)
+      if (dx > 0) cascade(right.map((s) => s.id), dx, 0, (r, id) => lead(r, id).x >= oldRight - 1)
     }
     const oldBottom = before.y + before.h
     const below = others.filter((s) => {
       const r = rect.get(s.id)!
-      return r.y >= oldBottom - 1 && overlaps1D(r.x, r.x + r.w, after.x, after.x + after.w) && hits(after, r)
+      return lead(r, s.id).y >= oldBottom - 1 && overlaps1D(r.x, r.x + r.w, after.x, after.x + after.w) && hits(after, r)
     })
     if (below.length) {
       const dy = after.y + after.h + SECTION_GAP - Math.min(...below.map((s) => rect.get(s.id)!.y))
-      if (dy > 0) cascade(below.map((s) => s.id), 0, dy, (r) => r.y >= oldBottom - 1)
+      if (dy > 0) cascade(below.map((s) => s.id), 0, dy, (r, id) => lead(r, id).y >= oldBottom - 1)
     }
   }
 

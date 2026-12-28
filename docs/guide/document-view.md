@@ -26,7 +26,14 @@ Drag a row, or use its **↑** and **↓** buttons, and the order you set is kep
 
 In a workspace folder the order is the `order` list in `canvas.yml`, and `manual_order: true` marks a canvas you have arranged.
 
-Cards appended from Document view (**+ Note**, **+ Query**, **+ Chart**, **+ Section**) or from **Add to log** in [Explore](/guide/explore) always land at the end.
+## Arranging in the document
+
+- **Insert:** hover between two blocks and press **+** to add a note, query, chart or section right there.
+- **Move:** hover a block or section heading and drag the handle (**⠿**) to its new place. The lower half of a section heading drops into that section.
+
+These are the same moves as in **Layers**, so they keep the order from then on, and **⌘Z** / **Ctrl+Z** takes one back.
+
+The buttons at the end of the document, and **Add to log** in [Explore](/guide/explore), add to the end.
 
 ## Editing and running in place
 
