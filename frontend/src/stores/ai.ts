@@ -7,6 +7,7 @@ export interface ChatMsg {
   role: 'user' | 'assistant'
   content: string
   canvasActions?: main.CanvasAction[]
+  steps?: main.AIStep[]
   error?: string
 }
 
@@ -49,7 +50,7 @@ export const useAiStore = defineStore('ai', () => {
 
       const resp = await SendAIMessage(history, allowChanges.value)
       const actions = resp.canvasActions ?? []
-      messages.value.push({ role: 'assistant', content: resp.content, canvasActions: actions })
+      messages.value.push({ role: 'assistant', content: resp.content, canvasActions: actions, steps: resp.steps ?? [] })
       return actions
     } catch (e) {
       const errMsg = e instanceof Error ? e.message : String(e)

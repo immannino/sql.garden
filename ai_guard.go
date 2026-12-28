@@ -29,14 +29,28 @@ var aiReadTools = map[string]bool{
 
 const aiRefusedHint = `. The user has "Allow changes" off: don't work around this, tell them what you wanted to do so they can turn it on`
 
-// execAITool is execTool for the in-app assistant.
-func (a *App) execAITool(ctx context.Context, allowChanges bool, name string, input map[string]any, actions *[]CanvasAction) string {
-	if !allowChanges {
-		if err := a.checkAITool(ctx, name, input); err != nil {
-			return "error: refused: " + err.Error() + aiRefusedHint
+// execAITool is execTool for the in-app assistant. It also records the step.
+func (a *App) execAITool(ctx context.Context, s AISettings, name string, input map[string]any, actions *[]CanvasAction) string {
+	step := AIStep{Tool: name}
+	step.SQL, _ = input["sql"].(string)
+	var result string
+	var err error
+	if !s.AllowChanges {
+		err = a.checkAITool(ctx, name, input)
+	}
+	if err != nil {
+		step.Error = "refused: " + err.Error()
+		result = "error: " + step.Error + aiRefusedHint
+	} else {
+		result = a.execTool(ctx, name, input, actions)
+		if msg, failed := strings.CutPrefix(result, "error: "); failed {
+			step.Error = msg
 		}
 	}
-	return a.execTool(ctx, name, input, actions)
+	if s.steps != nil {
+		*s.steps = append(*s.steps, step)
+	}
+	return result
 }
 
 // Markdown that loads something when drawn, which would send whatever its

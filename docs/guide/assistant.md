@@ -2,6 +2,8 @@
 
 The desktop app has a chat panel that can answer questions about your data and build cards on the canvas. It's off until you enable it and add your own Anthropic or OpenAI API key in the panel's settings. Your messages, and whatever the assistant reads to answer them (table and column names, rows, card text), are sent to that provider.
 
+Under each reply, **steps** lists what it did and the SQL it ran, including anything that failed or was refused. A query it ran can be added to the canvas from there.
+
 ## What it can change
 
 By default the assistant only reads your data and adds things:

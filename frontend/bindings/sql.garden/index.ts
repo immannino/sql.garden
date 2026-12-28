@@ -10,6 +10,7 @@ export type {
     AIChatMessage,
     AIResponse,
     AISettings,
+    AIStep,
     AppSettings,
     AttachOptions,
     AutoConnectResult,
