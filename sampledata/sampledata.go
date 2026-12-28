@@ -103,6 +103,9 @@ type Table struct {
 type CanvasFile struct {
 	Tables []Table                  `json:"tables"`
 	Nodes  []workspace.CanvasAction `json:"nodes"`
+	// Order lists card ids in the order the author arranged them in the sidebar.
+	// Read from templates only.
+	Order []string `json:"order,omitempty"`
 	// Explore is read from templates only.
 	Explore []workspace.ExploreLayout `json:"explore,omitempty"`
 }

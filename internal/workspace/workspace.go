@@ -43,9 +43,12 @@ type ExploreLayout struct {
 
 // Canvas is one canvas tab.
 type Canvas struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Nodes []Node `json:"nodes"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// ManualOrder says Nodes is in an order the user arranged; otherwise the
+	// document view and report order cards by position.
+	ManualOrder bool   `json:"manualOrder,omitempty"`
+	Nodes       []Node `json:"nodes"`
 }
 
 // Node is one canvas node, exactly as the app serialises it. Kept as a map so

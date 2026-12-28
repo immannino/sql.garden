@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -140,10 +141,11 @@ func loadTemplate(ctx context.Context, dir string) (*session, error) {
 		n.HasPosition = true
 		actions = append(actions, n)
 	}
+	manual := arrangeActions(actions, res.Canvas.Order)
 	b, err := json.Marshal(workspace.State{
 		Version:        2,
 		ActiveCanvasID: "main",
-		Canvases:       []workspace.Canvas{{ID: "main", Name: st.title, Nodes: workspace.NodesFromActions(actions)}},
+		Canvases:       []workspace.Canvas{{ID: "main", Name: st.title, ManualOrder: manual, Nodes: workspace.NodesFromActions(actions)}},
 		Explore:        res.Canvas.Explore,
 	})
 	if err != nil {
@@ -152,6 +154,26 @@ func loadTemplate(ctx context.Context, dir string) (*session, error) {
 	}
 	st.canvas = string(b)
 	return s, nil
+}
+
+// arrangeActions sorts cards into a template's sidebar order, with any card it
+// doesn't list after the others. It reports whether there was an order.
+func arrangeActions(actions []workspace.CanvasAction, order []string) bool {
+	if len(order) == 0 {
+		return false
+	}
+	at := map[string]int{}
+	for i, id := range order {
+		at[id] = i
+	}
+	rank := func(a workspace.CanvasAction) int {
+		if i, ok := at[a.NodeID]; ok {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortStableFunc(actions, func(a, b workspace.CanvasAction) int { return rank(a) - rank(b) })
+	return true
 }
 
 // loadTemplateTables loads each CSV and returns a table action for it.

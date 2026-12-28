@@ -241,8 +241,11 @@ func writeCanvas(root, dir string, c Canvas) (map[string]map[string]any, error) 
 		scalar("id"), scalar(c.ID),
 		scalar("name"), scalar(c.Name),
 		scalar("order"), order,
-		scalar("layout"), layout,
 	)
+	if c.ManualOrder {
+		doc.Content = append(doc.Content, scalar("manual_order"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
+	}
+	doc.Content = append(doc.Content, scalar("layout"), layout)
 	if err := writeYAML(filepath.Join(dir, "canvas.yml"), doc); err != nil {
 		return nil, err
 	}
@@ -633,7 +636,7 @@ const agentsMD = `# sql.garden workspace (format 1)
 This folder is a sql.garden workspace. You can read and edit it directly.
 
 - ` + "`garden.yml`" + `: format version, workspace name, canvas folders in tab order.
-- ` + "`canvases/<folder>/canvas.yml`" + `: the canvas id and name, node order, and one layout line per node (x, y, w, h, color). Sections are layout entries with a ` + "`section:`" + ` name.
+- ` + "`canvases/<folder>/canvas.yml`" + `: the canvas id and name, node ` + "`order`" + ` (the document's reading order when ` + "`manual_order: true`" + `, otherwise position decides), and one layout line per node (x, y, w, h, color). Sections are layout entries with a ` + "`section:`" + ` name.
 - ` + "`canvases/<folder>/nodes/`" + `: one file per node, named ` + "`<slug>.<kind>.<ext>`" + `:
   - ` + "`*.query.sql`" + `: SQL, with ` + "`-- id:`" + ` / ` + "`-- name:`" + ` header lines.
     Variables are ` + "`$1`" + `, ` + "`$name`" + `, ` + "`@name`" + ` or ` + "`sqlc.arg(name)`" + `; give one a default with a

@@ -95,10 +95,11 @@ func Read(dir string) (State, Manifest, []Problem, error) {
 }
 
 type canvasFile struct {
-	ID     string               `yaml:"id"`
-	Name   string               `yaml:"name"`
-	Order  []string             `yaml:"order"`
-	Layout map[string]yaml.Node `yaml:"layout"`
+	ID          string               `yaml:"id"`
+	Name        string               `yaml:"name"`
+	Order       []string             `yaml:"order"`
+	ManualOrder bool                 `yaml:"manual_order"`
+	Layout      map[string]yaml.Node `yaml:"layout"`
 }
 
 func isFileCardKey(k string) bool {
@@ -140,6 +141,7 @@ func readCanvas(root, folder string, queries []QueryFile) (Canvas, []Problem) {
 	} else {
 		c.ID = firstNonEmpty(cf.ID, folder)
 		c.Name = firstNonEmpty(cf.Name, folder)
+		c.ManualOrder = cf.ManualOrder
 	}
 
 	// Node files.

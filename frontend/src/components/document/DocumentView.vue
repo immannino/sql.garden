@@ -27,7 +27,7 @@ const canvasName = computed(() =>
   schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas',
 )
 
-const outline = computed(() => documentOutline(schemaStore.nodes))
+const outline = computed(() => documentOutline(schemaStore.nodes, schemaStore.manualOrder))
 const cardCount = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section').length)
 
 // ── Run all in order ──────────────────────────────────────────────────────────
@@ -37,11 +37,11 @@ const runSummary = ref('')
 const skippedWriteIds = ref<Set<string>>(new Set())
 let cancelRequested = false
 
-const runnableStats = computed(() => partitionReadOnly(schemaStore.nodes))
+const runnableStats = computed(() => partitionReadOnly(schemaStore.nodes, schemaStore.manualOrder))
 
 async function runAllInOrder() {
   if (!isReady.value || runningAll.value) return
-  const { toRun, skipped } = partitionReadOnly(schemaStore.nodes)
+  const { toRun, skipped } = partitionReadOnly(schemaStore.nodes, schemaStore.manualOrder)
   skippedWriteIds.value = new Set(skipped.map((n) => n.id))
   runSummary.value = ''
 
@@ -223,7 +223,7 @@ defineExpose({ runAllInOrder, focusNode })
         </div>
 
         <template v-for="(block, bIdx) in outline" :key="block.section?.id ?? `loose-${bIdx}`">
-          <section class="doc-section">
+          <section class="doc-section" :class="{ loose: !block.section }">
             <header v-if="block.section" class="doc-section-header" :data-doc-node-id="block.section.id">
               <span class="doc-section-bar" :style="{ background: block.section.color }" />
               <input
@@ -412,6 +412,11 @@ defineExpose({ runAllInOrder, focusNode })
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.doc-section.loose:not(:first-child) {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
 }
 
 .doc-section-header {

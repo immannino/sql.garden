@@ -85,7 +85,7 @@ _No parameters._
 ---
 
 ### `list_canvas_nodes`
-Return the cards on the canvases with their kind, ID, name, canvas ID, and (when targeting a database connection) `connection` and `connection_schema`.
+Return the cards on the canvases with their kind, ID, name, canvas ID, and (when targeting a database connection) `connection` and `connection_schema`. On a canvas whose [order was arranged](/guide/document-view#card-order) in the sidebar, cards are listed in that order, and new ones go last.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|

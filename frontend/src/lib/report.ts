@@ -26,6 +26,8 @@ export interface ReportData {
 export interface ReportInput {
   title: string
   nodes: readonly CanvasNode[]
+  /** The canvas's order was arranged in the sidebar. */
+  manualOrder?: boolean
   /** Results by node id: query results, and chart data (its own or its source's). */
   results: Record<string, ReportData | undefined>
   charts: Record<string, ChartCapture | undefined>
@@ -59,8 +61,12 @@ export function readingOrder<T extends { x: number; y: number }>(items: readonly
   return out
 }
 
-/** Report blocks: sections (with their members) and loose nodes, in reading order. */
-export function reportOutline(nodes: readonly CanvasNode[]): { section: SectionNode | null; nodes: CanvasNode[] }[] {
+/**
+ * Report blocks: sections (with their members) and loose nodes. In reading
+ * order (by position), or with `manual` in the order of `nodes`, which is the
+ * order the user arranged in the sidebar.
+ */
+export function reportOutline(nodes: readonly CanvasNode[], manual = false): { section: SectionNode | null; nodes: CanvasNode[] }[] {
   const list = [...nodes]
   const membership = sectionMembership(list)
   const inSection = new Set([...membership.values()].flat())
@@ -68,13 +74,18 @@ export function reportOutline(nodes: readonly CanvasNode[]): { section: SectionN
     const b = getNodeCanvasBounds(n)
     return { node: n, x: b.x, y: b.y }
   }
-  const top = readingOrder(list.filter((n) => n.kind === 'section' || !inSection.has(n.id)).map(place))
+  const index = new Map(list.map((n, i) => [n.id, i]))
+  // A section sits where the first of it or its cards does.
+  const first = (n: CanvasNode) => Math.min(index.get(n.id)!, ...(membership.get(n.id) ?? []).map((id) => index.get(id)!))
+  const arrange = (items: CanvasNode[]) =>
+    manual ? [...items].sort((a, b) => first(a) - first(b)) : readingOrder(items.map(place)).map((p) => p.node)
+  const top = arrange(list.filter((n) => n.kind === 'section' || !inSection.has(n.id)))
   const byId = new Map(list.map((n) => [n.id, n]))
   const blocks: { section: SectionNode | null; nodes: CanvasNode[] }[] = []
-  for (const { node } of top) {
+  for (const node of top) {
     if (node.kind === 'section') {
       const members = (membership.get(node.id) ?? []).map((id) => byId.get(id)!).filter(Boolean)
-      blocks.push({ section: node, nodes: readingOrder(members.map(place)).map((p) => p.node) })
+      blocks.push({ section: node, nodes: arrange(members) })
     } else {
       const last = blocks[blocks.length - 1]
       if (last && !last.section) last.nodes.push(node)
@@ -176,7 +187,7 @@ footer { margin-top: 48px; color: #8c959f; font-size: 11px; }
 
 /** The whole report page. Scripts can't run in it (CSP), whatever the notes or charts contain. */
 export function buildReport(input: ReportInput): string {
-  const sections = reportOutline(input.nodes).map(({ section, nodes }) => {
+  const sections = reportOutline(input.nodes, input.manualOrder).map(({ section, nodes }) => {
     const body = nodes.map((n) => nodeHtml(n, input)).filter(Boolean).map((h) => `<div class="block">${h}</div>`).join('\n')
     return section ? `<section><h2>${escapeHtml(section.name)}</h2>\n${body}</section>` : body
   }).join('\n')
