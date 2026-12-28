@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { hiddenIds } from '../../lib/visibility'
+import { hiddenIds } from '../../lib/presentation'
 import { useSchemaStore } from '../../stores/schema'
 import type { CanvasNode, ChartNode, DataNode } from '../../stores/schema'
 import type { CanvasView } from './types'

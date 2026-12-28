@@ -2,7 +2,7 @@ import { renderMarkdown } from './markdown'
 import type { CanvasNode, SectionNode } from '../stores/schema'
 import { getNodeCanvasBounds } from './canvasGeometry'
 import { sectionMembership } from './sectionGrow'
-import { hiddenIds } from './visibility'
+import { hiddenIds } from './presentation'
 
 /**
  * A canvas as one self-contained HTML page: notes, query results, charts
@@ -157,7 +157,9 @@ function nodeHtml(n: CanvasNode, input: ReportInput): string {
       return `<div class="note">${renderMarkdown(n.content)}</div>`
     case 'query': {
       const d = input.results[n.id]
-      const sql = `<details><summary>SQL</summary><pre><code>${escapeHtml(n.sql)}</code></pre></details>`
+      const code = `<pre><code>${escapeHtml(n.sql)}</code></pre>`
+      if (n.docDisplay === 'sql') return `${title}${code}`
+      const sql = n.docDisplay === 'result' ? '' : `<details><summary>SQL</summary>${code}</details>`
       return `${title}${d ? tableHtml(d) : '<p class="muted">Not run.</p>'}${sql}`
     }
     case 'chart': {

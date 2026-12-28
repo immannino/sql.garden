@@ -35,7 +35,13 @@ const { runQueryCard } = useCardRun()
 const { sqlSchema, onServer } = useSchemaCompletions(() => props.node.connection)
 
 const localSql = ref(props.node.sql)
-const showSql = ref(true)
+const showSql = computed(() => props.node.docDisplay !== 'result')
+const showResult = computed(() => props.node.docDisplay !== 'sql')
+const DISPLAYS = [
+  { value: undefined, label: 'Both', title: 'Show the SQL and its result' },
+  { value: 'result' as const, label: 'Result', title: 'Show only the result' },
+  { value: 'sql' as const, label: 'SQL', title: 'Show only the SQL' },
+]
 let sqlTimer: ReturnType<typeof setTimeout> | null = null
 
 function clearSqlTimer() {
@@ -172,7 +178,17 @@ onUnmounted(() => {
       <span v-if="node.asTable" class="doc-meta-chip">TABLE</span>
       <span class="doc-spacer" />
       <ConnectionSelect v-if="IS_DESKTOP" :value="node.connection" @change="setConnection" />
-      <button type="button" class="doc-btn" @click="showSql = !showSql">{{ showSql ? 'Hide SQL' : 'Show SQL' }}</button>
+      <span class="doc-display" role="group" aria-label="What this query shows">
+        <button
+          v-for="d in DISPLAYS"
+          :key="d.label"
+          type="button"
+          class="doc-btn"
+          :title="d.title"
+          :aria-pressed="node.docDisplay === d.value"
+          @click="flushSql(); schemaStore.setDocDisplay(node.id, d.value)"
+        >{{ d.label }}</button>
+      </span>
       <button type="button" class="doc-btn" title="Add a chart of this query's results" @click="emit('add-chart', node.id)">+ Chart</button>
       <button
         type="button"
@@ -214,7 +230,8 @@ onUnmounted(() => {
       Skipped by Run all in order because this query writes data. Use Run above to execute it explicitly.
     </div>
 
-    <div class="doc-results">
+    <!-- An error shows even when the result is hidden. -->
+    <div v-if="showResult || result?.error" class="doc-results">
       <pre v-if="result?.error" class="doc-error">{{ result.error }}</pre>
       <p v-else-if="isRunning" class="doc-hint">Running…</p>
       <div v-else-if="result && result.columns.length" class="doc-table-wrap">
@@ -334,6 +351,12 @@ onUnmounted(() => {
   border-color: var(--error, #f85149);
   color: var(--error, #f85149);
 }
+
+.doc-display { display: inline-flex; }
+.doc-display .doc-btn { border-radius: 0; margin-left: -1px; }
+.doc-display .doc-btn:first-child { border-radius: 5px 0 0 5px; margin-left: 0; }
+.doc-display .doc-btn:last-child { border-radius: 0 5px 5px 0; }
+.doc-display .doc-btn[aria-pressed='true'] { background: var(--surface-0); color: var(--text-primary); font-weight: 600; }
 
 .doc-sql-editor {
   min-height: 72px;

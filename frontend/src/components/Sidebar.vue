@@ -9,7 +9,7 @@ import type { CanvasNode } from '../stores/schema'
 import { outlineTree, type OutlineItem } from '../lib/report'
 import type { OutlineTarget } from '../lib/outline'
 import { useContextMenu } from '../composables/useContextMenu'
-import { hiddenIds, hideKey, type ViewName } from '../lib/visibility'
+import { hiddenIds, hideKey, type ViewName } from '../lib/presentation'
 import {
   ListConnections,
   SaveConnection,

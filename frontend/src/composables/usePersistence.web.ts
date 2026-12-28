@@ -1,4 +1,4 @@
-import { visibility } from '../lib/visibility'
+import { presentation } from '../lib/presentation'
 import { useExplore } from './useExplore'
 import { toRaw } from 'vue'
 import { startDirtyCheckAutosave, type AutoSaver } from '../lib/autosave'
@@ -70,7 +70,7 @@ export function usePersistenceWeb() {
         id: tab.id,
         name: tab.name,
         manualOrder: tab.manualOrder || undefined,
-        nodes: tab.nodes.map((n) => ({ ...serializeNode(n), ...visibility(n) })),
+        nodes: tab.nodes.map((n) => ({ ...serializeNode(n), ...presentation(n) })),
       })),
     })
   }
@@ -152,7 +152,7 @@ export function usePersistenceWeb() {
         console.warn(`Failed to restore node "${entry.name ?? entry.id}":`, e)
       }
     }
-    schemaStore.restoreVisibility(entries)
+    schemaStore.restorePresentation(entries)
   }
 
   // Puts kept tables back into DuckDB, before anything queries them.

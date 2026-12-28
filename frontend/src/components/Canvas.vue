@@ -25,7 +25,7 @@ import { usePendingFullscreen } from '../composables/usePendingFullscreen'
 import { getNodeCanvasBounds, rectsIntersect, inflate, hasActiveTimer, type Rect } from '../lib/canvasGeometry'
 import { useAutoSize } from '../composables/useAutoSize'
 import { descendants, sectionMembership, growSections } from '../lib/sectionGrow'
-import { hiddenIds } from '../lib/visibility'
+import { hiddenIds } from '../lib/presentation'
 import { createFrameScheduler } from '../lib/frameScheduler'
 
 const emit = defineEmits<{ mosaicContents: [id: string]; fitContents: [id: string] }>()
