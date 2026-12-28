@@ -38,7 +38,8 @@
         { "id": "samples", "label": "Open Sample…" },
         "-",
         { "id": "export-report", "label": "Export Report…", "accel": "CmdOrCtrl+E" },
-        { "id": "export-markdown", "label": "Export as Markdown…" }
+        { "id": "export-markdown", "label": "Export as Markdown…" },
+        { "id": "export-template", "label": "Export as Template…", "desktop": true }
       ]
     },
     {

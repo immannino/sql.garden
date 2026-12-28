@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQueryFiles } from './composables/useQueryFiles'
-import { boundSql, copyParamValues, loadParams } from './composables/useParams'
+import { boundSql, copyParamValues, loadParams, paramValues } from './composables/useParams'
 import { markStale, runAll } from './composables/useRunAll'
 import { useQueryBridge } from './composables/useQueryBridge'
 import { storageNotice } from './lib/webTables'
@@ -12,7 +12,8 @@ import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import ExploreView from './components/explore/ExploreView.vue'
-import { useExplore } from './composables/useExplore'
+import { paneState, useExplore } from './composables/useExplore'
+import { toExploreLayouts } from './lib/exploreLayout'
 import { usePrefs } from './composables/usePrefs'
 import QueryPanel from './components/QueryPanel.vue'
 import ImportModal from './components/ImportModal.vue'
@@ -24,6 +25,7 @@ import TestsPanel from './components/TestsPanel.vue'
 import SettingsModal from './components/SettingsModal.vue'
 import DatasetPickerModal from './components/DatasetPickerModal.vue'
 import CloneModal from './components/CloneModal.vue'
+import ExportTemplateModal from './components/ExportTemplateModal.vue'
 import SyncModal from './components/SyncModal.vue'
 import ChartPropertiesPanel from './components/ChartPropertiesPanel.vue'
 import type { ChartDisplay } from './lib/chartConfig'
@@ -64,7 +66,7 @@ import type * as main from '../bindings/sql.garden/models'
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
 const schemaStore = useSchemaStore()
 setServerTableSource(() => schemaStore.canvases.flatMap((c) => c.nodes.filter((n) => n.kind === 'query')))
-const { loadAll, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence({ reviewSQL })
+const { loadAll, flushCanvas, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore } = usePersistence({ reviewSQL })
 
 // SQL that arrived in the folder's files (a git pull, another editor) is shown
 // before it runs.
@@ -96,6 +98,7 @@ const showSettings = ref(false)
 const settingsInitialTab = ref<'appearance' | 'mcp' | 'updates' | undefined>(undefined)
 const showDatasetPicker = ref(false)
 const showCloneModal = ref(false)
+const showExportTemplate = ref(false)
 const showSyncModal = ref(false)
 // The folder has to hold what's on screen before it's compared, and nothing
 // may write to it while a sync is being chosen.
@@ -530,6 +533,17 @@ const exploreKey = computed(() => workspace.value?.path || 'app')
 watch(exploreKey, useExerciseResults().loadProgress, { immediate: true })
 const explore = useExplore()
 const { tabs: exploreTabs, activeId: exploreTabId } = explore
+const activeCanvasName = computed(() =>
+  schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Main',
+)
+const exportTemplateExplore = computed(() =>
+  toExploreLayouts(explore.tabs.value, (id) => paneState(id).nodeId),
+)
+const exportTemplateParamCards = computed(() =>
+  schemaStore.nodes
+    .filter((n) => Object.keys(paramValues(n.id)).length > 0)
+    .map((n) => n.name || n.id),
+)
 // The tab bar lists the Explore tabs before Explore is first opened.
 watch([exploreKey, showExplore], ([key, on]) => { if (on) explore.load(key) }, { immediate: true })
 
@@ -543,7 +557,7 @@ function openExplore(id?: string) {
 }
 
 // Commands that act on the canvas, which is out of sight while exploring or practicing.
-const CANVAS_ONLY = /^(add-|zoom-|toggle-|export-)|^(duplicate|wrap-section|find-node|run-all|fit-view|mosaic)$/
+const CANVAS_ONLY = /^(add-|zoom-|toggle-)|^(export-report|export-markdown|duplicate|wrap-section|find-node|run-all|fit-view|mosaic)$/
 function hiddenCanvasCommand(id: string): boolean {
   if (!canvasHidden.value) return false
   if (['undo', 'redo', 'delete'].includes(id)) return !editableFocus()
@@ -1835,6 +1849,7 @@ onMounted(async () => {
     commands['workspace-sync'] = () => { openSync() }
     commands['workspace-save-as'] = () => { saveAsWorkspace() }
     commands['workspace-close'] = () => { switchWorkspace(() => ws.CloseWorkspaceFolder()) }
+    commands['export-template'] = () => { showExportTemplate.value = true }
     openRecentWorkspace = (path) => { if (path) switchWorkspace(() => ws.OpenWorkspacePath(path)) }
     if (IN_WINDOW_MENU) {
       // Items the system menu bar would run in Go.
@@ -2352,6 +2367,17 @@ onUnmounted(async () => {
     <!-- Dataset picker modal -->
     <SyncModal v-if="showSyncModal" @close="closeSync" @synced="reloadWindow" />
     <CloneModal v-if="showCloneModal" @close="showCloneModal = false" @cloned="openClonedWorkspace" />
+    <ExportTemplateModal
+      v-if="showExportTemplate"
+      :canvas-name="activeCanvasName"
+      :multi-canvas="schemaStore.canvases.length > 1"
+      :locked="workspace?.kind === 'template'"
+      :default-title="workspace?.name || activeCanvasName"
+      :explore="exportTemplateExplore"
+      :param-cards="exportTemplateParamCards"
+      :prepare="flushCanvas"
+      @close="showExportTemplate = false"
+    />
     <DatasetPickerModal
       v-if="showDatasetPicker"
       @close="showDatasetPicker = false"

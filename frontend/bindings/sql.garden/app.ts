@@ -234,6 +234,15 @@ export function Exec(query: string): $CancellablePromise<void> {
 }
 
 /**
+ * ExportAsTemplate writes the active canvas, its tables and data cards, and
+ * its Explore tabs into a new empty folder chosen by the user, then validates
+ * the folder with template.Check.
+ */
+export function ExportAsTemplate(req: $models.ExportTemplateRequest): $CancellablePromise<$models.ExportTemplateResult> {
+    return $Call.ByID(368712261, req);
+}
+
+/**
  * FetchPackJSON downloads a .sql.garden.json pack from the given URL server-side
  * (bypassing any CORS restrictions in the webview) and returns the raw JSON string.
  */

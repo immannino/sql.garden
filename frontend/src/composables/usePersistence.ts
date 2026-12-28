@@ -129,6 +129,12 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     SaveCanvasState(json).catch(console.warn)
   }
 
+  async function flushCanvas(): Promise<void> {
+    // Only while autosaving: it's off when the canvas failed to load, and
+    // writing then would replace what's saved.
+    if (_autosave) await SaveCanvasState(serializeCanvases())
+  }
+
   // ── Restore from SQLite ─────────────────────────────────────────────────────
 
   // Tables already loaded into DuckDB by RestoreSavedTables during this restore.
@@ -449,7 +455,7 @@ function useDesktopPersistence(options?: PersistenceOptions) {
     _autosave = null
   }
 
-  return { loadAll, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
+  return { loadAll, flushCanvas, saveTable, deleteTable, startAutoSave, saveAndStopAutoSave, stopAutoSave, reloadFromStore }
 }
 
 export interface PersistenceOptions {

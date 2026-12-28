@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { addPane, fromRows } from './exploreLayout'
-import { layout, pane } from './paneTree'
+import { addPane, fromRows, toExploreLayouts } from './exploreLayout'
+import { layout, pane, split } from './paneTree'
 
 let n = 0
 const newId = (p: string) => `${p}-${++n}`
@@ -17,5 +17,20 @@ describe('explore layouts', () => {
   it('adds a card by splitting the largest pane', () => {
     const tree = addPane(addPane(pane('x', 'query'), 'y', newId), 'z', newId)
     expect(layout(tree).panes.map((p) => p.id)).toEqual(['x', 'z', 'y'])
+  })
+
+  it('exports card panes back into rows and drops non-card panes', () => {
+    const built = fromRows([['q1', 'c1'], ['q2']], newId)!
+    const withSchema = split(built.tree, Object.keys(built.cards)[0], 'row', pane('schema-1', 'schema'), newId('split'))
+    const layouts = toExploreLayouts(
+      [
+        { name: 'Dashboard', tree: withSchema, dashboard: true },
+        { name: 'Scratch', tree: pane('q-scratch', 'query'), dashboard: false },
+      ],
+      (id) => built.cards[id],
+    )
+    expect(layouts).toEqual([
+      { name: 'Dashboard', dashboard: true, rows: [['q1', 'c1'], ['q2']] },
+    ])
   })
 })
