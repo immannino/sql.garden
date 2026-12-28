@@ -130,3 +130,22 @@ describe('group', () => {
     expect([at(store, 'a').x, at(store, 'a').y]).toEqual(before)
   })
 })
+
+describe('a section growing', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('pushes the cards below it out of the way instead of taking them in', () => {
+    const store = useSchemaStore()
+    const note = (id: string, y: number) => store.addMarkdownNode({ id, name: id, x: 60, y, w: 300, h: 120, content: '' })
+    store.addSection({ id: 's', name: 'S', x: 40, y: 200, w: 500, h: 200 })
+    note('in', 250)
+    note('below', 440)
+    note('further', 580)
+    note('moved', 2000)
+    store.arrange('moved', { id: 'in', place: 'after' })
+    expect(sectionMembership(store.nodes).get('s')).toEqual(['in', 'moved'])
+    const s = at(store, 's') as { y: number; h: number }
+    expect(at(store, 'below').y).toBeGreaterThan(s.y + s.h)
+    expect(at(store, 'further').y).toBeGreaterThan(at(store, 'below').y + 120)
+  })
+})

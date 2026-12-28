@@ -163,3 +163,71 @@ describe('DocumentView', () => {
     w.unmount()
   })
 })
+
+describe('DocumentView composing', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+    loadParams('doc-compose')
+  })
+
+  const names = (w: ReturnType<typeof mount>) =>
+    w.findAll('.doc-column [data-doc-node-id]').map((e) => e.attributes('data-doc-node-id'))
+
+  const seeded = () => {
+    const store = useSchemaStore()
+    store.addSection({ id: 's', name: 'Evidence', x: 0, y: 200, w: 600, h: 400 })
+    store.addMarkdownNode({ id: 'a', name: 'a', x: 20, y: 0, content: 'a' })
+    store.addMarkdownNode({ id: 'b', name: 'b', x: 20, y: 260, content: 'b' })
+    return store
+  }
+
+  it('inserts a card where the + is, as one undo step', async () => {
+    const store = seeded()
+    const w = mount(DocumentView)
+    await nextTick()
+
+    // The first gap is above the first card.
+    await w.find('.doc-insert-btn').trigger('click')
+    await w.find('.doc-insert-menu button').trigger('click')
+    await nextTick()
+
+    const added = store.nodes.find((n) => n.name.startsWith('note_'))!.id
+    expect(names(w)).toEqual([added, 'a', 's', 'b'])
+    store.undo()
+    await nextTick()
+    expect(names(w)).toEqual(['a', 's', 'b'])
+    w.unmount()
+  })
+
+  it('inserts at the end of a section', async () => {
+    const store = seeded()
+    const w = mount(DocumentView)
+    await nextTick()
+
+    const gaps = w.find('.doc-section .doc-nested').findAll('.doc-insert-btn')
+    await gaps[gaps.length - 1].trigger('click')
+    await w.find('.doc-insert-menu button').trigger('click')
+    await nextTick()
+
+    const added = store.nodes.find((n) => n.name.startsWith('note_'))!.id
+    expect(names(w)).toEqual(['a', 's', 'b', added])
+    expect(w.find('.doc-section').text()).toContain('note_')
+    w.unmount()
+  })
+
+  it('reorders by dragging a handle', async () => {
+    seeded()
+    const w = mount(DocumentView)
+    await nextTick()
+
+    const transfer = { setData: () => {}, setDragImage: () => {}, effectAllowed: '' }
+    await w.find('.doc-section .doc-nested .doc-drag').trigger('dragstart', { dataTransfer: transfer })
+    await w.find('.doc-insert').trigger('dragover')
+    await w.find('.doc-scroll').trigger('drop')
+    await nextTick()
+
+    expect(names(w)).toEqual(['b', 'a', 's'])
+    w.unmount()
+  })
+})

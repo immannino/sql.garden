@@ -421,6 +421,14 @@ export const useSchemaStore = defineStore('schema', () => {
     _redoStack.value = []
   }
 
+  /** Runs a change made of several edits so that one undo takes it all back. */
+  function asOneStep(change: () => void) {
+    snapshot()
+    const history = [..._undoStack.value]
+    change()
+    _undoStack.value.splice(0, _undoStack.value.length, ...history)
+  }
+
   function undo() {
     const prev = _undoStack.value.pop()
     if (prev === undefined) return
@@ -583,7 +591,7 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   function grow(membership: Map<string, string[]>) {
-    const grown = growSections(nodes.value, membership)
+    const grown = growSections(nodes.value, membership, true)
     updatePositions(grown.positions)
     for (const n of nodes.value) {
       const size = grown.sizes.get(n.id)
@@ -880,7 +888,7 @@ export const useSchemaStore = defineStore('schema', () => {
     addCanvas, removeCanvas, renameCanvas, switchCanvas, addNodeToCanvas, saveViewport, getViewport, loadCanvases,
     onNodeCanvas, addTable, addQueryNode, addChartNode, addMarkdownNode, addSection, addDataNode, updateDataNode, updateTableNode, addIngestNode, updateIngestNode, addExerciseNode, updateExerciseNode, addTestNode, updateTestNode,
     updatePositions, updateNodeSize, setAutoSize, updateViewMode, removeNode, removeNodes, renameNode,
-    moveNodeToIndex, arrange, group, ungroup, manualOrder, bringToFront, sendToBack,
+    moveNodeToIndex, arrange, group, ungroup, asOneStep, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
     snapshot, undo, redo, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,

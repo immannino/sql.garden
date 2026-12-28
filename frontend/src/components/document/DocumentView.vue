@@ -2,16 +2,16 @@
 // Vertical, runnable Document view of the active canvas. Shows the exact same
 // cards in reading order (sections + loose nodes), editable in place, with
 // nothing run on open until the user clicks Run or "Run all in order".
-import { computed, nextTick, ref } from 'vue'
-import DocumentNoteBlock from './DocumentNoteBlock.vue'
-import DocumentQueryBlock from './DocumentQueryBlock.vue'
-import DocumentChartBlock from './DocumentChartBlock.vue'
-import DocumentTestBlock from './DocumentTestBlock.vue'
-import { appendPosition, documentOutline, partitionReadOnly } from '../../lib/documentOrder'
+import { computed, nextTick, provide, ref } from 'vue'
+import DocumentItems from './DocumentItems.vue'
+import { documentContext, type InsertKind } from './context'
+import { appendPosition, partitionReadOnly } from '../../lib/documentOrder'
+import type { OutlineTarget } from '../../lib/outline'
+import { outlineTree } from '../../lib/report'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { useCardRun } from '../../composables/useCardRun'
 import { useChartPanel } from '../../composables/useChartPanel'
-import { useSchemaStore, type CanvasNode, type SectionNode } from '../../stores/schema'
+import { useSchemaStore } from '../../stores/schema'
 
 const emit = defineEmits<{
   'switch-canvas': []
@@ -27,7 +27,7 @@ const canvasName = computed(() =>
   schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas',
 )
 
-const outline = computed(() => documentOutline(schemaStore.nodes, schemaStore.manualOrder))
+const outline = computed(() => outlineTree(schemaStore.nodes, schemaStore.manualOrder))
 const cardCount = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section').length)
 
 // ── Run all in order ──────────────────────────────────────────────────────────
@@ -104,81 +104,63 @@ function focusNode(id: string) {
   })
 }
 
-function appendNote() {
+/** Makes an empty card or section below everything else, and returns its id. */
+function create(kind: InsertKind, sourceId: string | null = null): string {
   const pos = appendPosition(schemaStore.nodes)
-  const n = schemaStore.nodes.filter((x) => x.kind === 'markdown').length + 1
-  const id = `md_${Date.now()}`
-  schemaStore.addMarkdownNode({ id, name: `note_${n}`, x: pos.x, y: pos.y, content: '' })
+  const n = schemaStore.nodes.filter((x) => x.kind === kind).length + 1
+  const id = `${kind === 'markdown' ? 'md' : kind}_${Date.now()}`
+  const at = { id, x: pos.x, y: pos.y }
+  if (kind === 'markdown') schemaStore.addMarkdownNode({ ...at, name: `note_${n}`, content: '' })
+  else if (kind === 'query') schemaStore.addQueryNode({ ...at, name: `query_${n}`, sql: 'SHOW TABLES' })
+  else if (kind === 'section') schemaStore.addSection({ ...at, name: 'Section', w: 600, h: 300 })
+  else schemaStore.addChartNode({ ...at, name: `chart_${n}`, sourceId, sql: '', chartType: 'barY', xColumn: '', yColumn: '' })
+  return id
+}
+
+function reveal(kind: InsertKind, id: string) {
+  if (kind === 'chart') openPanel(id)
   focusNode(id)
 }
 
-function appendQuery() {
-  const pos = appendPosition(schemaStore.nodes)
-  const n = schemaStore.nodes.filter((x) => x.kind === 'query').length + 1
-  const id = `query_${Date.now()}`
-  schemaStore.addQueryNode({ id, name: `query_${n}`, x: pos.x, y: pos.y, sql: 'SHOW TABLES' })
-  focusNode(id)
+function append(kind: InsertKind, sourceId: string | null = null) {
+  reveal(kind, create(kind, sourceId))
 }
 
-function appendChart(sourceId: string | null = null) {
-  const pos = appendPosition(schemaStore.nodes)
-  const n = schemaStore.nodes.filter((x) => x.kind === 'chart').length + 1
-  const id = `chart_${Date.now()}`
-  schemaStore.addChartNode({
-    id,
-    name: `chart_${n}`,
-    x: pos.x,
-    y: pos.y,
-    sourceId,
-    sql: '',
-    chartType: 'barY',
-    xColumn: '',
-    yColumn: '',
+function insert(kind: InsertKind, target: OutlineTarget) {
+  let id = ''
+  schemaStore.asOneStep(() => {
+    id = create(kind)
+    schemaStore.arrange(id, target)
   })
-  openPanel(id)
-  focusNode(id)
+  reveal(kind, id)
 }
 
-function appendSection() {
-  const pos = appendPosition(schemaStore.nodes)
-  const id = `section_${Date.now()}`
-  schemaStore.addSection({ id, name: 'Section', x: pos.x, y: pos.y, w: 600, h: 300 })
-  focusNode(id)
+// ── Drag to reorder ───────────────────────────────────────────────────────────
+const dragId = ref<string | null>(null)
+const dropAt = ref<OutlineTarget | null>(null)
+
+function onDrop(e: DragEvent) {
+  if (dragId.value === null) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (dropAt.value) schemaStore.arrange(dragId.value, dropAt.value)
+  onDragEnd()
 }
 
-// ── Section inline rename ─────────────────────────────────────────────────────
-const renamingSectionId = ref<string | null>(null)
-const sectionNameDraft = ref('')
-
-function startSectionRename(sec: SectionNode) {
-  renamingSectionId.value = sec.id
-  sectionNameDraft.value = sec.name
-  nextTick(() => {
-    const input = scrollRef.value?.querySelector<HTMLInputElement>('.doc-section-rename')
-    input?.focus()
-    input?.select()
-  })
+function onDragEnd() {
+  dragId.value = null
+  dropAt.value = null
 }
 
-function commitSectionRename(sec: SectionNode) {
-  if (renamingSectionId.value !== sec.id) return
-  const next = sectionNameDraft.value.trim()
-  renamingSectionId.value = null
-  if (next && next !== sec.name) schemaStore.renameNode(sec.id, next)
-}
-
-// ── Table / data / misc summary helpers ───────────────────────────────────────
-const expandedTables = ref<Set<string>>(new Set())
-function toggleTable(id: string) {
-  const next = new Set(expandedTables.value)
-  if (next.has(id)) next.delete(id)
-  else next.add(id)
-  expandedTables.value = next
-}
-
-function isOtherCard(n: CanvasNode): boolean {
-  return n.kind === 'table' || n.kind === 'data' || n.kind === 'ingest' || n.kind === 'exercise'
-}
+provide(documentContext, {
+  highlightedId,
+  skippedWriteIds,
+  ready: computed(() => isReady.value),
+  dragId,
+  dropAt,
+  insert,
+  addChart: (sourceId) => append('chart', sourceId),
+})
 
 defineExpose({ runAllInOrder, focusNode })
 </script>
@@ -210,108 +192,25 @@ defineExpose({ runAllInOrder, focusNode })
       </div>
     </div>
 
-    <div ref="scrollRef" class="doc-scroll">
+    <div ref="scrollRef" class="doc-scroll" @drop.capture="onDrop" @dragover.prevent @dragend="onDragEnd">
       <div class="doc-column">
         <div v-if="!outline.length" class="doc-empty">
           <h2>Empty document</h2>
           <p>Start a runnable log with a question note, a SQL query, a chart, and a conclusion. Nothing runs until you ask.</p>
           <div class="doc-empty-actions">
-            <button type="button" class="doc-add-btn" @click="appendNote">+ Note</button>
-            <button type="button" class="doc-add-btn" :disabled="!isReady" @click="appendQuery">+ Query</button>
-            <button type="button" class="doc-add-btn" :disabled="!isReady" @click="appendChart(null)">+ Chart</button>
+            <button type="button" class="doc-add-btn" @click="append('markdown')">+ Note</button>
+            <button type="button" class="doc-add-btn" :disabled="!isReady" @click="append('query')">+ Query</button>
+            <button type="button" class="doc-add-btn" :disabled="!isReady" @click="append('chart')">+ Chart</button>
           </div>
         </div>
 
-        <template v-for="(block, bIdx) in outline" :key="block.section?.id ?? `loose-${bIdx}`">
-          <section
-            class="doc-section"
-            :class="{ loose: !block.section && !block.depth, nested: block.depth }"
-            :style="{ marginLeft: `${Math.max(0, block.section ? block.depth : block.depth - 1) * 20}px` }"
-          >
-            <header v-if="block.section" class="doc-section-header" :data-doc-node-id="block.section.id">
-              <span class="doc-section-bar" :style="{ background: block.section.color }" />
-              <input
-                v-if="renamingSectionId === block.section.id"
-                v-model="sectionNameDraft"
-                class="doc-section-rename"
-                aria-label="Section name"
-                @keydown.enter.prevent="commitSectionRename(block.section)"
-                @keydown.escape="renamingSectionId = null"
-                @blur="commitSectionRename(block.section)"
-              />
-              <h2 v-else class="doc-section-title" title="Double-click to rename" @dblclick="startSectionRename(block.section)">
-                {{ block.section.name }}
-              </h2>
-            </header>
-
-            <div class="doc-blocks">
-              <div
-                v-for="node in block.nodes"
-                :key="node.id"
-                class="doc-block-wrap"
-                :class="{ highlighted: highlightedId === node.id }"
-              >
-                <DocumentNoteBlock v-if="node.kind === 'markdown'" :node="node" />
-                <DocumentQueryBlock
-                  v-else-if="node.kind === 'query'"
-                  :node="node"
-                  :skipped-write="skippedWriteIds.has(node.id)"
-                  @add-chart="appendChart"
-                />
-                <DocumentChartBlock
-                  v-else-if="node.kind === 'chart'"
-                  :node="node"
-                  :skipped-write="skippedWriteIds.has(node.id)"
-                />
-                <DocumentTestBlock
-                  v-else-if="node.kind === 'test'"
-                  :node="node"
-                  :skipped-write="skippedWriteIds.has(node.id)"
-                />
-                <article
-                  v-else-if="isOtherCard(node)"
-                  class="doc-summary-card"
-                  :data-doc-node-id="node.id"
-                >
-                  <div class="doc-summary-head">
-                    <span class="doc-accent" :style="{ background: node.color }" />
-                    <span class="doc-kind-badge">{{ node.kind.toUpperCase() }}</span>
-                    <span class="doc-summary-name">{{ node.name }}</span>
-                    <span v-if="(node.kind === 'table' || node.kind === 'data') && node.rowCount != null" class="doc-summary-meta">
-                      {{ node.rowCount.toLocaleString() }} rows · {{ node.columns.length }} cols
-                    </span>
-                    <span v-else-if="node.kind === 'ingest'" class="doc-summary-meta">
-                      Not run automatically ({{ node.mode }})
-                    </span>
-                    <span class="doc-spacer" />
-                    <button
-                      v-if="node.kind === 'table' || node.kind === 'data'"
-                      type="button"
-                      class="doc-mini-btn"
-                      @click="toggleTable(node.id)"
-                    >
-                      {{ expandedTables.has(node.id) ? 'Hide columns' : 'Columns' }}
-                    </button>
-                  </div>
-                  <div
-                    v-if="(node.kind === 'table' || node.kind === 'data') && expandedTables.has(node.id)"
-                    class="doc-summary-cols"
-                  >
-                    <span v-for="col in node.columns" :key="col.name" class="doc-col-chip">
-                      <strong>{{ col.name }}</strong> <em>{{ col.type }}</em>
-                    </span>
-                  </div>
-                </article>
-              </div>
-            </div>
-          </section>
-        </template>
+        <DocumentItems v-if="outline.length" :items="outline" />
 
         <div v-if="outline.length" class="doc-append-bar">
-          <button type="button" class="doc-add-btn" @click="appendNote">+ Note</button>
-          <button type="button" class="doc-add-btn" :disabled="!isReady" @click="appendQuery">+ Query</button>
-          <button type="button" class="doc-add-btn" :disabled="!isReady" @click="appendChart(null)">+ Chart</button>
-          <button type="button" class="doc-add-btn" @click="appendSection">+ Section</button>
+          <button type="button" class="doc-add-btn" @click="append('markdown')">+ Note</button>
+          <button type="button" class="doc-add-btn" :disabled="!isReady" @click="append('query')">+ Query</button>
+          <button type="button" class="doc-add-btn" :disabled="!isReady" @click="append('chart')">+ Chart</button>
+          <button type="button" class="doc-add-btn" @click="append('section')">+ Section</button>
         </div>
       </div>
     </div>
@@ -409,132 +308,6 @@ defineExpose({ runAllInOrder, focusNode })
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-}
-
-.doc-section {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.doc-section.nested .doc-section-title { font-size: 15px; }
-
-.doc-section.loose:not(:first-child) {
-  border-top: 1px solid var(--border);
-  padding-top: 20px;
-}
-
-.doc-section-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-  margin-top: 8px;
-}
-
-.doc-section-bar {
-  width: 4px;
-  height: 18px;
-  border-radius: 2px;
-  flex-shrink: 0;
-}
-
-.doc-section-title {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--text-primary);
-  cursor: text;
-}
-
-.doc-section-rename {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-  background: var(--surface-0);
-  border: 1px solid var(--accent);
-  border-radius: 4px;
-  padding: 1px 6px;
-  outline: none;
-}
-
-.doc-blocks {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.doc-block-wrap {
-  border-radius: 9px;
-  transition: box-shadow 0.25s;
-}
-.doc-block-wrap.highlighted {
-  box-shadow: 0 0 0 2px var(--accent);
-}
-
-.doc-summary-card {
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface-1);
-  overflow: hidden;
-}
-
-.doc-summary-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-}
-
-.doc-accent { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.doc-kind-badge {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 1px 5px;
-  border-radius: 3px;
-  background: var(--surface-0);
-  color: var(--text-muted);
-  border: 1px solid var(--border);
-}
-.doc-summary-name { font-size: 12.5px; font-weight: 600; color: var(--text-primary); }
-.doc-summary-meta { font-size: 11.5px; color: var(--text-muted); }
-.doc-spacer { flex: 1; }
-
-.doc-mini-btn {
-  font-size: 11px;
-  padding: 2px 8px;
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.doc-mini-btn:hover { color: var(--text-primary); }
-
-.doc-summary-cols {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--surface-0);
-}
-
-.doc-col-chip {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 11px;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  color: var(--text-primary);
-}
-.doc-col-chip em {
-  font-style: normal;
-  color: var(--text-muted);
 }
 
 .doc-empty {
