@@ -83,9 +83,10 @@ async function run() {
 const deleteConfirm = ref(false)
 let deleteTimer: ReturnType<typeof setTimeout> | null = null
 
-function onDelete() {
+function onDelete(e: MouseEvent) {
   if (!deleteConfirm.value) {
     deleteConfirm.value = true
+    ;(e?.currentTarget as HTMLElement | null)?.focus()
     deleteTimer = setTimeout(() => { deleteConfirm.value = false }, 3000)
     return
   }
@@ -118,6 +119,7 @@ onUnmounted(() => {
         type="button"
         class="doc-btn danger"
         :class="{ confirming: deleteConfirm }"
+        @keydown.escape.stop="deleteConfirm = false"
         @click="onDelete"
       >
         {{ deleteConfirm ? 'Delete?' : '✕' }}

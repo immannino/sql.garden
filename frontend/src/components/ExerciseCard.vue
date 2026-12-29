@@ -38,6 +38,7 @@ function onDeleteClick(e: MouseEvent) {
   e.stopPropagation()
   if (!deleteConfirm.value) {
     deleteConfirm.value = true
+    ;(e?.currentTarget as HTMLElement | null)?.focus()
     deleteTimer = setTimeout(() => { deleteConfirm.value = false }, 3000)
   } else {
     if (deleteTimer) clearTimeout(deleteTimer)
@@ -198,7 +199,7 @@ function moveCheck(id: string, dir: -1 | 1) {
         </svg>
       </button>
       <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
-      <button class="delete-btn" :class="{ confirm: deleteConfirm }" @click.stop="onDeleteClick" @mousedown.stop>
+      <button class="delete-btn" :class="{ confirm: deleteConfirm }" @keydown.escape.stop="deleteConfirm = false" @click.stop="onDeleteClick" @mousedown.stop>
         {{ deleteConfirm ? '?' : '×' }}
       </button>
     </div>

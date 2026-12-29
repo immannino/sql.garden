@@ -144,6 +144,7 @@ function onSchemaDeleteClick(e: MouseEvent, id: string, name: string) {
   e.stopPropagation()
   if (confirmingDelete.value !== id) {
     confirmingDelete.value = id
+    ;(e.currentTarget as HTMLElement | null)?.focus()
     if (confirmTimer) clearTimeout(confirmTimer)
     confirmTimer = setTimeout(() => { confirmingDelete.value = null }, 3000)
   } else {
@@ -390,6 +391,7 @@ defineExpose({ refreshStats })
               class="schema-delete-btn"
               :class="{ confirming: confirmingDelete === node.id }"
               :title="confirmingDelete === node.id ? 'Click again to confirm' : 'Delete table'"
+              @keydown.escape.stop="confirmingDelete = null"
               @click.stop="onSchemaDeleteClick($event, node.id, node.name)"
             >
               <span v-if="confirmingDelete === node.id">Delete?</span>

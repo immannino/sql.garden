@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTwoStep } from '../composables/useTwoStep'
 import ParamInputs from './ParamInputs.vue'
 import { boundSql, setParamValue } from '../composables/useParams'
 import { formatDuration } from '../lib/duration'
@@ -20,6 +21,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
+const deletion = useTwoStep(() => schemaStore.removeNode(props.node.id))
 const { query, queryPreview } = useDuckDB()
 
 const DEFAULT_W = 400
@@ -254,6 +256,19 @@ onUnmounted(() => {
         @mousedown.stop @click.stop="isEdit = !isEdit">
         <svg viewBox="0 0 12 12" fill="none">
           <path d="M8.5 2L10 3.5 4.5 9 2.5 9.5 3 7.5 8.5 2z" stroke="white" stroke-width="1.1" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <button
+        class="test-card__icon-btn"
+        :class="{ confirming: deletion.armed.value }"
+        :title="deletion.armed.value ? 'Click again to confirm' : 'Delete test'"
+        @mousedown.stop
+        @keydown.escape.stop="deletion.disarm"
+        @click.stop="deletion.press"
+      >
+        <span v-if="deletion.armed.value" class="test-card__confirm">Delete?</span>
+        <svg v-else viewBox="0 0 12 12" fill="none">
+          <path d="M3 3l6 6M9 3l-6 6" stroke="white" stroke-width="1.2" stroke-linecap="round"/>
         </svg>
       </button>
     </div>
@@ -668,4 +683,6 @@ onUnmounted(() => {
 .test-card__rh-s  { position: absolute; bottom: 0; left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
 .test-card__rh-se { position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; cursor: se-resize; }
 .test-card__rh-e:hover, .test-card__rh-s:hover, .test-card__rh-se:hover { background: var(--accent); opacity: 0.4; }
+.test-card__icon-btn.confirming { width: auto; padding: 0 6px; background: rgba(248, 81, 73, 0.8); }
+.test-card__confirm { font-size: 10px; font-weight: 700; color: #fff; }
 </style>

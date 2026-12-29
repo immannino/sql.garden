@@ -9,7 +9,8 @@ import { useQueryResults } from '../../composables/useQueryResults'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { useCardRun } from '../../composables/useCardRun'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
-import { moveParamValues, setParamValue } from '../../composables/useParams'
+import { setParamValue } from '../../composables/useParams'
+import { useRenameCard } from '../../composables/useRenameCard'
 import { dropServerTable } from '../../composables/useServerTables'
 import { IS_DESKTOP } from '../../lib/env'
 import { isReadOnly } from '../../lib/sqlText'
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
+const { renameCard } = useRenameCard()
 const { isReady } = useDuckDB()
 const { results } = useQueryResults()
 const { runQueryCard } = useCardRun()
@@ -129,8 +131,7 @@ function commitRename() {
   isRenaming.value = false
   if (!next || next === props.node.name) return
   flushSql()
-  moveParamValues(props.node.id, next)
-  schemaStore.renameNode(props.node.id, next)
+  void renameCard(props.node, next).then((failed) => { if (failed) console.warn('Rename failed:', failed) })
 }
 
 function onRenameKey(e: KeyboardEvent) {
@@ -142,9 +143,10 @@ function onRenameKey(e: KeyboardEvent) {
 const deleteConfirm = ref(false)
 let deleteTimer: ReturnType<typeof setTimeout> | null = null
 
-function onDelete() {
+function onDelete(e: MouseEvent) {
   if (!deleteConfirm.value) {
     deleteConfirm.value = true
+    ;(e?.currentTarget as HTMLElement | null)?.focus()
     deleteTimer = setTimeout(() => { deleteConfirm.value = false }, 3000)
     return
   }
@@ -203,6 +205,7 @@ onUnmounted(() => {
         class="doc-btn danger"
         :class="{ confirming: deleteConfirm }"
         :title="deleteConfirm ? 'Click again to delete' : 'Delete query'"
+        @keydown.escape.stop="deleteConfirm = false"
         @click="onDelete"
       >
         {{ deleteConfirm ? 'Delete?' : '✕' }}

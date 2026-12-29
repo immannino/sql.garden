@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, nextTick, onMounted, onUnmounted } from 'vue'
+import { computed, ref, nextTick, onMounted, onUnmounted } from 'vue'
 
 interface Tab { id: string; name: string }
 
@@ -23,6 +23,8 @@ const emit = defineEmits<{
   exploreAdd: []
   exploreRemove: [id: string]
   exploreRename: [id: string, name: string]
+  exploreDuplicate: [id: string]
+  exploreExport: [id: string]
 }>()
 
 const renamingId  = ref<string | null>(null)
@@ -55,10 +57,12 @@ function onRenameKey(e: KeyboardEvent) {
 }
 
 // ── Tab context menu ─────────────────────────────────────────────────────────
-const ctxMenu = ref<{ id: string; x: number; y: number } | null>(null)
+// Canvas and Explore tabs have the same one.
+const ctxMenu = ref<{ id: string; x: number; y: number; explore: boolean } | null>(null)
+const ctxTabs = computed(() => (ctxMenu.value?.explore ? props.explore ?? [] : props.canvases))
 
-function showContextMenu(tab: Tab, e: MouseEvent) {
-  ctxMenu.value = { id: tab.id, x: e.clientX, y: e.clientY }
+function showContextMenu(tab: Tab, e: MouseEvent, explore = false) {
+  ctxMenu.value = { id: tab.id, x: e.clientX, y: e.clientY, explore }
 }
 
 function closeCtxMenu() { ctxMenu.value = null }
@@ -70,23 +74,30 @@ function closeOnOutsideClick(e: MouseEvent) {
 }
 
 function ctxRename() {
-  const tab = props.canvases.find(c => c.id === ctxMenu.value?.id)
+  const menu = ctxMenu.value
+  const tab = ctxTabs.value.find(c => c.id === menu?.id)
   closeCtxMenu()
-  if (tab) startRename(tab)
+  if (menu && tab) startRename(tab, menu.explore)
 }
 
 function ctxExport() {
-  if (ctxMenu.value) emit('export', ctxMenu.value.id)
+  const menu = ctxMenu.value
   closeCtxMenu()
+  if (!menu) return
+  if (menu.explore) emit('exploreExport', menu.id)
+  else emit('export', menu.id)
 }
 
 function ctxDuplicate() {
-  if (ctxMenu.value) emit('duplicate', ctxMenu.value.id)
+  const menu = ctxMenu.value
   closeCtxMenu()
+  if (!menu) return
+  if (menu.explore) emit('exploreDuplicate', menu.id)
+  else emit('duplicate', menu.id)
 }
 
 function ctxClose() {
-  if (ctxMenu.value && props.canvases.length > 1) askToClose(ctxMenu.value.id)
+  if (ctxMenu.value && ctxTabs.value.length > 1) askToClose(ctxMenu.value.id)
   closeCtxMenu()
 }
 
@@ -145,6 +156,7 @@ onUnmounted(() => {
         :title="tab.name"
         @click="renamingId !== tab.id && emit('explore', tab.id)"
         @dblclick.stop="startRename(tab, true)"
+        @contextmenu.prevent="showContextMenu(tab, $event, true)"
       >
         <button
           v-if="closing === tab.id"
@@ -261,7 +273,7 @@ onUnmounted(() => {
       <button class="ctx-item" @click="ctxDuplicate">Duplicate</button>
       <button class="ctx-item" @click="ctxExport">Export tab as .sql.garden.json</button>
       <div class="ctx-divider" />
-      <button class="ctx-item" :disabled="canvases.length <= 1" @click="ctxClose">Close tab</button>
+      <button class="ctx-item" :disabled="ctxTabs.length <= 1" @click="ctxClose">Close tab</button>
     </div>
   </Teleport>
 </template>

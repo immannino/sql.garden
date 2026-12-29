@@ -36,7 +36,9 @@ To keep a query you've written, press **Save as file…** (or **Cmd+S** / **Ctrl
 
 ## Tabs
 
-You can open multiple Explore tabs, each with its own pane layout and Explore/Dashboard mode. Click **+** next to an open Explore tab to add another, and double-click a tab to rename it. Closing one takes two steps (**×**, then **Close** or **Enter**), and **⌘Z** brings it back. Auto-refresh timers run only on the currently visible tab.
+You can open multiple Explore tabs, each with its own pane layout and Explore/Dashboard mode. Click **+** next to an open Explore tab to add another, and double-click a tab to rename it. Closing one takes two steps (**×**, then **Close** or **Enter**), and **⌘Z** brings it back.
+
+Right-click a tab to **Rename**, **Duplicate**, export or close it. **Export** saves the tab's layout and SQL, with the cards its panes show, as a `.sql.garden.json` file. Import it like any other (**File → Import nodes from .sql.garden.json…**): you review the SQL first, then the cards are added to the current canvas and the tab opens beside the others. Auto-refresh timers run only on the currently visible tab.
 
 ## Dashboard mode
 

@@ -28,6 +28,12 @@ const CODE_FIELDS = ['sql', 'url', 'targetTable', 'sourceSql']
  * The nodes of a bundle's JSON. Code fields that aren't text are emptied, so
  * the review and the canvas always see the same thing.
  */
+/** The Explore tabs a bundle carries, if it was exported from one. */
+export function bundleTabs(text: string): unknown[] {
+  const tabs = JSON.parse(text)?.explore
+  return Array.isArray(tabs) ? tabs : []
+}
+
 export function parseBundle(text: string): BundleNode[] {
   const bundle = JSON.parse(text)
   if (bundle?.version !== 1 || !Array.isArray(bundle.nodes)) throw new Error('Not a sql.garden file (expected version 1)')
