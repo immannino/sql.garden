@@ -64,7 +64,45 @@ function commitViewName() {
   renamingViewId.value = null
 }
 
-const viewDeletion = useTwoStep(() => { if (view.value) schemaStore.removeView(view.value.id) })
+// The same menu from the ⋯ beside the name and from a right-click on the bar.
+const viewMenu = ref<{ x: number; y: number } | null>(null)
+const viewDeletion = useTwoStep(() => {
+  if (view.value) schemaStore.removeView(view.value.id)
+  closeViewMenu()
+})
+
+function openViewMenu(e: MouseEvent) {
+  if (!view.value) return
+  e.preventDefault()
+  viewDeletion.disarm()
+  const from = e.type === 'contextmenu' ? null : (e.currentTarget as HTMLElement).getBoundingClientRect()
+  const x = from ? from.left : e.clientX
+  viewMenu.value = { x: Math.min(x, window.innerWidth - 150), y: from ? from.bottom + 4 : e.clientY }
+}
+
+function closeViewMenu() {
+  viewMenu.value = null
+  viewDeletion.disarm()
+}
+
+function actOnView(action: (id: string) => void) {
+  const id = view.value?.id
+  closeViewMenu()
+  if (id) action(id)
+}
+
+function onPressElsewhere(e: Event) {
+  if (viewMenu.value && !(e.target as Element).closest?.('.doc-view-menu, .doc-view-more')) closeViewMenu()
+}
+const onEscape = (e: KeyboardEvent) => { if (e.key === 'Escape') closeViewMenu() }
+onMounted(() => {
+  document.addEventListener('pointerdown', onPressElsewhere, true)
+  document.addEventListener('keydown', onEscape, true)
+})
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', onPressElsewhere, true)
+  document.removeEventListener('keydown', onEscape, true)
+})
 
 // ── Run all in order ──────────────────────────────────────────────────────────
 const runningAll = ref(false)
@@ -261,7 +299,7 @@ defineExpose({ runAllInOrder, focusNode })
 
 <template>
   <div class="document-view">
-    <div class="doc-topbar">
+    <div class="doc-topbar" @contextmenu="openViewMenu">
       <div class="doc-topbar-left">
         <h1 class="doc-title">
           {{ view ? `${canvasName}:` : canvasName }}
@@ -280,22 +318,12 @@ defineExpose({ runAllInOrder, focusNode })
             <span v-else class="doc-view-title" title="Double-click to rename" @dblclick="renamingViewId = view.id">{{ view.name }}</span>
           </template>
         </h1>
+        <button v-if="view" type="button" class="doc-view-more" title="View options" aria-label="View options" aria-haspopup="true" :aria-expanded="!!viewMenu" @click="viewMenu ? closeViewMenu() : openViewMenu($event)">
+          <svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
+        </button>
         <span class="doc-count">{{ cardCount }} {{ cardCount === 1 ? 'card' : 'cards' }}<template v-if="hiddenCards"> · {{ hiddenCards }} hidden</template></span>
       </div>
       <div class="doc-topbar-right">
-        <template v-if="view">
-          <button type="button" class="doc-top-btn" title="Rename this view" @click="renamingViewId = view.id">Rename</button>
-          <button type="button" class="doc-top-btn" title="Copy this view" @click="emit('duplicate', view.id)">Duplicate</button>
-          <button
-            type="button"
-            class="doc-top-btn danger"
-            :class="{ confirming: viewDeletion.armed.value }"
-            title="Delete this view. Its cards stay on the canvas."
-            @keydown.escape.stop="viewDeletion.disarm"
-            @click="viewDeletion.press"
-          >{{ viewDeletion.armed.value ? 'Delete?' : 'Delete view' }}</button>
-          <span class="doc-top-split" />
-        </template>
         <span v-if="runProgress" class="doc-status" role="status">{{ runProgress }}</span>
         <span v-else-if="runSummary" class="doc-status" role="status">{{ runSummary }}</span>
         <button v-if="runningAll" type="button" class="doc-top-btn" @click="stopRunAll">Stop</button>
@@ -314,6 +342,14 @@ defineExpose({ runAllInOrder, focusNode })
         </button>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div v-if="viewMenu" class="doc-view-menu" :style="{ left: viewMenu.x + 'px', top: viewMenu.y + 'px' }" @contextmenu.prevent>
+        <button type="button" @click="actOnView((id) => (renamingViewId = id))">Rename</button>
+        <button type="button" @click="actOnView((id) => emit('duplicate', id))">Duplicate</button>
+        <button type="button" class="danger" title="Its cards stay on the canvas" @click="viewDeletion.press">{{ viewDeletion.armed.value ? 'Delete?' : 'Delete view' }}</button>
+      </div>
+    </Teleport>
 
     <div ref="scrollRef" class="doc-scroll" @scroll.passive="onScroll" @pointerdown.self="clearSelection" @drop.capture="onDrop" @dragover.prevent @dragend="onDragEnd">
       <div class="doc-column">
@@ -342,7 +378,12 @@ defineExpose({ runAllInOrder, focusNode })
 
 <style scoped>
 .doc-view-name { width: 180px; font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px; outline: none; }
-.doc-top-split { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--border); }
+.doc-view-more { display: flex; align-self: center; padding: 2px 4px; border: none; border-radius: 4px; background: none; color: var(--text-muted); cursor: pointer; }
+.doc-view-more:hover, .doc-view-more[aria-expanded="true"] { background: var(--surface-2); color: var(--text-primary); }
+.doc-view-menu { position: fixed; z-index: 2000; display: flex; flex-direction: column; min-width: 140px; padding: 4px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-1); box-shadow: 0 8px 24px rgb(0 0 0 / 0.25); }
+.doc-view-menu button { padding: 5px 10px; font-size: 12px; text-align: left; border: none; border-radius: 4px; background: none; color: var(--text-primary); cursor: pointer; }
+.doc-view-menu button:hover { background: var(--surface-2); }
+.doc-view-menu button.danger { color: var(--error, #f85149); }
 /* A card jumped to lands just under the top of the page. */
 .doc-scroll :deep([data-doc-node-id]) { scroll-margin-top: 72px; }
 .document-view {
@@ -470,6 +511,5 @@ defineExpose({ runAllInOrder, focusNode })
   border-color: var(--accent);
   background: var(--surface-2);
 }
-.doc-add-btn:disabled { opacity: 0.45; cursor: default; }.doc-top-btn.danger { color: var(--error, #f85149); }
-.doc-top-btn.danger.confirming { background: var(--error, #f85149); border-color: var(--error, #f85149); color: #fff; font-weight: 600; }
+.doc-add-btn:disabled { opacity: 0.45; cursor: default; }
 </style>
