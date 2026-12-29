@@ -258,6 +258,13 @@ func writeCanvas(root, dir string, c Canvas) (map[string]map[string]any, error) 
 	if c.ManualOrder {
 		doc.Content = append(doc.Content, scalar("manual_order"), &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: "true"})
 	}
+	if len(c.Views) > 0 {
+		var views yaml.Node
+		if err := views.Encode(c.Views); err != nil {
+			return nil, err
+		}
+		doc.Content = append(doc.Content, scalar("views"), &views)
+	}
 	doc.Content = append(doc.Content, scalar("layout"), layout)
 	if err := writeYAML(filepath.Join(dir, "canvas.yml"), doc); err != nil {
 		return nil, err
@@ -656,7 +663,7 @@ const agentsMD = `# sql.garden workspace (format 1)
 This folder is a sql.garden workspace. You can read and edit it directly.
 
 - ` + "`garden.yml`" + `: format version, workspace name, canvas folders in tab order.
-- ` + "`canvases/<folder>/canvas.yml`" + `: the canvas id and name, node ` + "`order`" + ` (the document's reading order when ` + "`manual_order: true`" + `, otherwise position decides), and one layout line per node (x, y, w, h, color; ` + "`hide_on_canvas`" + ` or ` + "`hide_in_document`" + ` hides it from that view, and it still runs; ` + "`doc_view: result`" + ` or ` + "`sql`" + ` shows only that part of a query in the document). Sections are layout entries with a ` + "`section:`" + ` name.
+- ` + "`canvases/<folder>/canvas.yml`" + `: the canvas id and name, node ` + "`order`" + ` (the document's reading order when ` + "`manual_order: true`" + `, otherwise position decides), and one layout line per node (x, y, w, h, color; ` + "`hide_on_canvas`" + ` or ` + "`hide_in_document`" + ` hides it from that view, and it still runs; ` + "`doc_view: result`" + ` or ` + "`sql`" + ` shows only that part of a query in the document). Sections are layout entries with a ` + "`section:`" + ` name. ` + "`views`" + ` lists named views of the canvas, each with an ` + "`id`" + `, a ` + "`name`" + ` and the ids of the ` + "`cards`" + ` it shows, in order (` + "`show`" + ` maps a query's id to ` + "`result`" + ` or ` + "`sql`" + `). A view does not pick up new cards by itself.
 - ` + "`explore/<name>.yml`" + `: one saved Explore tab each: its tiled layout (` + "`tree`" + `) and what each pane holds (` + "`panes`" + `). ` + "`garden.yml`" + ` lists them in tab order.
 - ` + "`canvases/<folder>/nodes/`" + `: one file per node, named ` + "`<slug>.<kind>.<ext>`" + `:
   - ` + "`*.query.sql`" + `: SQL, with ` + "`-- id:`" + ` / ` + "`-- name:`" + ` header lines.

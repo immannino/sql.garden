@@ -103,6 +103,7 @@ type canvasFile struct {
 	Name        string               `yaml:"name"`
 	Order       []string             `yaml:"order"`
 	ManualOrder bool                 `yaml:"manual_order"`
+	Views       []View               `yaml:"views"`
 	Layout      map[string]yaml.Node `yaml:"layout"`
 }
 
@@ -146,6 +147,16 @@ func readCanvas(root, folder string, queries []QueryFile) (Canvas, []Problem) {
 		c.ID = firstNonEmpty(cf.ID, folder)
 		c.Name = firstNonEmpty(cf.Name, folder)
 		c.ManualOrder = cf.ManualOrder
+		for i, v := range cf.Views {
+			if v.ID == "" || v.Name == "" {
+				probs = append(probs, Problem{Warning, rel("canvas.yml"), fmt.Sprintf("view %d: needs an `id` and a `name`; ignored", i+1)})
+				continue
+			}
+			if v.Cards == nil {
+				v.Cards = []string{} // never null: the app maps over it
+			}
+			c.Views = append(c.Views, v)
+		}
 	}
 
 	// Node files.

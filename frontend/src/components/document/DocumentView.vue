@@ -5,6 +5,8 @@
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import DocumentItems from './DocumentItems.vue'
 import { documentContext, type InsertKind } from './context'
+import { useActiveView } from '../../composables/useActiveView'
+import { moveInView, viewCards } from '../../lib/views'
 import { useDocumentPosition } from '../../composables/useDocumentPosition'
 import { useSelection } from '../../composables/useSelection'
 import { appendPosition, partitionReadOnly } from '../../lib/documentOrder'
@@ -30,13 +32,18 @@ const canvasName = computed(() =>
   schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas',
 )
 
-const hidden = computed(() => hiddenIds(schemaStore.nodes, 'document'))
-const outline = computed(() => shown(outlineTree(schemaStore.nodes, schemaStore.manualOrder)))
+// A named view has its own cards and order; the canvas's document follows the
+// canvas and leaves out what's hidden.
+const view = useActiveView()
+const inView = computed(() => (view.value ? viewCards(schemaStore.nodes, view.value) : schemaStore.nodes))
+const ordered = computed(() => !!view.value || schemaStore.manualOrder)
+const hidden = computed(() => (view.value ? new Set<string>() : hiddenIds(schemaStore.nodes, 'document')))
+const outline = computed(() => shown(outlineTree(inView.value, ordered.value)))
 function shown(items: OutlineItem[]): OutlineItem[] {
   return items.filter((i) => !hidden.value.has(i.node.id)).map((i) => ({ node: i.node, children: shown(i.children) }))
 }
 const hiddenCards = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section' && hidden.value.has(n.id)).length)
-const cardCount = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section').length)
+const cardCount = computed(() => inView.value.filter((n) => n.kind !== 'section').length)
 
 // ── Run all in order ──────────────────────────────────────────────────────────
 const runningAll = ref(false)
@@ -45,11 +52,11 @@ const runSummary = ref('')
 const skippedWriteIds = ref<Set<string>>(new Set())
 let cancelRequested = false
 
-const runnableStats = computed(() => partitionReadOnly(schemaStore.nodes, schemaStore.manualOrder))
+const runnableStats = computed(() => partitionReadOnly(inView.value, ordered.value))
 
 async function runAllInOrder() {
   if (!isReady.value || runningAll.value) return
-  const { toRun, skipped } = partitionReadOnly(schemaStore.nodes, schemaStore.manualOrder)
+  const { toRun, skipped } = partitionReadOnly(inView.value, ordered.value)
   skippedWriteIds.value = new Set(skipped.map((n) => n.id))
   runSummary.value = ''
 
@@ -130,18 +137,35 @@ function reveal(kind: InsertKind, id: string) {
   focusNode(id)
 }
 
-function append(kind: InsertKind, sourceId: string | null = null) {
-  reveal(kind, create(kind, sourceId))
-}
-
-function insert(kind: InsertKind, target: OutlineTarget) {
+/** Makes a card, on the canvas and in the view it was added from, at `target`. */
+function add(kind: InsertKind, sourceId: string | null, target: OutlineTarget | null) {
   let id = ''
   schemaStore.asOneStep(() => {
-    id = create(kind)
-    schemaStore.arrange(id, target)
+    id = create(kind, sourceId)
+    if (view.value) {
+      schemaStore.setViewCards(view.value.id, [...view.value.cards, id])
+      if (target) move(id, target)
+    } else if (target) {
+      schemaStore.arrange(id, target)
+    }
   })
   reveal(kind, id)
 }
+
+/** Reorders: within a named view only the view changes. */
+function move(id: string, target: OutlineTarget) {
+  const v = view.value
+  if (v) schemaStore.setViewCards(v.id, moveInView(schemaStore.nodes, v, [id], target))
+  else schemaStore.arrange(id, target)
+}
+
+function removeFromView(id: string) {
+  const v = view.value
+  if (v) schemaStore.setViewCards(v.id, v.cards.filter((c) => c !== id))
+}
+
+const append = (kind: InsertKind, sourceId: string | null = null) => add(kind, sourceId, null)
+const insert = (kind: InsertKind, target: OutlineTarget) => add(kind, null, target)
 
 // ── Where you are ─────────────────────────────────────────────────────────────
 const { currentCardId } = useDocumentPosition()
@@ -190,7 +214,7 @@ function onDrop(e: DragEvent) {
   if (dragId.value === null) return
   e.preventDefault()
   e.stopPropagation()
-  if (dropAt.value) schemaStore.arrange(dragId.value, dropAt.value)
+  if (dropAt.value) move(dragId.value, dropAt.value)
   onDragEnd()
 }
 
@@ -205,6 +229,8 @@ provide(documentContext, {
   ready: computed(() => isReady.value),
   dragId,
   dropAt,
+  view,
+  removeFromView,
   insert,
   addChart: (sourceId) => append('chart', sourceId),
 })
@@ -216,7 +242,7 @@ defineExpose({ runAllInOrder, focusNode })
   <div class="document-view">
     <div class="doc-topbar">
       <div class="doc-topbar-left">
-        <h1 class="doc-title">{{ canvasName }}</h1>
+        <h1 class="doc-title">{{ view ? `${canvasName}: ${view.name}` : canvasName }}</h1>
         <span class="doc-count">{{ cardCount }} {{ cardCount === 1 ? 'card' : 'cards' }}<template v-if="hiddenCards"> · {{ hiddenCards }} hidden</template></span>
       </div>
       <div class="doc-topbar-right">

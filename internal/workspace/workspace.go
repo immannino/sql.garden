@@ -51,7 +51,18 @@ type Canvas struct {
 	// ManualOrder says Nodes is in an order the user arranged; otherwise the
 	// document view and report order cards by position.
 	ManualOrder bool   `json:"manualOrder,omitempty"`
+	Views       []View `json:"views,omitempty"`
 	Nodes       []Node `json:"nodes"`
+}
+
+// View is a named view of a canvas: which of its cards, in what order, and how
+// they show. The cards themselves stay on the canvas.
+type View struct {
+	ID    string   `json:"id" yaml:"id"`
+	Name  string   `json:"name" yaml:"name"`
+	Cards []string `json:"cards" yaml:"cards"`
+	// Show is "result" or "sql" for a query card that shows only that part.
+	Show map[string]string `json:"show,omitempty" yaml:"show,omitempty"`
 }
 
 // Node is one canvas node, exactly as the app serialises it. Kept as a map so

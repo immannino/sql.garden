@@ -20,6 +20,20 @@ Until you arrange the list yourself, the order follows the layout: top to bottom
 
 Drag a row, or use its **↑** and **↓** buttons, and the order you set is kept from then on. Moving cards around the canvas no longer changes it, and new cards and sections go to the end. **⌘Z** / **Ctrl+Z** undoes a move.
 
+## Named views
+
+One canvas can have several documents: say a runbook for on-call and a summary for a weekly review, built from the same cards. Press **+** next to **Canvas | Document** to make a view from what you're looking at, and name it.
+
+A named view has its own list of cards and its own order:
+
+- Reorder by dragging blocks or rows in **Layers**. The canvas and other views don't change.
+- A block's **✕** takes the card out of this view only. The eye in **Layers** adds or removes cards.
+- A card you add while in a view goes on the canvas and into that view. Cards added elsewhere don't join it by themselves.
+- What a query shows (SQL, result or both) is chosen per view.
+- A section still holds the cards that lie inside it on the canvas, so reordering can't move a card into another section.
+
+Fix a query once and every view shows the change. Right-click a view to **Rename**, **Duplicate** or delete it; **⌘Z** brings a deleted view back. Exporting a report from a view exports that view. In a [workspace folder](/guide/workspaces), views are saved in `canvas.yml`.
+
 ## Finding your place
 
 Click a block and it's selected in Layers too. As you scroll, Layers marks the card at the top of the page and scrolls to keep it in sight, and clicking a row takes you to its block. Switching between Canvas and Document keeps the selected card in view.

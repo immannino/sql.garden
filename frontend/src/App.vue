@@ -7,7 +7,7 @@ import { storageNotice } from './lib/webTables'
 import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
-import { buildReport, type ChartCapture, type ReportData } from './lib/report'
+import { buildReport, outlineTree, type OutlineItem, type ChartCapture, type ReportData } from './lib/report'
 import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
@@ -15,12 +15,15 @@ import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
 import { hiddenIds, hideKey } from './lib/presentation'
+import ViewSwitcher from './components/ViewSwitcher.vue'
+import { useActiveView } from './composables/useActiveView'
+import { reportCards } from './lib/views'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { useLayerRename } from './composables/useLayerRename'
 import { useDeleteCards } from './composables/useDeleteCards'
 import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
-import { isDocumentView, loadCanvasViews, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
+import { canvasViewMode, isDocumentView, loadCanvasViews, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
 import { paneState, useExplore } from './composables/useExplore'
 import { toExploreLayouts } from './lib/exploreLayout'
 import { usePrefs } from './composables/usePrefs'
@@ -416,7 +419,8 @@ async function exportReport() {
   if (exportingReport.value) return
   exportingReport.value = true
   try {
-    const nodes = [...schemaStore.nodes]
+    const view = inDocumentView.value ? activeView.value : undefined
+    const nodes = view ? reportCards(schemaStore.nodes, view) : [...schemaStore.nodes]
     const queries = inDocumentView.value ? [] : nodes.filter((n) => n.kind === 'query' && n.sql.trim()).map((n) => n.id)
     const charts = nodes.filter((n) => n.kind === 'chart').map((n) => n.id)
     // Off-screen cards aren't mounted, so they haven't run or drawn: pin them
@@ -456,10 +460,10 @@ async function exportReport() {
     }
     const canvasName = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
     const html = buildReport({
-      title: canvasName,
+      title: view ? `${canvasName}: ${view.name}` : canvasName,
       subtitle: workspace.value?.name,
       nodes,
-      manualOrder: schemaStore.manualOrder,
+      manualOrder: !!view || schemaStore.manualOrder,
       results,
       charts: captured,
       generatedAt: new Date(),
@@ -566,7 +570,35 @@ const practicing = computed(() => practiceOpen.value && !exploring.value)
 const canvasHidden = computed(() => exploring.value || practicing.value)
 const inDocumentView = computed(() => !canvasHidden.value && isDocumentView(schemaStore.activeCanvasId))
 
-function setActiveCanvasView(mode: 'canvas' | 'document') {
+const activeView = useActiveView()
+const viewSwitcherRef = ref<InstanceType<typeof ViewSwitcher> | null>(null)
+
+function uniqueViewName(base: string): string {
+  const taken = new Set(schemaStore.views.map((v) => v.name))
+  let name = base
+  for (let i = 2; taken.has(name); i++) name = `${base} ${i}`
+  return name
+}
+
+/** A new view starts as what's on screen: the open view, or the document. */
+function createView() {
+  const from = activeView.value
+  const nodes = schemaStore.nodes
+  const flat = (items: OutlineItem[]): string[] => items.flatMap((i) => [i.node.id, ...flat(i.children)])
+  const hidden = hiddenIds(nodes, 'document')
+  const cards = from ? from.cards : flat(outlineTree(nodes, schemaStore.manualOrder)).filter((id) => !hidden.has(id))
+  const show = from ? from.show : Object.fromEntries(nodes.flatMap((n) => (n.docDisplay ? [[n.id, n.docDisplay]] : [])))
+  const id = schemaStore.createView(uniqueViewName('View'), cards, show)
+  setActiveCanvasView(id)
+  nextTick(() => viewSwitcherRef.value?.startRename(id))
+}
+
+function duplicateView(id: string) {
+  const view = schemaStore.views.find((v) => v.id === id)
+  if (view) setActiveCanvasView(schemaStore.createView(uniqueViewName(`${view.name} copy`), view.cards, view.show))
+}
+
+function setActiveCanvasView(mode: string) {
   const id = schemaStore.activeCanvasId
   if (!id) return
   exploreOpen.value = false
@@ -575,9 +607,9 @@ function setActiveCanvasView(mode: 'canvas' | 'document') {
   // The selection comes along, and the view goes to it.
   const chosen = selectedIds.value.size === 1 ? [...selectedIds.value][0] : null
   if (chosen) nextTick(() => nextTick(() => onFocusNode(chosen)))
-  if (mode === 'document') {
+  if (mode !== 'canvas') {
     if (canvasRef.value) schemaStore.saveViewport(id, canvasRef.value.getViewport())
-    setCanvasViewMode(id, 'document')
+    setCanvasViewMode(id, mode)
   } else {
     setCanvasViewMode(id, 'canvas')
     nextTick(() => {
@@ -729,7 +761,7 @@ function onTabAdd() {
 function onTabDuplicate(id: string) {
   onTabSwitch(id)
   if (canvasRef.value) schemaStore.saveViewport(id, canvasRef.value.getViewport())
-  const view = isDocumentView(id) ? 'document' : 'canvas'
+  const view = canvasViewMode(id)
   const copy = schemaStore.duplicateCanvas(id)
   if (!copy) return
   setCanvasViewMode(copy, view)
@@ -2213,24 +2245,18 @@ onUnmounted(async () => {
       </div>
 
       <div class="toolbar-right">
-        <div v-if="!canvasHidden" class="view-switch" role="group" aria-label="Canvas view mode">
-          <button
-            type="button"
-            class="view-switch-btn"
-            :class="{ active: !inDocumentView }"
-            :aria-pressed="!inDocumentView"
-            :title="`2D canvas view (${accelLabel('CmdOrCtrl+Shift+D')})`"
-            @click="setActiveCanvasView('canvas')"
-          >Canvas</button>
-          <button
-            type="button"
-            class="view-switch-btn"
-            :class="{ active: inDocumentView }"
-            :aria-pressed="inDocumentView"
-            :title="`Document log view (${accelLabel('CmdOrCtrl+Shift+D')})`"
-            @click="setActiveCanvasView('document')"
-          >Document</button>
-        </div>
+        <ViewSwitcher
+          v-if="!canvasHidden"
+          ref="viewSwitcherRef"
+          :views="schemaStore.views"
+          :mode="activeView?.id ?? (inDocumentView ? 'document' : 'canvas')"
+          :shortcut="accelLabel('CmdOrCtrl+Shift+D')"
+          @select="setActiveCanvasView"
+          @create="createView"
+          @rename="schemaStore.renameView"
+          @duplicate="duplicateView"
+          @remove="schemaStore.removeView"
+        />
 
         <button
           class="toolbar-btn"
@@ -2930,37 +2956,6 @@ onUnmounted(async () => {
   height: 18px;
   background: var(--border);
   flex-shrink: 0;
-}
-
-.view-switch {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--surface-0);
-  flex-shrink: 0;
-}
-
-.view-switch-btn {
-  padding: 3px 9px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s, color 0.12s;
-}
-
-.view-switch-btn:hover {
-  color: var(--text-primary);
-}
-
-.view-switch-btn.active {
-  background: var(--accent);
-  color: #fff;
-  font-weight: 500;
 }
 
 .toolbar-btn:disabled {

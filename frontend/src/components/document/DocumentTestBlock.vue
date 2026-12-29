@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue'
+import { documentContext } from './context'
+import { computed, onUnmounted, ref, watch, inject } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
 import { useSchemaStore, type TestNode } from '../../stores/schema'
@@ -15,6 +16,7 @@ const props = defineProps<{
 }>()
 
 const schemaStore = useSchemaStore()
+const context = inject(documentContext, null)
 const { isReady } = useDuckDB()
 const { runTestCard } = useCardRun()
 const { sqlSchema, onServer } = useSchemaCompletions(() => props.node.connection)
@@ -91,7 +93,8 @@ function onDelete(e: MouseEvent) {
     return
   }
   if (deleteTimer) clearTimeout(deleteTimer)
-  schemaStore.removeNode(props.node.id)
+  if (context?.view.value) context.removeFromView(props.node.id)
+  else schemaStore.removeNode(props.node.id)
 }
 
 onUnmounted(() => {
@@ -122,7 +125,7 @@ onUnmounted(() => {
         @keydown.escape.stop="deleteConfirm = false"
         @click="onDelete"
       >
-        {{ deleteConfirm ? 'Delete?' : '✕' }}
+        {{ deleteConfirm ? (context?.view.value ? 'Remove?' : 'Delete?') : '✕' }}
       </button>
     </header>
 

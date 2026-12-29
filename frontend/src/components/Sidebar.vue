@@ -11,6 +11,8 @@ import type { OutlineTarget } from '../lib/outline'
 import ConfirmDialog from './ConfirmDialog.vue'
 import { useRenameCard } from '../composables/useRenameCard'
 import { useLayerRename } from '../composables/useLayerRename'
+import { useActiveView } from '../composables/useActiveView'
+import { moveInView, viewCards } from '../lib/views'
 import { useContextMenu } from '../composables/useContextMenu'
 import { useDocumentPosition } from '../composables/useDocumentPosition'
 import { hiddenIds, hideKey, type ViewName } from '../lib/presentation'
@@ -55,6 +57,18 @@ const { openNodeMenu } = useContextMenu()
 // The list is the document's outline: top is first, sections hold their cards.
 const collapsed = ref(new Set<string>())
 
+// In a named view the list is in the view's order, with the canvas's other
+// cards after it.
+const activeView = useActiveView()
+const namedView = computed(() => (props.view === 'document' ? activeView.value : undefined))
+function layerTree(): OutlineItem[] {
+  const view = namedView.value
+  if (!view) return outlineTree(schemaStore.nodes, schemaStore.manualOrder)
+  const included = viewCards(schemaStore.nodes, view)
+  const has = new Set(included.map((n) => n.id))
+  return outlineTree([...included, ...schemaStore.nodes.filter((n) => !has.has(n.id))], true)
+}
+
 interface Row {
   node: CanvasNode
   /** How many folders it's in. */
@@ -72,7 +86,7 @@ const rows = computed<Row[]>((previous) => {
     out.push({ node: item.node, depth, prev: items[i - 1]?.node.id ?? null, next: items[i + 1]?.node.id ?? null })
     if (!collapsed.value.has(item.node.id)) walk(item.children, depth + 1)
   })
-  walk(outlineTree(schemaStore.nodes, schemaStore.manualOrder), 0)
+  walk(layerTree(), 0)
   const same = previous?.length === out.length && out.every((r, i) => {
     const p = previous[i]
     return r.node === p.node && r.depth === p.depth && r.prev === p.prev && r.next === p.next
@@ -80,14 +94,32 @@ const rows = computed<Row[]>((previous) => {
   return same ? previous! : out
 })
 
-const hidden = computed(() => hiddenIds(schemaStore.nodes, props.view))
+const hidden = computed(() => {
+  const view = namedView.value
+  if (!view) return hiddenIds(schemaStore.nodes, props.view)
+  return new Set(schemaStore.nodes.filter((n) => !view.cards.includes(n.id)).map((n) => n.id))
+})
+const eyeOff = (node: CanvasNode) => (namedView.value ? !namedView.value.cards.includes(node.id) : !!node[hideKey(props.view)])
 const eyeTitle = (node: CanvasNode) =>
-  `${node[hideKey(props.view)] ? 'Show' : 'Hide'} ${props.view === 'canvas' ? 'on the canvas' : 'in the document'}`
+  namedView.value
+    ? `${eyeOff(node) ? 'Add to' : 'Remove from'} ${namedView.value.name}`
+    : `${node[hideKey(props.view)] ? 'Show' : 'Hide'} ${props.view === 'canvas' ? 'on the canvas' : 'in the document'}`
+
+/** Reorders: within a named view only the view changes. */
+function reorder(ids: string | string[], target: OutlineTarget) {
+  const view = namedView.value
+  if (!view) schemaStore.arrange(ids, target)
+  else schemaStore.setViewCards(view.id, moveInView(schemaStore.nodes, view, [ids].flat(), target))
+}
 
 /** The eye acts on the whole selection when its row is part of it. */
 function toggleHidden(node: CanvasNode) {
   const ids = selectedIds.value.has(node.id) ? [...selectedIds.value] : [node.id]
-  schemaStore.setHidden(ids, props.view, !node[hideKey(props.view)])
+  const view = namedView.value
+  if (!view) return schemaStore.setHidden(ids, props.view, !node[hideKey(props.view)])
+  const off = eyeOff(node)
+  const others = view.cards.filter((c) => !ids.includes(c))
+  schemaStore.setViewCards(view.id, off ? [...others, ...ids] : others)
 }
 
 function toggleSection(id: string) {
@@ -115,7 +147,7 @@ function unfold(id: string) {
     }
     return null
   }
-  const folders = path(outlineTree(schemaStore.nodes, schemaStore.manualOrder)) ?? []
+  const folders = path(layerTree()) ?? []
   if (folders.some((f) => collapsed.value.has(f))) {
     collapsed.value = new Set([...collapsed.value].filter((f) => !folders.includes(f)))
   }
@@ -184,7 +216,7 @@ function onDrop(e: DragEvent) {
   e.preventDefault()
   if (dragId.value !== null && dropAt.value) {
     if (dropAt.value.place === 'into' && dropAt.value.id) collapsed.value.delete(dropAt.value.id)
-    schemaStore.arrange(dragIds.value, dropAt.value)
+    reorder(dragIds.value, dropAt.value)
   }
   onDragEnd()
 }
@@ -787,21 +819,21 @@ onMounted(async () => {
             />
             <span v-else class="node-name">{{ row.node.name }}</span>
             <div class="layer-actions">
-              <button class="layer-act-btn" title="Move up" :disabled="!row.prev" @click.stop="schemaStore.arrange(row.node.id, { id: row.prev, place: 'before' })">↑</button>
-              <button class="layer-act-btn" title="Move down" :disabled="!row.next" @click.stop="schemaStore.arrange(row.node.id, { id: row.next, place: 'after' })">↓</button>
+              <button class="layer-act-btn" title="Move up" :disabled="!row.prev" @click.stop="reorder(row.node.id, { id: row.prev, place: 'before' })">↑</button>
+              <button class="layer-act-btn" title="Move down" :disabled="!row.next" @click.stop="reorder(row.node.id, { id: row.next, place: 'after' })">↓</button>
             </div>
             <button
               class="layer-eye"
-              :class="{ off: row.node[hideKey(view)] }"
+              :class="{ off: eyeOff(row.node) }"
               :title="eyeTitle(row.node)"
               :aria-label="eyeTitle(row.node)"
-              :aria-pressed="!!row.node[hideKey(view)]"
+              :aria-pressed="eyeOff(row.node)"
               @click.stop="toggleHidden(row.node)"
             >
               <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round">
                 <path d="M1.5 8s2.4-4.2 6.5-4.2S14.5 8 14.5 8s-2.4 4.2-6.5 4.2S1.5 8 1.5 8Z" />
                 <circle cx="8" cy="8" r="1.8" />
-                <line v-if="row.node[hideKey(view)]" x1="2.5" y1="13.5" x2="13.5" y2="2.5" />
+                <line v-if="eyeOff(row.node)" x1="2.5" y1="13.5" x2="13.5" y2="2.5" />
               </svg>
             </button>
           </div>
