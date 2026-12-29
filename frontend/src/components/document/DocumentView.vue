@@ -5,6 +5,8 @@
 import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import DocumentItems from './DocumentItems.vue'
 import { documentContext, type InsertKind } from './context'
+import { useTwoStep } from '../../composables/useTwoStep'
+import { useViewRename } from '../../composables/useViewRename'
 import { useActiveView } from '../../composables/useActiveView'
 import { moveInView, viewCards } from '../../lib/views'
 import { useDocumentPosition } from '../../composables/useDocumentPosition'
@@ -20,6 +22,7 @@ import { useSchemaStore } from '../../stores/schema'
 
 const emit = defineEmits<{
   'switch-canvas': []
+  duplicate: [id: string]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -44,6 +47,24 @@ function shown(items: OutlineItem[]): OutlineItem[] {
 }
 const hiddenCards = computed(() => schemaStore.nodes.filter((n) => n.kind !== 'section' && hidden.value.has(n.id)).length)
 const cardCount = computed(() => inView.value.filter((n) => n.kind !== 'section').length)
+
+// ── The view's own name and actions ───────────────────────────────────────────
+const { renamingViewId } = useViewRename()
+const viewName = ref('')
+const nameInput = ref<HTMLInputElement | null>(null)
+const naming = computed(() => !!view.value && renamingViewId.value === view.value.id)
+watch(naming, (on) => {
+  if (!on) return
+  viewName.value = view.value!.name
+  nextTick(() => nameInput.value?.select())
+}, { immediate: true })
+
+function commitViewName() {
+  if (naming.value) schemaStore.renameView(view.value!.id, viewName.value)
+  renamingViewId.value = null
+}
+
+const viewDeletion = useTwoStep(() => { if (view.value) schemaStore.removeView(view.value.id) })
 
 // ── Run all in order ──────────────────────────────────────────────────────────
 const runningAll = ref(false)
@@ -242,10 +263,39 @@ defineExpose({ runAllInOrder, focusNode })
   <div class="document-view">
     <div class="doc-topbar">
       <div class="doc-topbar-left">
-        <h1 class="doc-title">{{ view ? `${canvasName}: ${view.name}` : canvasName }}</h1>
+        <h1 class="doc-title">
+          {{ view ? `${canvasName}:` : canvasName }}
+          <template v-if="view">
+            <input
+              v-if="naming"
+              ref="nameInput"
+              v-model="viewName"
+              class="doc-view-name"
+              aria-label="View name"
+              @keydown.stop
+              @keydown.enter.prevent="commitViewName"
+              @keydown.escape.prevent="renamingViewId = null"
+              @blur="commitViewName"
+            />
+            <span v-else class="doc-view-title" title="Double-click to rename" @dblclick="renamingViewId = view.id">{{ view.name }}</span>
+          </template>
+        </h1>
         <span class="doc-count">{{ cardCount }} {{ cardCount === 1 ? 'card' : 'cards' }}<template v-if="hiddenCards"> · {{ hiddenCards }} hidden</template></span>
       </div>
       <div class="doc-topbar-right">
+        <template v-if="view">
+          <button type="button" class="doc-top-btn" title="Rename this view" @click="renamingViewId = view.id">Rename</button>
+          <button type="button" class="doc-top-btn" title="Copy this view" @click="emit('duplicate', view.id)">Duplicate</button>
+          <button
+            type="button"
+            class="doc-top-btn danger"
+            :class="{ confirming: viewDeletion.armed.value }"
+            title="Delete this view. Its cards stay on the canvas."
+            @keydown.escape.stop="viewDeletion.disarm"
+            @click="viewDeletion.press"
+          >{{ viewDeletion.armed.value ? 'Delete?' : 'Delete view' }}</button>
+          <span class="doc-top-split" />
+        </template>
         <span v-if="runProgress" class="doc-status" role="status">{{ runProgress }}</span>
         <span v-else-if="runSummary" class="doc-status" role="status">{{ runSummary }}</span>
         <button v-if="runningAll" type="button" class="doc-top-btn" @click="stopRunAll">Stop</button>
@@ -291,6 +341,8 @@ defineExpose({ runAllInOrder, focusNode })
 </template>
 
 <style scoped>
+.doc-view-name { width: 180px; font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--accent); border-radius: 4px; padding: 0 5px; outline: none; }
+.doc-top-split { width: 1px; align-self: stretch; margin: 2px 2px; background: var(--border); }
 /* A card jumped to lands just under the top of the page. */
 .doc-scroll :deep([data-doc-node-id]) { scroll-margin-top: 72px; }
 .document-view {
@@ -418,5 +470,6 @@ defineExpose({ runAllInOrder, focusNode })
   border-color: var(--accent);
   background: var(--surface-2);
 }
-.doc-add-btn:disabled { opacity: 0.45; cursor: default; }
+.doc-add-btn:disabled { opacity: 0.45; cursor: default; }.doc-top-btn.danger { color: var(--error, #f85149); }
+.doc-top-btn.danger.confirming { background: var(--error, #f85149); border-color: var(--error, #f85149); color: #fff; font-weight: 600; }
 </style>

@@ -52,7 +52,6 @@ const emit = defineEmits<{
   createQuery: [{ name: string; sql: string }]
   selectView: [mode: string]
   createView: []
-  duplicateView: [id: string]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -768,9 +767,6 @@ onMounted(async () => {
         :shortcut="viewShortcut"
         @select="emit('selectView', $event)"
         @create="emit('createView')"
-        @duplicate="emit('duplicateView', $event)"
-        @rename="schemaStore.renameView"
-        @remove="schemaStore.removeView"
       />
       <div class="layers-list" @dragover.prevent @drop="onDrop" @dragend="onDragEnd">
         <template v-for="row in rows" :key="row.node.id">

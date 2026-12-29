@@ -32,7 +32,7 @@ A named view has its own list of cards and its own order:
 - What a query shows (SQL, result or both) is chosen per view.
 - A section still holds the cards that lie inside it on the canvas, so reordering can't move a card into another section.
 
-Fix a query once and every view shows the change. The same dropdown has **Rename**, **Duplicate** and **Delete view** for the view you're in; **⌘Z** brings a deleted view back. Exporting a report from a view exports that view. In a [workspace folder](/guide/workspaces), views are saved in `canvas.yml`.
+Fix a query once and every view shows the change. The document's header bar has **Rename** (or double-click the view's name), **Duplicate** and **Delete view**; **⌘Z** brings a deleted view back. Exporting a report from a view exports that view. In a [workspace folder](/guide/workspaces), views are saved in `canvas.yml`.
 
 ## Finding your place
 

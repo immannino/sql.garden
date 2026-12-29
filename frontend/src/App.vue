@@ -591,7 +591,6 @@ function createView() {
   const show = from ? from.show : Object.fromEntries(nodes.flatMap((n) => (n.docDisplay ? [[n.id, n.docDisplay]] : [])))
   const id = schemaStore.createView(uniqueViewName('View'), cards, show)
   setActiveCanvasView(id)
-  showSidebar.value = true
   nextTick(() => { useViewRename().renamingViewId.value = id })
 }
 
@@ -2256,9 +2255,6 @@ onUnmounted(async () => {
           :shortcut="accelLabel('CmdOrCtrl+Shift+D')"
           @select="setActiveCanvasView"
           @create="createView"
-          @rename="schemaStore.renameView"
-          @duplicate="duplicateView"
-          @remove="schemaStore.removeView"
         />
 
         <button
@@ -2525,11 +2521,11 @@ onUnmounted(async () => {
         </button>
       </nav>
 
-      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" :mode="viewMode" :view-shortcut="accelLabel('CmdOrCtrl+Shift+D')" @select-view="setActiveCanvasView" @create-view="createView" @duplicate-view="duplicateView" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
+      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" :mode="viewMode" :view-shortcut="accelLabel('CmdOrCtrl+Shift+D')" @select-view="setActiveCanvasView" @create-view="createView" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas v-if="!inDocumentView" ref="canvasRef" @delete="deletion.request($event)" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
-      <DocumentView v-else ref="documentViewRef" @switch-canvas="setActiveCanvasView('canvas')" />
+      <DocumentView v-else ref="documentViewRef" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
 
       <!-- Help button + panel -->
