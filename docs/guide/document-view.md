@@ -84,6 +84,28 @@ Press **Run all in order** (or **⇧⌘R** / **Ctrl+Shift+R**) to run every read
 
 In an [Explore](/guide/explore) query pane, click **Add to log** to append the query (along with its target connection and typed variable values) as a new query card at the end of the active canvas and switch to Document view. Use this during ad-hoc exploration or incident triage to promote scratchpad queries into a readable, rerunnable log.
 
+## View and Edit
+
+Every document and dashboard has a **View | Edit** switch in its header. **View** is for reading: you can run cards and fill in their variables, and nothing moves. **Edit** is where you arrange cards, change SQL, notes and charts, and choose what's in the view. Documents open in **Edit** and dashboards in **View**; a new view starts in **Edit**. The choice is remembered on this computer and isn't written to the workspace.
+
+In a named view, **Cards** lists everything on the canvas with a checkbox each. Ticking a section ticks what's in it, and **All** and **None** do the lot.
+
+## Side by side
+
+In a named document, drag a block by its **⠿** handle onto the left or right edge of another to put them in a row of up to four, then drag the line between them to resize. Drop it above or below to give it a row of its own. While you drag, a line shows where the card will land: upright beside another, or across for a row of its own. Let go once you see it. Blocks stay within their section. **All cards** is always one column.
+
+## Dashboards
+
+A dashboard is a view that draws cards as a grid. Choose **New dashboard…** from the dropdown under **Canvas | Views**. It starts with the queries, charts, tests, notes and sections you were looking at; tables and imports stay on the canvas.
+
+- **Arrange:** in **Edit**, drag a tile by its title. Drop it on another's left or right edge to put them in a row, or above or below to give it a row of its own.
+- **Resize:** drag a tile's right edge, or focus it and use the arrow keys. In a row, the tile to the right gives or takes the difference. A narrow window stacks the tiles.
+- **Choose cards:** in **Edit**, tick them under **Cards**. **✕** takes a tile off the dashboard without deleting the card, and the eye in **Layers** does both too.
+- **Filters:** a [query variable](/guide/variables) used by any tile gets an input above the grid. Values apply when you press **Apply**, and the filtered results stay on the dashboard: the canvas cards keep their own.
+- **Refresh:** **Run all** re-runs every read-only tile, and **Refresh** repeats that every 30 seconds, 1 minute or 5 minutes while the dashboard is on screen.
+
+SQL that writes data never runs by itself or from **Run all**; press **▶** on its tile. A query file's card waits to be run once before refreshing includes it.
+
 ## Exporting
 
 The **⋯** beside a view's name, on a document or a dashboard, exports that view:
