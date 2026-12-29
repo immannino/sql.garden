@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { takeEditorFocus } from '../composables/useEditorFocus'
 import ParamInputs from './ParamInputs.vue'
 import { boundSql, moveParamValues, setParamValue } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
@@ -143,6 +144,7 @@ function sqlDropView(name: string) {
 
 // ── Tabs ───────────────────────────────────────────────────────────────────────
 const activeTab = ref<'sql' | 'results' | 'history'>('sql')
+const editorRef = ref<InstanceType<typeof SqlEditor> | null>(null)
 const nodeResult = computed(() => queryResults[props.node.id] ?? null)
 const resultRowCount = computed(() => {
   const r = nodeResult.value
@@ -500,6 +502,10 @@ onMounted(() => {
     pendingFullscreenId.value = null
     isFullscreen.value = true
   }
+  if (takeEditorFocus(props.node.id)) {
+    activeTab.value = 'sql'
+    nextTick(() => editorRef.value?.focus?.())
+  }
   if (!props.node.sql.trim()) return
   // A query file's card waits to be run: its SQL may be aimed at a server.
   if (props.node.file) return
@@ -708,6 +714,7 @@ onUnmounted(() => {
     <!-- SQL editor -->
     <div v-show="activeTab === 'sql'" class="card-body" @mousedown.stop>
       <SqlEditor
+        ref="editorRef"
         :model-value="localSql"
         :height="node.h ?? 84"
         :schema="sqlSchema"

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { takeEditorFocus } from '../../composables/useEditorFocus'
 import type { DocDisplay } from '../../lib/presentation'
 import { documentContext } from './context'
-import { computed, nextTick, onUnmounted, ref, watch, inject } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, inject } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
 import ResultsTable from '../ResultsTable.vue'
@@ -170,6 +171,11 @@ function onDelete(e: MouseEvent) {
   else schemaStore.removeNode(props.node.id)
 }
 
+const editorRef = ref<InstanceType<typeof SqlEditor> | null>(null)
+onMounted(() => {
+  if (takeEditorFocus(props.node.id)) nextTick(() => editorRef.value?.focus?.())
+})
+
 onUnmounted(() => {
   flushSql()
   if (deleteTimer) clearTimeout(deleteTimer)
@@ -230,6 +236,7 @@ onUnmounted(() => {
 
     <div v-if="showSql" class="doc-sql-editor" :inert="context?.editing.value === false">
       <SqlEditor
+        ref="editorRef"
         :model-value="localSql"
         :schema="sqlSchema"
         :postgres="onServer"

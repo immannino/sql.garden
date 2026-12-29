@@ -58,6 +58,7 @@ import { menuCommands, matchesAccel, singleKeyCommands, accelLabel } from './lib
 import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
+import { focusEditorOf } from './composables/useEditorFocus'
 import { useSchemaStore, type CanvasNode, type CanvasView, type ChartNode, type ExerciseCheck } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
@@ -308,8 +309,9 @@ function addQueryNode() {
     name: `query_${n}`,
     x: pos.x,
     y: pos.y,
-    sql: 'SHOW TABLES',
+    sql: '',
   })
+  focusEditorOf(id)
   if (inDocumentView.value) documentViewRef.value?.focusNode(id)
 }
 
