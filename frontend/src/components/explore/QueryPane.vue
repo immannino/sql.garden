@@ -188,7 +188,7 @@ function setEvery(e: Event) {
 .meta { font-size: 11px; color: var(--text-muted); white-space: nowrap; overflow: hidden; }
 .spacer { flex: 1; }
 .file-path { font-family: var(--font-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-name { flex: 1; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; padding: 2px 6px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; }
+.file-name { flex: 1 1 140px; min-width: 0; font-family: var(--font-mono, ui-monospace, monospace); font-size: 11.5px; padding: 2px 6px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; }
 .save-error { margin: 0; padding: 4px 8px; font-size: 11.5px; color: var(--error, #f85149); }
 .app-select { max-width: 180px; font-size: 11.5px; background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--border); border-radius: 5px; padding: 2px 4px; }
 .results { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }

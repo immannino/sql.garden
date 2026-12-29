@@ -79,7 +79,7 @@ async function runFiltered(id: string, sql: string, connection: Parameters<typeo
   filtered[id] = { columns: [], rows: [], error: null, isRunning: true }
   try {
     const r = await queryPreview(boundSql({ id: cardId, sql, connection }, sql, values()), undefined, connection)
-    filtered[id] = { columns: r.columns, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false }
+    filtered[id] = { columns: r.columns, columnTypes: r.columnTypes, rows: r.rows, totalRows: r.rowCount, more: r.more, durationMs: r.durationMs, truncated: r.truncated, error: null, isRunning: false }
   } catch (e) {
     filtered[id] = { columns: [], rows: [], error: e instanceof Error ? e.message : String(e), isRunning: false }
   }

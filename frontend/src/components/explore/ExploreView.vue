@@ -418,10 +418,8 @@ footer { display: flex; align-items: center; gap: 8px; }
 footer.armed { color: var(--text-primary); background: var(--surface-2); }
 /* macOS hides scrollbars until you scroll, so a wide result gave no sign of
    more columns. A styled scrollbar stays on screen while there's overflow. */
-.explore :deep(.rt-scroll)::-webkit-scrollbar,
-.explore :deep(.node-pane .results)::-webkit-scrollbar { width: 10px; height: 10px; }
-.explore :deep(.rt-scroll)::-webkit-scrollbar-thumb,
-.explore :deep(.node-pane .results)::-webkit-scrollbar-thumb { background: var(--text-muted); background-clip: content-box; border: 2px solid transparent; border-radius: 5px; }
+.explore :deep(.rt-scroll)::-webkit-scrollbar { width: 10px; height: 10px; }
+.explore :deep(.rt-scroll)::-webkit-scrollbar-thumb { background: var(--text-muted); background-clip: content-box; border: 2px solid transparent; border-radius: 5px; }
 .explore :deep(.pane-btn) { font-size: 11.5px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; white-space: nowrap; }
 .explore :deep(.pane-btn.primary) { background: var(--accent); border-color: var(--accent); color: #fff; }
 .explore :deep(.pane-btn:disabled) { opacity: 0.45; cursor: default; }
