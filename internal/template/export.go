@@ -510,6 +510,10 @@ func buildExportCanvas(state workspace.State, explore []workspace.ExploreLayout,
 		omitted = append(omitted, fmt.Sprintf("Query-variable values on %q (defaults in SQL are kept)", cardName))
 	}
 
+	views, viewsOmitted := exportViews(active.Views, exportedIDs)
+	cf.Views = views
+	omitted = append(omitted, viewsOmitted...)
+
 	filteredExplore, exploreOmitted := filterExploreLayouts(explore, queryOrChartIDs)
 	if len(filteredExplore) > 0 {
 		cf.Explore = filteredExplore

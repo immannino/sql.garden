@@ -79,6 +79,17 @@ Each `webData` entry specifies:
 - `tables`: Array of `{ file, name, nodeId, x, y }` entries, where each `file` is a `.csv` in the folder and each `name` is a unique DuckDB table name.
 - `nodes`: Array of node definitions. Allowed `type` values are `query`, `chart`, `markdown`, `section`, `test`, `exercise`, and `data`. `ingest` and unknown fields are rejected.
 
+- `views`: Optional named [documents and dashboards](/guide/document-view#named-views), up to 20. Each has a unique `id`, a `name` and `cards`: the `nodeId`s it shows, in order. `kind: "dashboard"` makes a dashboard; `show` (`"result"` or `"sql"` by card), `beside` (cards sharing a row with the one before), `widths` (3 to 12 columns of 12 by card) and `every` (30, 60 or 300 seconds) are optional.
+
+```json
+"views": [
+  { "id": "summary", "name": "Summary", "kind": "dashboard",
+    "cards": ["net_worth_chart", "net_chart"], "beside": ["net_chart"] }
+]
+```
+
+Templates with `views` need the release of sql.garden after 0.13.0.
+
 - `explore`: Optional Explore tabs the template opens with, up to 8. Each has a `name`, an optional `dashboard` (`true` opens it view-only) and `rows`: lists of `nodeId`s of `query` or `chart` nodes, up to 24 in a tab, shown side by side in each row.
 
 ```json

@@ -135,7 +135,7 @@ Undo doesn't bring back a deleted table's data, or rename a table, view or serve
 
 ## Canvas tabs
 
-Right-click a tab to **Rename**, **Duplicate**, export or close it. A duplicate has its own copy of every card, so you can rearrange it or write a different document without touching the original. Both copies read the same tables.
+Right-click a tab to **Rename**, **Duplicate**, export or close it. **Export tab as .sql.garden.json** saves its cards and its [documents and dashboards](/guide/document-view#named-views); importing the file adds both to the current tab. A duplicate has its own copy of every card, so you can rearrange it or write a different document without touching the original. Both copies read the same tables.
 
 Closing a tab takes two steps: click **×**, then the red **Close** (or press **Enter**). **Escape** or clicking elsewhere keeps the tab.
 
