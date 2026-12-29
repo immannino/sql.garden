@@ -16,6 +16,7 @@ import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
 import { hiddenIds, hideKey } from './lib/presentation'
 import ViewSwitcher from './components/ViewSwitcher.vue'
+import { useViewRename } from './composables/useViewRename'
 import { useActiveView } from './composables/useActiveView'
 import { reportCards } from './lib/views'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -23,7 +24,7 @@ import { useLayerRename } from './composables/useLayerRename'
 import { useDeleteCards } from './composables/useDeleteCards'
 import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
-import { canvasViewMode, isDocumentView, loadCanvasViews, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
+import { canvasViewMode, documentViewFor, isDocumentView, loadCanvasViews, setCanvasViewMode, toggleCanvasViewMode } from './composables/useCanvasView'
 import { paneState, useExplore } from './composables/useExplore'
 import { toExploreLayouts } from './lib/exploreLayout'
 import { usePrefs } from './composables/usePrefs'
@@ -571,7 +572,7 @@ const canvasHidden = computed(() => exploring.value || practicing.value)
 const inDocumentView = computed(() => !canvasHidden.value && isDocumentView(schemaStore.activeCanvasId))
 
 const activeView = useActiveView()
-const viewSwitcherRef = ref<InstanceType<typeof ViewSwitcher> | null>(null)
+const viewMode = computed(() => activeView.value?.id ?? (inDocumentView.value ? 'document' : 'canvas'))
 
 function uniqueViewName(base: string): string {
   const taken = new Set(schemaStore.views.map((v) => v.name))
@@ -590,7 +591,8 @@ function createView() {
   const show = from ? from.show : Object.fromEntries(nodes.flatMap((n) => (n.docDisplay ? [[n.id, n.docDisplay]] : [])))
   const id = schemaStore.createView(uniqueViewName('View'), cards, show)
   setActiveCanvasView(id)
-  nextTick(() => viewSwitcherRef.value?.startRename(id))
+  showSidebar.value = true
+  nextTick(() => { useViewRename().renamingViewId.value = id })
 }
 
 function duplicateView(id: string) {
@@ -598,9 +600,10 @@ function duplicateView(id: string) {
   if (view) setActiveCanvasView(schemaStore.createView(uniqueViewName(`${view.name} copy`), view.cards, view.show))
 }
 
-function setActiveCanvasView(mode: string) {
+function setActiveCanvasView(wanted: string) {
   const id = schemaStore.activeCanvasId
   if (!id) return
+  const mode = wanted === 'last' ? documentViewFor(id) : wanted
   exploreOpen.value = false
   practiceOpen.value = false
   closeContextMenu()
@@ -2246,10 +2249,10 @@ onUnmounted(async () => {
 
       <div class="toolbar-right">
         <ViewSwitcher
-          v-if="!canvasHidden"
-          ref="viewSwitcherRef"
+          v-if="!canvasHidden && !showSidebar"
+          class="toolbar-views"
           :views="schemaStore.views"
-          :mode="activeView?.id ?? (inDocumentView ? 'document' : 'canvas')"
+          :mode="viewMode"
           :shortcut="accelLabel('CmdOrCtrl+Shift+D')"
           @select="setActiveCanvasView"
           @create="createView"
@@ -2522,7 +2525,7 @@ onUnmounted(async () => {
         </button>
       </nav>
 
-      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
+      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" :mode="viewMode" :view-shortcut="accelLabel('CmdOrCtrl+Shift+D')" @select-view="setActiveCanvasView" @create-view="createView" @duplicate-view="duplicateView" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas v-if="!inDocumentView" ref="canvasRef" @delete="deletion.request($event)" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
@@ -2765,6 +2768,7 @@ onUnmounted(async () => {
 </template>
 
 <style scoped>
+.toolbar-views { flex-direction: row; align-items: center; padding: 0; width: 280px; }
 .app-shell {
   height: 100vh;
   display: flex;

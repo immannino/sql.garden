@@ -6,7 +6,7 @@ Document view displays any canvas as a runnable vertical log — notes, SQL quer
 
 Switch any canvas tab between **Canvas** and **Document** using:
 
-- The **Canvas / Document** toggle in the top toolbar
+- **Canvas | Document** at the top of the **Layers** sidebar (in the toolbar while the sidebar is closed)
 - **View → Document View** (**⇧⌘D** on macOS, **Ctrl+Shift+D** on Windows and Linux)
 - The **Canvas** button at the top right of Document view
 
@@ -22,7 +22,7 @@ Drag a row, or use its **↑** and **↓** buttons, and the order you set is kep
 
 ## Named views
 
-One canvas can have several documents: say a runbook for on-call and a summary for a weekly review, built from the same cards. Press **+** next to **Canvas | Document** to make a view from what you're looking at, and name it.
+One canvas can have several documents: say a runbook for on-call and a summary for a weekly review, built from the same cards. **Canvas | Document** is at the top of the **Layers** sidebar. Under **Document**, the dropdown picks which view you're in: **All cards** (the canvas's own document) or one you've made. Choose **New view…** there to make one from what you're looking at, and name it. With the sidebar closed, the switcher moves to the toolbar.
 
 A named view has its own list of cards and its own order:
 
@@ -32,7 +32,7 @@ A named view has its own list of cards and its own order:
 - What a query shows (SQL, result or both) is chosen per view.
 - A section still holds the cards that lie inside it on the canvas, so reordering can't move a card into another section.
 
-Fix a query once and every view shows the change. Right-click a view to **Rename**, **Duplicate** or delete it; **⌘Z** brings a deleted view back. Exporting a report from a view exports that view. In a [workspace folder](/guide/workspaces), views are saved in `canvas.yml`.
+Fix a query once and every view shows the change. The same dropdown has **Rename**, **Duplicate** and **Delete view** for the view you're in; **⌘Z** brings a deleted view back. Exporting a report from a view exports that view. In a [workspace folder](/guide/workspaces), views are saved in `canvas.yml`.
 
 ## Finding your place
 

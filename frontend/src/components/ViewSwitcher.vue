@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// Canvas, its document, and the views made from it. Right-click a view to
-// rename, duplicate or delete it.
-import { nextTick, onMounted, onUnmounted, ref } from 'vue'
+// Canvas or Document at the top of Layers, and under Document which view of it:
+// all the canvas's cards, or one of the views made from it.
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useTwoStep } from '../composables/useTwoStep'
+import { useViewRename } from '../composables/useViewRename'
 
 const props = defineProps<{
   views: { id: string; name: string }[]
@@ -11,6 +12,7 @@ const props = defineProps<{
   shortcut: string
 }>()
 const emit = defineEmits<{
+  /** 'canvas', 'document' (all cards), a view's id, or 'last' for whichever document view was last open. */
   select: [mode: string]
   create: []
   rename: [id: string, name: string]
@@ -18,149 +20,140 @@ const emit = defineEmits<{
   remove: [id: string]
 }>()
 
-const renaming = ref<string | null>(null)
-const name = ref('')
+const current = computed(() => props.views.find((v) => v.id === props.mode))
 
-function startRename(id: string) {
+const open = ref(false)
+function close() {
+  open.value = false
+  deletion.disarm()
+}
+function act(action: () => void) {
+  close()
+  action()
+}
+
+const { renamingViewId } = useViewRename()
+const name = ref('')
+watch(renamingViewId, (id) => {
   const view = props.views.find((v) => v.id === id)
   if (!view) return
   name.value = view.name
-  renaming.value = id
   nextTick(() => document.querySelector<HTMLInputElement>('.view-rename')?.select())
-}
+}, { immediate: true })
 
 function commitRename() {
-  if (renaming.value) emit('rename', renaming.value, name.value)
-  renaming.value = null
+  if (renamingViewId.value) emit('rename', renamingViewId.value, name.value)
+  renamingViewId.value = null
 }
 
-const menu = ref<{ id: string; x: number; y: number } | null>(null)
 const deletion = useTwoStep(() => {
-  if (menu.value) emit('remove', menu.value.id)
-  closeMenu()
+  if (current.value) emit('remove', current.value.id)
+  close()
 })
 
-function openMenu(id: string, e: MouseEvent) {
-  deletion.disarm()
-  // The menu opens leftwards of a press near the window's right edge.
-  menu.value = { id, x: Math.min(e.clientX, window.innerWidth - 150), y: e.clientY }
-}
-
-function closeMenu() {
-  menu.value = null
-  deletion.disarm()
-}
-
-function act(action: (id: string) => void) {
-  const id = menu.value?.id
-  closeMenu()
-  if (id) action(id)
-}
-
+const root = ref<HTMLElement | null>(null)
 function onPressElsewhere(e: Event) {
-  if (menu.value && !(e.target as Element).closest?.('.view-menu')) closeMenu()
+  if (open.value && !root.value?.contains(e.target as Node)) close()
 }
 onMounted(() => document.addEventListener('pointerdown', onPressElsewhere, true))
 onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, true))
-
-defineExpose({ startRename })
 </script>
 
 <template>
-  <div class="view-switch" role="group" aria-label="Views of this canvas">
-    <button
-      v-for="fixed in [{ id: 'canvas', name: 'Canvas' }, { id: 'document', name: 'Document' }]"
-      :key="fixed.id"
-      type="button"
-      class="view-switch-btn"
-      :class="{ active: mode === fixed.id }"
-      :aria-pressed="mode === fixed.id"
-      :title="`${fixed.name} view (${shortcut})`"
-      @click="emit('select', fixed.id)"
-    >{{ fixed.name }}</button>
-    <template v-for="view in views" :key="view.id">
+  <div ref="root" class="views" @keydown.escape.stop="close">
+    <div class="view-switch" role="group" aria-label="Views of this canvas">
+      <button
+        type="button"
+        class="view-switch-btn"
+        :class="{ active: mode === 'canvas' }"
+        :aria-pressed="mode === 'canvas'"
+        :title="`Canvas (${shortcut})`"
+        @click="emit('select', 'canvas')"
+      >Canvas</button>
+      <button
+        type="button"
+        class="view-switch-btn"
+        :class="{ active: mode !== 'canvas' }"
+        :aria-pressed="mode !== 'canvas'"
+        :title="`Document (${shortcut})`"
+        @click="mode === 'canvas' && emit('select', 'last')"
+      >Document</button>
+    </div>
+
+    <template v-if="mode !== 'canvas'">
       <input
-        v-if="renaming === view.id"
+        v-if="current && renamingViewId === current.id"
         v-model="name"
         class="view-rename"
         aria-label="View name"
         @keydown.stop
         @keydown.enter.prevent="commitRename"
-        @keydown.escape.prevent="renaming = null"
+        @keydown.escape.prevent="renamingViewId = null"
         @blur="commitRename"
       />
-      <button
-        v-else
-        type="button"
-        class="view-switch-btn named"
-        :class="{ active: mode === view.id }"
-        :aria-pressed="mode === view.id"
-        :title="`${view.name}: right-click for options`"
-        @click="emit('select', view.id)"
-        @dblclick="startRename(view.id)"
-        @contextmenu.prevent="openMenu(view.id, $event)"
-      >{{ view.name }}</button>
-    </template>
-    <button type="button" class="view-switch-btn" title="New view from what you're looking at" aria-label="New view" @click="emit('create')">+</button>
+      <button v-else type="button" class="view-pick" :aria-expanded="open" aria-haspopup="true" @click="open ? close() : (open = true)">
+        <span class="view-name">{{ current?.name ?? 'All cards' }}</span>
+        <svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3" /></svg>
+      </button>
 
-    <Teleport to="body">
-      <div v-if="menu" class="view-menu" :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @keydown.escape.stop="closeMenu">
-        <button type="button" @click="act(startRename)">Rename</button>
-        <button type="button" @click="act((id) => emit('duplicate', id))">Duplicate</button>
-        <button type="button" class="danger" @click="deletion.press">{{ deletion.armed.value ? 'Delete?' : 'Delete view' }}</button>
+      <div v-if="open" class="view-menu">
+        <button type="button" :class="{ on: !current }" @click="act(() => emit('select', 'document'))">All cards</button>
+        <button v-for="view in views" :key="view.id" type="button" class="view-option" :class="{ on: view.id === mode }" @click="act(() => emit('select', view.id))">{{ view.name }}</button>
+        <hr />
+        <button type="button" @click="act(() => emit('create'))">New view…</button>
+        <template v-if="current">
+          <button type="button" @click="act(() => (renamingViewId = current!.id))">Rename</button>
+          <button type="button" @click="act(() => emit('duplicate', current!.id))">Duplicate</button>
+          <button type="button" class="danger" @click="deletion.press">{{ deletion.armed.value ? 'Delete?' : 'Delete view' }}</button>
+        </template>
       </div>
-    </Teleport>
+    </template>
   </div>
 </template>
 
 <style scoped>
-.view-switch {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  max-width: 46vw;
-  background: var(--surface-0);
-}
-.view-switch-btn {
-  padding: 3px 9px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.12s, color 0.12s;
-}
-.view-switch-btn.named { max-width: 140px; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+.views { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; flex-shrink: 0; }
+.view-switch { display: flex; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--surface-0); }
+.view-switch-btn { flex: 1; padding: 3px 9px; font-size: 11.5px; color: var(--text-muted); background: transparent; border: none; cursor: pointer; transition: background 0.12s, color 0.12s; }
 .view-switch-btn:hover { color: var(--text-primary); }
 .view-switch-btn.active { background: var(--accent); color: #fff; font-weight: 500; }
-.view-rename {
-  width: 110px;
+.view-pick, .view-rename {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3px 8px;
   font: inherit;
   font-size: 11.5px;
   color: var(--text-primary);
-  background: var(--surface-1);
-  border: 1px solid var(--accent);
-  border-radius: 3px;
-  padding: 1px 4px;
-  outline: none;
+  background: var(--surface-0);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  cursor: pointer;
 }
+.view-rename { border-color: var(--accent); cursor: text; outline: none; }
+.view-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-menu {
-  position: fixed;
-  z-index: 2000;
+  position: absolute;
+  top: calc(100% - 6px);
+  left: 10px;
+  right: 10px;
+  z-index: 100;
   display: flex;
   flex-direction: column;
-  min-width: 140px;
+  max-height: 60vh;
+  overflow-y: auto;
   padding: 4px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--surface-1);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
-.view-menu button { padding: 5px 10px; font-size: 12px; text-align: left; border: none; border-radius: 4px; background: none; color: var(--text-primary); cursor: pointer; }
+.view-menu button { flex-shrink: 0; padding: 5px 10px; font-size: 12px; text-align: left; border: none; border-radius: 4px; background: none; color: var(--text-primary); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-menu button:hover { background: var(--surface-2); }
+.view-menu button.on { color: var(--accent); font-weight: 600; }
 .view-menu button.danger { color: var(--error, #f85149); }
+.view-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 </style>

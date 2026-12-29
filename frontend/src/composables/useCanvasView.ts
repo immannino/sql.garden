@@ -42,15 +42,24 @@ export function isDocumentView(canvasId: string): boolean {
   return canvasViewMode(canvasId) !== 'canvas'
 }
 
+// The document or named view each canvas was last in, for going back to it.
+const lastDocument: Record<string, string> = {}
+
+export function documentViewFor(canvasId: string): CanvasViewMode {
+  return lastDocument[canvasId] ?? 'document'
+}
+
 export function setCanvasViewMode(canvasId: string, mode: CanvasViewMode): void {
   if (!canvasId) return
+  const before = mode === 'canvas' ? modes[canvasId] : mode
+  if (before) lastDocument[canvasId] = before
   if (mode !== 'canvas') modes[canvasId] = mode
   else delete modes[canvasId]
   persist()
 }
 
 export function toggleCanvasViewMode(canvasId: string): CanvasViewMode {
-  const next: CanvasViewMode = isDocumentView(canvasId) ? 'canvas' : 'document'
+  const next: CanvasViewMode = isDocumentView(canvasId) ? 'canvas' : documentViewFor(canvasId)
   setCanvasViewMode(canvasId, next)
   return next
 }

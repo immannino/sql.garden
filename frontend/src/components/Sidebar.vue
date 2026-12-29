@@ -9,6 +9,7 @@ import type { CanvasNode } from '../stores/schema'
 import { outlineTree, type OutlineItem } from '../lib/report'
 import type { OutlineTarget } from '../lib/outline'
 import ConfirmDialog from './ConfirmDialog.vue'
+import ViewSwitcher from './ViewSwitcher.vue'
 import { useRenameCard } from '../composables/useRenameCard'
 import { useLayerRename } from '../composables/useLayerRename'
 import { useActiveView } from '../composables/useActiveView'
@@ -41,11 +42,17 @@ import { IS_DESKTOP } from '../lib/env'
 const props = withDefaults(defineProps<{
   /** Whose show/hide the eye on each row changes. */
   view?: ViewName
-}>(), { view: 'canvas' })
+  /** The view on screen: 'canvas', 'document' or a named view's id. */
+  mode?: string
+  viewShortcut?: string
+}>(), { view: 'canvas', mode: 'canvas', viewShortcut: '' })
 
 const emit = defineEmits<{
   focusNode: [id: string]
   createQuery: [{ name: string; sql: string }]
+  selectView: [mode: string]
+  createView: []
+  duplicateView: [id: string]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -755,6 +762,16 @@ onMounted(async () => {
 
     <!-- ── Layers tab ─────────────────────────────────────────────────────── -->
     <div v-if="activeTab === 'layers'" class="sidebar-body">
+      <ViewSwitcher
+        :views="schemaStore.views"
+        :mode="mode"
+        :shortcut="viewShortcut"
+        @select="emit('selectView', $event)"
+        @create="emit('createView')"
+        @duplicate="emit('duplicateView', $event)"
+        @rename="schemaStore.renameView"
+        @remove="schemaStore.removeView"
+      />
       <div class="layers-list" @dragover.prevent @drop="onDrop" @dragend="onDragEnd">
         <template v-for="row in rows" :key="row.node.id">
           <div
