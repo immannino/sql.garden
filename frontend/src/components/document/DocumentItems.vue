@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // The blocks of one level of the outline: the whole document, or what's in a
 // section. Each can be dragged by its handle, with room to insert between.
-import { inject, nextTick, ref } from 'vue'
+import { computed, inject, nextTick, ref } from 'vue'
+import { COLUMNS, rowsOf, sideOf } from '../../lib/tileRows'
 import DocumentNoteBlock from './DocumentNoteBlock.vue'
 import DocumentQueryBlock from './DocumentQueryBlock.vue'
 import DocumentChartBlock from './DocumentChartBlock.vue'
@@ -22,7 +23,7 @@ const props = defineProps<{
 }>()
 
 const ctx = inject(documentContext)!
-const { highlightedId, skippedWriteIds, dragId, dropAt } = ctx
+const { highlightedId, skippedWriteIds, dragId, dropAt, dropSide, view, draftWidths } = ctx
 const schemaStore = useSchemaStore()
 const { selectedIds, selectNode } = useSelection()
 
@@ -32,6 +33,22 @@ function pick(id: string, e: MouseEvent | FocusEvent) {
   if (adding) selectNode(id, true)
   else if (!selectedIds.value.has(id)) selectNode(id, false)
 }
+
+/** Items by row: only a named view puts blocks side by side. */
+const rows = computed(() => {
+  const beside = new Set(view.value?.beside)
+  return rowsOf(
+    props.items.map((item, i) => ({ item, i })),
+    ({ item }) => beside.has(item.node.id),
+    ({ item }) => (item.node.kind === 'section' ? null : ''),
+  )
+})
+type Row = (typeof rows.value)[number]
+const spanOf = (row: Row, id: string) =>
+  draftWidths.value[id] ?? view.value?.widths?.[id] ?? Math.floor(COLUMNS / row.length)
+const idsOf = (row: Row) => row.map((c) => c.item.node.id)
+const spansOf = (row: Row) => idsOf(row).map((id) => spanOf(row, id))
+const columnsOf = (row: Row) => spansOf(row).reduce((a, b) => a + b, 0)
 
 /** The spot before item `i`, or after the last one. */
 function spot(i: number): OutlineTarget {
@@ -60,9 +77,18 @@ function onDragOver(e: DragEvent, i: number) {
   e.preventDefault()
   e.stopPropagation()
   const { node, children } = props.items[i]
+  dropSide.value = null
   if (node.id === dragId.value) { dropAt.value = null; return }
   const el = e.currentTarget as HTMLElement
   const rect = el.getBoundingClientRect()
+  const side = sideOf(rect, e.clientX, e.clientY)
+  // The edges of a block put the card beside it, among its own section's cards.
+  if (view.value && node.kind !== 'section' && (side === 'left' || side === 'right')
+    && props.items.some((other) => other.node.id === dragId.value && other.node.kind !== 'section')) {
+    dropAt.value = null
+    dropSide.value = { id: node.id, side }
+    return
+  }
   if (e.clientY < rect.top + rect.height / 2) dropAt.value = spot(i)
   else if (node.kind !== 'section') dropAt.value = spot(i + 1)
   else dropAt.value = children.length ? { id: children[0].node.id, place: 'before' } : { id: node.id, place: 'into' }
@@ -106,8 +132,14 @@ function isOtherCard(n: CanvasNode): boolean {
 
 <template>
   <div ref="root" class="doc-items">
-    <template v-for="({ node, children }, i) in items" :key="node.id">
-      <DocumentInsert :target="spot(i)" :disabled="frozen" />
+    <template v-for="row in rows" :key="row[0].item.node.id">
+      <DocumentInsert :target="spot(row[0].i)" :disabled="frozen" />
+      <div
+        data-row
+        :class="{ 'doc-row': row.length > 1 }"
+        :style="row.length > 1 ? { gridTemplateColumns: `repeat(${columnsOf(row)}, minmax(0, 1fr))` } : undefined"
+      >
+    <template v-for="({ item: { node, children }, i }, at) in row" :key="node.id">
 
       <section v-if="node.kind === 'section'" class="doc-section" :class="{ dragging: dragId === node.id }">
         <div
@@ -149,7 +181,8 @@ function isOtherCard(n: CanvasNode): boolean {
       <div
         v-else
         class="doc-item doc-block-wrap"
-        :class="{ highlighted: highlightedId === node.id, dragging: dragId === node.id, picked: selectedIds.has(node.id) }"
+        :class="[{ highlighted: highlightedId === node.id, dragging: dragId === node.id, picked: selectedIds.has(node.id) }, dropSide?.id === node.id ? `drop-${dropSide.side}` : '']"
+        :style="row.length > 1 ? { gridColumn: `span ${spanOf(row, node.id)}` } : undefined"
         @dragover.capture="onDragOver($event, i)"
         @pointerdown.capture="pick(node.id, $event)"
         @focusin="pick(node.id, $event)"
@@ -194,6 +227,21 @@ function isOtherCard(n: CanvasNode): boolean {
             </span>
           </div>
         </article>
+        <div
+          v-if="row.length > 1 && at < row.length - 1"
+          class="row-resize"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="`Width of ${node.name}`"
+          :aria-valuenow="spanOf(row, node.id)"
+          tabindex="0"
+          title="Drag to resize"
+          @pointerdown="ctx.startResize($event, idsOf(row), spansOf(row), at, columnsOf(row))"
+          @keydown.left.stop.prevent="ctx.nudgeResize(idsOf(row), spansOf(row), at, -1)"
+          @keydown.right.stop.prevent="ctx.nudgeResize(idsOf(row), spansOf(row), at, 1)"
+        />
+      </div>
+    </template>
       </div>
     </template>
     <DocumentInsert :target="spot(items.length)" :disabled="frozen" />
@@ -201,7 +249,17 @@ function isOtherCard(n: CanvasNode): boolean {
 </template>
 
 <style scoped>
-.doc-items { display: flex; flex-direction: column; }
+.doc-items { display: flex; flex-direction: column; container-type: inline-size; }
+.doc-row { display: grid; gap: 28px; align-items: start; }
+.doc-row > .doc-item { min-width: 0; }
+.doc-item.drop-left { box-shadow: -4px 0 0 var(--accent); }
+.doc-item.drop-right { box-shadow: 4px 0 0 var(--accent); }
+.row-resize { position: absolute; top: 0; bottom: 0; right: -17px; width: 6px; border-radius: 3px; cursor: col-resize; touch-action: none; }
+.row-resize:hover, .row-resize:focus-visible { background: var(--accent); opacity: 0.5; }
+@container (max-width: 560px) {
+  .doc-row { display: flex; flex-direction: column; gap: 0; }
+  .row-resize { display: none; }
+}
 .doc-nested { margin-left: 20px; }
 
 .doc-item { position: relative; }

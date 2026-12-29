@@ -35,10 +35,10 @@ describe('views', () => {
 describe('dashboard settings', () => {
   it('keeps the kind, widths and offered intervals, and drops the rest', () => {
     const [kept, odd] = cleanViews([
-      { id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 'half', y: 'huge' }, every: 60 },
+      { id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 6, y: 40 }, beside: ['x', 2], every: 60 },
       { id: 'b', name: 'B', cards: [], kind: 'slides', every: 1 },
     ])
-    expect(kept).toEqual({ id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 'half' }, every: 60 })
+    expect(kept).toEqual({ id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 6 }, beside: ['x'], every: 60 })
     expect(odd).toEqual({ id: 'b', name: 'B', cards: [] })
   })
 })

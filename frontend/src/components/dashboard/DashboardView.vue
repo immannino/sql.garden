@@ -15,13 +15,15 @@ import { nodePaneSource } from '../../composables/useExplore'
 import { boundSql, paramValues, tabParams } from '../../composables/useParams'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { useSelection } from '../../composables/useSelection'
-import { defaultWidth, ON_DASHBOARD, REFRESH_SECONDS, TILE_WIDTHS } from '../../lib/dashboard'
+import { defaultSpan, ON_DASHBOARD, REFRESH_SECONDS } from '../../lib/dashboard'
+import { besideOf, COLUMNS, placeBeside, rowsOf, sideOf, type Side } from '../../lib/tileRows'
+import { useRowResize } from '../../composables/useRowResize'
 import { collectTabFilters } from '../../lib/exploreFilters'
 import { listParams } from '../../lib/params'
 import { outlineTree, type OutlineItem } from '../../lib/report'
 import { isReadOnly } from '../../lib/sqlText'
 import { moveInView, viewCards } from '../../lib/views'
-import { useSchemaStore, type CanvasNode, type CanvasView, type TileWidth } from '../../stores/schema'
+import { useSchemaStore, type CanvasNode, type CanvasView } from '../../stores/schema'
 
 const props = defineProps<{ view: CanvasView; workspaceKey: string }>()
 const emit = defineEmits<{ 'switch-canvas': []; duplicate: [id: string] }>()
@@ -37,12 +39,20 @@ const { selectedIds, selectNode } = useSelection()
 const titleRef = ref<InstanceType<typeof ViewTitle> | null>(null)
 const canvasName = computed(() => schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas')
 
-const cards = computed(() => {
-  const flat = (items: OutlineItem[]): CanvasNode[] => items.flatMap((i) => [i.node, ...flat(i.children)])
-  return flat(outlineTree(viewCards(schemaStore.nodes, props.view), true)).filter((n) => ON_DASHBOARD.has(n.kind))
+/** The view's cards in its order, each with the section it's in. */
+const outlined = computed(() => {
+  const flat = (items: OutlineItem[], section: string): { node: CanvasNode; section: string }[] =>
+    items.flatMap((i) => [{ node: i.node, section }, ...flat(i.children, i.node.id)])
+  return flat(outlineTree(viewCards(schemaStore.nodes, props.view), true), '').filter((e) => ON_DASHBOARD.has(e.node.kind))
 })
+const cards = computed(() => outlined.value.map((e) => e.node))
+const sections = computed(() => new Map(outlined.value.map((e) => [e.node.id, e.section])))
 const addable = computed(() => schemaStore.nodes.filter((n) => ON_DASHBOARD.has(n.kind) && !props.view.cards.includes(n.id)))
-const widthOf = (n: CanvasNode): TileWidth => (n.kind === 'section' ? 'full' : props.view.widths?.[n.id] ?? defaultWidth(n))
+
+const rows = computed(() => {
+  const beside = new Set(props.view.beside)
+  return rowsOf(cards.value, (n) => beside.has(n.id), (n) => (n.kind === 'section' ? null : sections.value.get(n.id)!))
+})
 
 // ── Running ─────────────────────────────────────────────────────────────────
 const sourceOf = (n: CanvasNode) =>
@@ -122,20 +132,57 @@ function onFilters(ids: string[]) {
 }
 
 // ── Arranging ───────────────────────────────────────────────────────────────
-function cycleWidth(n: CanvasNode) {
-  const next = TILE_WIDTHS[(TILE_WIDTHS.indexOf(widthOf(n)) + 1) % TILE_WIDTHS.length]
-  schemaStore.setViewWidth(props.view.id, n.id, next)
-}
+const resize = useRowResize((widths) => schemaStore.setViewLayout(props.view.id, { widths: { ...props.view.widths, ...widths } }))
+const spanOf = (n: CanvasNode) =>
+  n.kind === 'section' ? COLUMNS : resize.draft.value[n.id] ?? props.view.widths?.[n.id] ?? defaultSpan(n)
+const columnsOf = (row: CanvasNode[]) => Math.max(COLUMNS, row.reduce((sum, n) => sum + spanOf(n), 0))
 
 const dragging = ref<string | null>(null)
-const over = ref<string | null>(null)
-function onDrop(target: CanvasNode) {
-  const id = dragging.value
+const over = ref<{ id: string; side: Side } | null>(null)
+
+function onDragStart(e: DragEvent, id: string) {
+  dragging.value = id
+  e.dataTransfer?.setData('application/x-sqlgarden-node', id)
+  const tile = (e.target as HTMLElement).closest('.dash-tile')
+  if (tile) e.dataTransfer?.setDragImage(tile, 12, 12)
+}
+
+function onDragEnd() {
   dragging.value = over.value = null
-  if (!id || id === target.id) return
-  const order = cards.value.map((n) => n.id)
-  const place = order.indexOf(id) < order.indexOf(target.id) ? 'after' : 'before'
-  schemaStore.setViewCards(props.view.id, moveInView(schemaStore.nodes, props.view, [id], { id: target.id, place }))
+}
+
+/** Cards stay in their section, which follows where they are on the canvas. */
+function onDragOver(e: DragEvent, target: CanvasNode) {
+  const id = dragging.value
+  if (!id) return
+  e.preventDefault()
+  const moving = cards.value.find((n) => n.id === id)
+  let side = sideOf((e.currentTarget as HTMLElement).getBoundingClientRect(), e.clientX, e.clientY)
+  const whole = moving?.kind === 'section' || target.kind === 'section'
+  if (whole) side = side === 'above' || side === 'left' ? 'above' : 'below'
+  const allowed = id !== target.id && (whole || sections.value.get(id) === sections.value.get(target.id))
+  over.value = allowed ? { id: target.id, side } : null
+}
+
+function onDrop() {
+  const id = dragging.value
+  const to = over.value
+  onDragEnd()
+  if (!id || !to) return
+  const moving = cards.value.find((n) => n.id === id)
+  const target = cards.value.find((n) => n.id === to.id)
+  if (moving?.kind === 'section' || target?.kind === 'section') {
+    const place = to.side === 'above' ? 'before' : 'after'
+    return schemaStore.setViewLayout(props.view.id, { cards: moveInView(schemaStore.nodes, props.view, [id], { id: to.id, place }) })
+  }
+  const placed = placeBeside(rows.value.map((row) => row.map((n) => n.id)), props.view.widths ?? {}, id, to.id, to.side)
+  if (!placed) return
+  const shown = placed.rows.flat()
+  schemaStore.setViewLayout(props.view.id, {
+    cards: [...shown, ...props.view.cards.filter((c) => !shown.includes(c))],
+    beside: besideOf(placed.rows),
+    widths: placed.widths,
+  })
 }
 
 function remove(id: string) {
@@ -194,29 +241,45 @@ defineExpose({ focusNode, runAllInOrder })
 
     <div class="dash-scroll">
       <p v-if="!cards.length" class="dash-empty">Nothing on this dashboard yet. Add a card with “Add card…”, or with the eye beside it in Layers.</p>
-      <div class="dash-grid">
-        <section
-          v-for="n in cards"
-          :key="n.id"
-          class="dash-tile"
-          :class="[widthOf(n), { heading: n.kind === 'section', selected: selectedIds.has(n.id), over: over === n.id }]"
-          :data-doc-node-id="n.id"
-          @click="selectNode(n.id, false)"
-          @dragover.prevent="dragging && (over = n.id)"
-          @drop.prevent="onDrop(n)"
-        >
-          <header draggable="true" @dragstart="dragging = n.id" @dragend="dragging = over = null">
-            <span class="dash-dot" :style="{ background: n.color }" />
-            <h3>{{ n.name }}</h3>
-            <span class="dash-spacer" />
-            <span class="dash-tools">
-              <button v-if="n.kind === 'query' || n.kind === 'chart' || n.kind === 'test'" type="button" title="Run" aria-label="Run" @click.stop="runCard(n, true)">▶</button>
-              <button v-if="n.kind !== 'section'" type="button" class="dash-width" :title="`Width: ${widthOf(n)}. Click to change.`" @click.stop="cycleWidth(n)">{{ { third: '⅓', half: '½', full: '1' }[widthOf(n)] }}</button>
-              <button type="button" title="Remove from this dashboard" aria-label="Remove from this dashboard" @click.stop="remove(n.id)">✕</button>
-            </span>
-          </header>
-          <DashboardTile v-if="n.kind !== 'section'" :node="n" :filtered="filtered[n.id]" @run="runCard(n, true)" />
-        </section>
+      <div class="dash-rows" @dragend="onDragEnd">
+        <div v-for="row in rows" :key="row[0].id" class="dash-row" data-row :style="{ gridTemplateColumns: `repeat(${columnsOf(row)}, minmax(0, 1fr))` }">
+          <section
+            v-for="(n, i) in row"
+            :key="n.id"
+            class="dash-tile"
+            :class="[{ heading: n.kind === 'section', selected: selectedIds.has(n.id) }, over?.id === n.id ? `drop-${over.side}` : '']"
+            :style="{ gridColumn: `span ${spanOf(n)}` }"
+            :data-doc-node-id="n.id"
+            @click="selectNode(n.id, false)"
+            @dragover="onDragOver($event, n)"
+            @drop.prevent="onDrop"
+          >
+            <header draggable="true" @dragstart="onDragStart($event, n.id)">
+              <span class="dash-dot" :style="{ background: n.color }" />
+              <h3>{{ n.name }}</h3>
+              <span class="dash-spacer" />
+              <span class="dash-tools">
+                <button v-if="n.kind === 'query' || n.kind === 'chart' || n.kind === 'test'" type="button" title="Run" aria-label="Run" @click.stop="runCard(n, true)">▶</button>
+                <button type="button" title="Remove from this dashboard" aria-label="Remove from this dashboard" @click.stop="remove(n.id)">✕</button>
+              </span>
+            </header>
+            <DashboardTile v-if="n.kind !== 'section'" :node="n" :filtered="filtered[n.id]" @run="runCard(n, true)" />
+            <div
+              v-if="n.kind !== 'section'"
+              class="row-resize"
+              role="separator"
+              aria-orientation="vertical"
+              :aria-label="`Width of ${n.name}`"
+              :aria-valuenow="spanOf(n)"
+              tabindex="0"
+              title="Drag to resize"
+              @pointerdown="resize.start($event, row.map((c) => c.id), row.map(spanOf), i, columnsOf(row))"
+              @keydown.left.stop.prevent="resize.nudge(row.map((c) => c.id), row.map(spanOf), i, -1)"
+              @keydown.right.stop.prevent="resize.nudge(row.map((c) => c.id), row.map(spanOf), i, 1)"
+              @click.stop
+            />
+          </section>
+        </div>
       </div>
     </div>
   </div>
@@ -235,12 +298,16 @@ defineExpose({ focusNode, runAllInOrder })
 .dashboard-view :deep(.pane-btn:disabled) { opacity: 0.45; cursor: default; }
 .dash-scroll { flex: 1; overflow: auto; padding: 16px 20px; container-type: inline-size; }
 .dash-empty { margin: 40px auto; max-width: 420px; text-align: center; font-size: 13px; color: var(--text-muted); }
-.dash-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; align-items: start; }
-.dash-tile { grid-column: span 6; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); overflow: hidden; }
-.dash-tile.third { grid-column: span 2; }
-.dash-tile.half { grid-column: span 3; }
+.dash-rows { display: flex; flex-direction: column; gap: 12px; }
+.dash-row { display: grid; gap: 12px; align-items: stretch; }
+.dash-tile { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); overflow: hidden; }
 .dash-tile.selected { border-color: var(--accent); }
-.dash-tile.over { outline: 2px dashed var(--accent); }
+.dash-tile.drop-left { box-shadow: inset 4px 0 0 var(--accent); }
+.dash-tile.drop-right { box-shadow: inset -4px 0 0 var(--accent); }
+.dash-tile.drop-above { box-shadow: inset 0 4px 0 var(--accent); }
+.dash-tile.drop-below { box-shadow: inset 0 -4px 0 var(--accent); }
+.row-resize { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: col-resize; touch-action: none; }
+.row-resize:hover, .row-resize:focus-visible { background: var(--accent); opacity: 0.5; }
 .dash-tile header { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: grab; }
 .dash-tile.heading { border: 0; border-radius: 0; background: none; border-bottom: 1px solid var(--border); }
 .dash-tile.heading header { border: 0; padding: 6px 2px; }
@@ -252,6 +319,7 @@ h3 { margin: 0; font-size: 12.5px; font-weight: 600; overflow: hidden; text-over
 .dash-tools button { min-width: 20px; padding: 0 5px; font-size: 11px; line-height: 18px; color: var(--text-muted); background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
 .dash-tools button:hover { color: var(--text-primary); border-color: var(--border); background: var(--surface-2); }
 @container (max-width: 560px) {
-  .dash-tile.third, .dash-tile.half { grid-column: span 6; }
+  .dash-row { display: flex; flex-direction: column; }
+  .row-resize { display: none; }
 }
 </style>

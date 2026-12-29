@@ -1,8 +1,9 @@
 // Named views of a canvas. The canvas holds the cards; a view only says which
 // of them it shows, in what order, and how.
 
-import type { CanvasNode, CanvasView, TileWidth } from '../stores/schema'
-import { REFRESH_SECONDS, TILE_WIDTHS } from './dashboard'
+import type { CanvasNode, CanvasView } from '../stores/schema'
+import { REFRESH_SECONDS } from './dashboard'
+import { COLUMNS, MIN_SPAN } from './tileRows'
 import type { DocDisplay } from './presentation'
 import type { OutlineTarget } from './outline'
 import { outlineTree, type OutlineItem } from './report'
@@ -58,12 +59,14 @@ export function cleanViews(saved: unknown): CanvasView[] {
   return (Array.isArray(saved) ? saved : []).flatMap((v) => {
     if (!v || typeof v.id !== 'string' || typeof v.name !== 'string' || !Array.isArray(v.cards)) return []
     const show = Object.entries((v.show ?? {}) as Record<string, unknown>).filter(([, d]) => d === 'result' || d === 'sql')
-    const widths = Object.entries((v.widths ?? {}) as Record<string, unknown>).filter(([, w]) => TILE_WIDTHS.includes(w as TileWidth))
+    const widths = Object.entries((v.widths ?? {}) as Record<string, unknown>).filter(([, w]) => Number.isInteger(w) && (w as number) >= MIN_SPAN && (w as number) <= COLUMNS)
+    const beside = (Array.isArray(v.beside) ? v.beside : []).filter((c: unknown): c is string => typeof c === 'string')
     return [{
       id: v.id, name: v.name, cards: v.cards.filter((c: unknown): c is string => typeof c === 'string'),
       ...(show.length ? { show: Object.fromEntries(show) as Record<string, DocDisplay> } : {}),
       ...(v.kind === 'dashboard' ? { kind: 'dashboard' as const } : {}),
-      ...(widths.length ? { widths: Object.fromEntries(widths) as Record<string, TileWidth> } : {}),
+      ...(widths.length ? { widths: Object.fromEntries(widths) as Record<string, number> } : {}),
+      ...(beside.length ? { beside } : {}),
       // Only the offered intervals, so a saved file can't make it re-run every second.
       ...(v.every && REFRESH_SECONDS.includes(v.every) ? { every: v.every as number } : {}),
     }]

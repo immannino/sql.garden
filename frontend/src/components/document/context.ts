@@ -16,6 +16,12 @@ export interface DocumentContext {
   dropAt: Ref<OutlineTarget | null>
   /** The named view on screen; unset in the canvas's own document. */
   view: Ref<CanvasView | undefined>
+  /** A named view can put blocks side by side: where the drag would do that. */
+  dropSide: Ref<{ id: string; side: 'left' | 'right' } | null>
+  /** Widths of blocks while one is being resized. */
+  draftWidths: Ref<Record<string, number>>
+  startResize: (e: PointerEvent, ids: string[], spans: number[], index: number, columns: number) => void
+  nudgeResize: (ids: string[], spans: number[], index: number, by: number) => void
   /** Takes a card out of the named view; it stays on the canvas. */
   removeFromView: (id: string) => void
   insert: (kind: InsertKind, target: OutlineTarget) => void

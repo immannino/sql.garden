@@ -65,9 +65,10 @@ type View struct {
 	Show map[string]string `json:"show,omitempty" yaml:"show,omitempty"`
 	// Kind is "dashboard", or empty for a document.
 	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
-	// Widths is "third", "half" or "full" for a dashboard tile that isn't its
-	// card's usual width.
-	Widths map[string]string `json:"widths,omitempty" yaml:"widths,omitempty"`
+	// Beside lists the cards that share a row with the card before them.
+	Beside []string `json:"beside,omitempty" yaml:"beside,omitempty"`
+	// Widths are columns of twelve, for cards not at their usual width.
+	Widths map[string]int `json:"widths,omitempty" yaml:"widths,omitempty"`
 	// Every is the seconds between a dashboard's re-runs of its reads.
 	Every int `json:"every,omitempty" yaml:"every,omitempty"`
 }
