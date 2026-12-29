@@ -516,11 +516,21 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   /** Runs a change made of several edits so that one undo takes it all back. */
-  function asOneStep(change: () => void) {
+  function asOneStep(change: () => void): void
+  function asOneStep(change: () => Promise<void>): Promise<void>
+  function asOneStep(change: () => void | Promise<void>): void | Promise<void> {
     snapshot()
     const history = [..._undoStack.value]
-    change()
-    _undoStack.value.splice(0, _undoStack.value.length, ...history)
+    const collapse = () => { _undoStack.value.splice(0, _undoStack.value.length, ...history) }
+    let done: void | Promise<void>
+    try {
+      done = change()
+    } catch (err) {
+      collapse()
+      throw err
+    }
+    if (done instanceof Promise) return done.finally(collapse)
+    collapse()
   }
 
   /** Hides or shows cards and sections on the canvas or in the document. */
@@ -615,6 +625,33 @@ export const useSchemaStore = defineStore('schema', () => {
     if (dashboard?.every) view.every = dashboard.every
     ;(_activeCanvas.value.views ??= []).push(view)
     return view.id
+  }
+
+  /**
+   * Adds an import's views to the canvas its cards went to, under their new
+   * ids. No undo step of its own: call it inside the import's.
+   */
+  function importViews(imported: readonly CanvasView[], ids: Record<string, string>) {
+    const views = (_activeCanvas.value.views ??= [])
+    const taken = new Set(views.map((v) => v.name))
+    const has = (card: string) => Object.hasOwn(ids, card)
+    const remap = <T>(by: Record<string, T>) => Object.fromEntries(Object.entries(by).filter(([c]) => has(c)).map(([c, v]) => [ids[c], v]))
+    imported.forEach((view, i) => {
+      const cards = view.cards.filter(has).map((c) => ids[c])
+      if (!cards.length) return
+      let name = view.name
+      for (let n = 2; taken.has(name); n++) name = `${view.name} ${n}`
+      taken.add(name)
+      views.push({
+        ...view,
+        id: `view_${Date.now()}_imp_${i}`,
+        name,
+        cards,
+        ...(view.show ? { show: remap(view.show) } : {}),
+        ...(view.widths ? { widths: remap(view.widths) } : {}),
+        ...(view.beside ? { beside: view.beside.filter(has).map((c) => ids[c]) } : {}),
+      })
+    })
   }
 
   function renameView(id: string, name: string) {
@@ -1144,6 +1181,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, renameView, removeView, setViewCards, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, importViews, renameView, removeView, setViewCards, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

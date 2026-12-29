@@ -106,6 +106,8 @@ type CanvasFile struct {
 	// Order lists card ids in the order the author arranged them in the sidebar.
 	// Read from templates only.
 	Order []string `json:"order,omitempty"`
+	// Views are the canvas's named documents and dashboards; templates only.
+	Views []workspace.View `json:"views,omitempty"`
 	// Explore is read from templates only.
 	Explore []workspace.ExploreLayout `json:"explore,omitempty"`
 }

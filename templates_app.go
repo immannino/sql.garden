@@ -145,7 +145,7 @@ func loadTemplate(ctx context.Context, dir string) (*session, error) {
 	b, err := json.Marshal(workspace.State{
 		Version:        2,
 		ActiveCanvasID: "main",
-		Canvases:       []workspace.Canvas{{ID: "main", Name: st.title, ManualOrder: manual, Nodes: workspace.NodesFromActions(actions)}},
+		Canvases:       []workspace.Canvas{{ID: "main", Name: st.title, ManualOrder: manual, Views: res.Canvas.Views, Nodes: workspace.NodesFromActions(actions)}},
 		Explore:        res.Canvas.Explore,
 	})
 	if err != nil {

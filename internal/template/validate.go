@@ -48,6 +48,7 @@ var (
 		"nodes":   true,
 		"explore": true,
 		"order":   true,
+		"views":   true,
 	}
 
 	canvasTableKeys  = structJSONKeys(reflect.TypeOf(sampledata.Table{}))
@@ -378,6 +379,11 @@ func parseCanvas(raw []byte) (sampledata.CanvasFile, []workspace.CanvasAction, b
 				}
 			}
 		}
+	}
+
+	if vRaw, ok := obj["views"]; ok && !isJSONNull(vRaw) {
+		views, more := parseViews(vRaw, cf.Tables, validNodes)
+		cf.Views, probs = views, append(probs, more...)
 	}
 
 	if eRaw, ok := obj["explore"]; ok && !isJSONNull(eRaw) {

@@ -58,7 +58,7 @@ import { menuCommands, matchesAccel, singleKeyCommands, accelLabel } from './lib
 import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
-import { useSchemaStore, type CanvasNode, type ChartNode, type ExerciseCheck } from './stores/schema'
+import { useSchemaStore, type CanvasNode, type CanvasView, type ChartNode, type ExerciseCheck } from './stores/schema'
 import { useAiStore } from './stores/ai'
 import { usePersistence } from './composables/usePersistence'
 import { useUpdater } from './composables/useUpdater'
@@ -76,7 +76,7 @@ import { useAutoSize, installAutoSize } from './composables/useAutoSize'
 import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
 import type { Connection } from './lib/connection'
-import { parseBundle, bundleTabs, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
+import { parseBundle, bundleTabs, bundleViews, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
 import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
@@ -901,7 +901,7 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
     try {
       const { ReadTextFile } = await import('../bindings/sql.garden/app')
       const text = await ReadTextFile(path)
-      await reviewAndImport(path, parseBundle(text), bundleTabs(text))
+      await reviewAndImport(path, parseBundle(text), bundleTabs(text), bundleViews(text))
     } catch (err) {
       loadError.value = `Node import failed: ${err instanceof Error ? err.message : String(err)}`
       setTimeout(() => { loadError.value = null }, 6000)
@@ -1142,7 +1142,7 @@ async function exportCanvasTab(canvasId: string) {
     }
     exportedNodes.push(n)
   }
-  const bundle = { version: 1, exportedAt: new Date().toISOString(), nodes: exportedNodes }
+  const bundle = { version: 1, exportedAt: new Date().toISOString(), nodes: exportedNodes, ...(canvas.views?.length ? { views: canvas.views } : {}) }
   await saveBundle(`${canvas.name}.sql.garden.json`, bundle)
 }
 
@@ -1153,7 +1153,7 @@ async function onNodeImportFile(e: Event) {
   if (!file) return
   try {
     const text = await file.text()
-    await reviewAndImport(file.name, parseBundle(text), bundleTabs(text))
+    await reviewAndImport(file.name, parseBundle(text), bundleTabs(text), bundleViews(text))
   } catch (err) {
     loadError.value = `Node import failed: ${err instanceof Error ? err.message : String(err)}`
     setTimeout(() => { loadError.value = null }, 6000)
@@ -1165,7 +1165,7 @@ const pendingReview = ref<{ source: string; nodes: BundleNode[]; done: (ok: bool
 let reviews: Promise<unknown> = Promise.resolve()
 
 /** Shows the code in nodes, and imports them if the user accepts. One at a time. */
-function reviewAndImport(source: string, nodes: BundleNode[], tabs: unknown[] = []): Promise<void> {
+function reviewAndImport(source: string, nodes: BundleNode[], tabs: unknown[] = [], views: CanvasView[] = []): Promise<void> {
   if (!nodes.length && !tabs.length) return Promise.reject(new Error('The file has no cards in it'))
   const next = reviews.then(async () => {
     // The SQL in a tab's panes is reviewed with the cards'.
@@ -1174,7 +1174,7 @@ function reviewAndImport(source: string, nodes: BundleNode[], tabs: unknown[] = 
     if (reviewed.length) ok = await new Promise<boolean>((done) => { pendingReview.value = { source, nodes: reviewed, done } })
     pendingReview.value = null
     if (!ok) return
-    const ids = await importNodeBundle(nodes)
+    const ids = await importNodeBundle(nodes, views)
     if (tabs.length && showExplore.value) {
       explore.importTabs(tabs, ids)
       openExplore()
@@ -1184,11 +1184,19 @@ function reviewAndImport(source: string, nodes: BundleNode[], tabs: unknown[] = 
   return next
 }
 
-/** Adds a bundle's cards, and returns the new id of each. */
-async function importNodeBundle(rawNodes: BundleNode[]): Promise<Record<string, string>> {
+/** Adds a bundle's cards and views as one undo step, and returns each card's new id. */
+async function importNodeBundle(rawNodes: BundleNode[], views: CanvasView[] = []): Promise<Record<string, string>> {
+  let ids: Record<string, string> = {}
+  if (!rawNodes.length) return ids
+  await schemaStore.asOneStep(async () => {
+    ids = await addBundleCards(rawNodes)
+    schemaStore.importViews(views, ids)
+  })
+  return ids
+}
+
+async function addBundleCards(rawNodes: BundleNode[]): Promise<Record<string, string>> {
   const idMap: Record<string, string> = {}
-  if (!rawNodes.length) return idMap
-  schemaStore.snapshot()
 
   // Cards that bring their own rows create a table, replacing any of the same
   // name, so those also avoid the tables on other canvases. (A pasted card has
@@ -1327,7 +1335,7 @@ async function confirmPackImport() {
     }
     const nodes = parseBundle(text)
     pendingPackUrl.value = null
-    await reviewAndImport(packURL, nodes)
+    await reviewAndImport(packURL, nodes, [], bundleViews(text))
   } catch (err) {
     loadError.value = `Pack import failed: ${err instanceof Error ? err.message : String(err)}`
     setTimeout(() => { loadError.value = null }, 8000)

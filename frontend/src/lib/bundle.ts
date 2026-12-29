@@ -5,6 +5,8 @@
  */
 
 import { connectionLabel } from './connection'
+import { cleanViews } from './views'
+import type { CanvasView } from '../stores/schema'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type BundleNode = Record<string, any>
@@ -32,6 +34,11 @@ const CODE_FIELDS = ['sql', 'url', 'targetTable', 'sourceSql']
 export function bundleTabs(text: string): unknown[] {
   const tabs = JSON.parse(text)?.explore
   return Array.isArray(tabs) ? tabs : []
+}
+
+/** The named views a bundle carries, if it was exported from a canvas tab. */
+export function bundleViews(text: string): CanvasView[] {
+  return cleanViews(JSON.parse(text)?.views).slice(0, 20)
 }
 
 export function parseBundle(text: string): BundleNode[] {
