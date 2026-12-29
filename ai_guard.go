@@ -26,6 +26,7 @@ var aiReadTools = map[string]bool{
 	"add_query_node": true, "add_chart_node": true, "add_markdown_node": true,
 	"add_test_node": true, "add_exercise_node": true, "add_section": true,
 	"add_explore_tab": true,
+	"list_views":      true,
 }
 
 const aiRefusedHint = `. The user has "Allow changes" off: don't work around this, tell them what you wanted to do so they can turn it on`

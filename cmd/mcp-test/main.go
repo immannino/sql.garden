@@ -358,7 +358,7 @@ func (r *runner) runAll() {
 			"materialize_query",
 			"import_file", "import_csv_data", "import_url", "import_s3",
 			"resize_node", "move_node",
-			"focus_node", "add_explore_tab", "update_query_node",
+			"focus_node", "add_explore_tab", "list_views", "add_view", "remove_view", "update_query_node",
 			"set_node_color", "add_section", "add_ingest_node",
 			"update_chart_node", "update_markdown_node", "remove_node", "rename_column", "set_column_type",
 			"add_exercise_node", "add_test_node",
@@ -2103,6 +2103,68 @@ func (r *runner) runAll() {
 		}
 		if !strings.Contains(strings.ToLower(resp), "error") {
 			return fmt.Errorf("expected error for missing name, got: %q", resp)
+		}
+		return nil
+	})
+
+	// ── Named views ───────────────────────────────────────────────────────────
+
+	r.run("add_view: saves a dashboard of cards, lists it, and removes it", func() error {
+		var ids []string
+		for _, name := range []string{"view card a", "view card b"} {
+			_, actions, err := r.call("add_query_node", map[string]any{"name": name, "sql": "SELECT 1"})
+			if err != nil {
+				return err
+			}
+			a := findAction(actions, "query")
+			if a == nil {
+				return fmt.Errorf("no query action")
+			}
+			ids = append(ids, a.NodeID)
+		}
+		resp, actions, err := r.call("add_view", map[string]any{"name": "mcp board", "kind": "dashboard", "rows": []any{[]any{ids[0], ids[1]}}})
+		if err != nil {
+			return err
+		}
+		if findAction(actions, "add_view") == nil || !strings.Contains(resp, "dashboard view") {
+			return fmt.Errorf("expected an add_view action, got %q", resp)
+		}
+		var listed string
+		for i := 0; i < 40 && !strings.Contains(listed, "mcp board"); i++ {
+			time.Sleep(100 * time.Millisecond)
+			if listed, _, err = r.call("list_views", nil); err != nil {
+				return err
+			}
+		}
+		if !strings.Contains(listed, fmt.Sprintf(`rows=[[%q,%q]]`, ids[0], ids[1])) {
+			return fmt.Errorf("expected the saved row, got %q", listed)
+		}
+		_, actions, err = r.call("remove_view", map[string]any{"name": "mcp board"})
+		if err != nil {
+			return err
+		}
+		if findAction(actions, "remove_view") == nil {
+			return fmt.Errorf("expected a remove_view action")
+		}
+		return nil
+	})
+
+	r.run("add_view and remove_view: missing and wrong fields are errors", func() error {
+		for _, c := range []struct {
+			tool string
+			args map[string]any
+			want string
+		}{
+			{"add_view", map[string]any{"rows": []any{}}, "name is required"},
+			{"add_view", map[string]any{"name": "x"}, "at least one card"},
+			{"add_view", map[string]any{"name": "x", "rows": []any{[]any{"nope"}}}, "no card with id"},
+			{"add_view", map[string]any{"name": "x", "kind": "slides", "rows": []any{}}, "kind must be"},
+			{"remove_view", map[string]any{}, "name is required"},
+		} {
+			resp, err := callTool(c.tool, c.args)
+			if got := fmt.Sprint(resp, err); !strings.Contains(got, c.want) {
+				return fmt.Errorf("%s %v: expected %q, got %q", c.tool, c.args, c.want, got)
+			}
 		}
 		return nil
 	})

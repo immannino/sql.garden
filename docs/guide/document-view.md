@@ -1,4 +1,4 @@
-# Document view
+# Documents and dashboards
 
 Document view displays any canvas as a runnable vertical log — notes, SQL queries with variables and results, charts, and tests in reading order — using the same underlying cards and workspace files. It works in both the desktop app and the web sandbox.
 
