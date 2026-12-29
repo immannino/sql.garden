@@ -18,6 +18,7 @@ Prints one line for each card, and for each [query file](/guide/queries) without
 |---|---|
 | `--canvas <folder>` | Only the cards on this canvas |
 | `--kind <kind>`, `-k` | Only cards of this kind, such as `query`, `chart` or `test` |
+| `--views` | List the canvases' [named views](/guide/document-view#named-views) instead: canvas, kind, name, id and number of cards |
 | `--json` | Output as JSON, including each variable's type and default |
 
 ## Exit status
@@ -37,6 +38,10 @@ main    markdown  Start here           n_23c7588a
 main    query     Revenue by region    q_f6d473bc
 main    chart     Revenue by region    c_5df3ed72
 main    test      No negative amounts  t_23127b74
+```
+
+```sh
+sqlgarden ls --views
 ```
 
 ```sh

@@ -1407,6 +1407,36 @@ function applyNodeEdit(id: string, action: main.CanvasAction) {
   }
 }
 
+/** An agent's change to a named view, made on the canvas it belongs to. */
+function applyViewAction(action: main.CanvasAction) {
+  const rows = (action.rows ?? []).map((r) => r ?? [])
+  const ids = new Set(rows.flat())
+  const score = (c: (typeof schemaStore.canvases)[number]) =>
+    action.type === 'remove_view'
+      ? Number(!!c.views?.some((v) => v.name === action.name))
+      : c.nodes.filter((n) => ids.has(n.id)).length
+  const home = action.canvasId
+    ? schemaStore.canvases.find((c) => c.id === action.canvasId)
+    : [...schemaStore.canvases].sort((a, b) => score(b) - score(a))[0]
+  if (!home || (!action.canvasId && !score(home))) return
+  if (home.id !== schemaStore.activeCanvasId) onTabSwitch(home.id)
+  const existing = schemaStore.views.find((v) => v.name === action.name)
+  if (action.type === 'remove_view') {
+    if (existing) schemaStore.removeView(existing.id)
+    return
+  }
+  const cards = rows.flat()
+  const beside = rows.flatMap((r) => r.slice(1))
+  const widths = Object.fromEntries(rows.filter((r) => r.length > 1).flatMap((r) => r.map((id) => [id, Math.floor(12 / r.length)])))
+  const kind = action.dashboard ? 'dashboard' as const : undefined
+  // A view that changes kind is made again.
+  if (existing && existing.kind !== kind) schemaStore.removeView(existing.id)
+  let id = existing && existing.kind === kind ? existing.id : ''
+  if (id) schemaStore.setViewLayout(id, { cards, beside, widths })
+  else id = schemaStore.createView(action.name, cards, undefined, { kind, beside, widths })
+  setActiveCanvasView(id)
+}
+
 function handleCanvasAction(action: main.CanvasAction) {
   // ── Canvas tab lifecycle ────────────────────────────────────────────────────
   if (action.type === 'add_canvas') {
@@ -1487,6 +1517,10 @@ function handleCanvasAction(action: main.CanvasAction) {
     if (home && shown(home) && home.id !== schemaStore.activeCanvasId) onTabSwitch(home.id)
     openExplore()
     explore.addCardTab(action.name, rows.map((r) => r ?? []), action.dashboard)
+    return
+  }
+  if (action.type === 'add_view' || action.type === 'remove_view') {
+    applyViewAction(action)
     return
   }
   if (action.type === 'focus_node') {

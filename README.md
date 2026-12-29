@@ -16,6 +16,7 @@ An infinite canvas for your data. Query, visualize, and explore with DuckDB runn
 ## Features
 
 - **Infinite canvas** — place SQL query nodes, charts, tables, and markdown notes anywhere; pan and zoom freely
+- **Documents and dashboards** — read a canvas top to bottom, or lay chosen cards out as a dashboard with filters and refresh
 - **Local DuckDB** — in-process, no servers; query Parquet, CSV, JSON, live databases, and S3-compatible stores at native speed
 - **MCP server** — exposes a local Model Context Protocol server so Claude, Cursor, and Windsurf can control the canvas autonomously
 - **S3 / object storage** — import directly from AWS S3, Cloudflare R2, or MinIO using `s3://` URIs

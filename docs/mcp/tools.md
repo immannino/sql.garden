@@ -106,6 +106,37 @@ Show query and chart cards together in an [Explore](/guide/explore) tab. Create 
 
 ---
 
+## Views
+
+[Named views](/guide/document-view#named-views) show a canvas's cards as a document or a dashboard.
+
+### `list_views`
+List the named views: each one's kind, name, canvas ID and rows of card IDs.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `canvas_id` | string | | Only the views of this canvas |
+
+### `add_view`
+Make a view from cards. A view with the same name on the canvas is replaced, so call it again to change one.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `name` | string | ✓ | View name |
+| `rows` | string[][] | ✓ | Rows of card IDs, top to bottom; up to 4 cards in a row sit side by side |
+| `kind` | string | | `document` (default) or `dashboard` |
+| `canvas_id` | string | | Canvas the view belongs to (default: the one holding the cards) |
+
+### `remove_view`
+Delete a view. Its cards stay on the canvas.
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `name` | string | ✓ | View name |
+| `canvas_id` | string | | Canvas the view belongs to |
+
+---
+
 ## Canvas tab management
 
 ### `create_canvas`

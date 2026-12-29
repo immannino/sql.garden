@@ -569,6 +569,42 @@ var mcpToolDefs = []map[string]any{
 		},
 	},
 	{
+		"name":        "list_views",
+		"description": "List the named views of the canvases: each one's kind (document or dashboard), name, canvas id and rows of card ids.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"canvas_id": map[string]any{"type": "string", "description": "Only the views of this canvas"},
+			},
+		},
+	},
+	{
+		"name":        "add_view",
+		"description": "Make a named view of a canvas from its cards: a document (cards read top to bottom) or a dashboard (a grid with filters and refresh). Create the cards first. A view with the same name on the canvas is replaced, so call it again to change one. Views are saved with the canvases.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":      map[string]any{"type": "string", "description": "View name"},
+				"kind":      map[string]any{"type": "string", "enum": []string{"document", "dashboard"}, "description": "Default document"},
+				"rows":      map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; up to 4 cards in a row sit side by side", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+				"canvas_id": map[string]any{"type": "string", "description": "Canvas the view belongs to; default is the one holding the cards"},
+			},
+			"required": []string{"name", "rows"},
+		},
+	},
+	{
+		"name":        "remove_view",
+		"description": "Delete a named view. Its cards stay on the canvas.",
+		"inputSchema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":      map[string]any{"type": "string", "description": "View name"},
+				"canvas_id": map[string]any{"type": "string", "description": "Canvas the view belongs to"},
+			},
+			"required": []string{"name"},
+		},
+	},
+	{
 		"name":        "add_explore_tab",
 		"description": "Show query and chart cards together in an Explore tab, a tiled dashboard beside the canvases. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced, so call it again to change the layout. Tabs are saved with the canvases (in a workspace folder, as explore/<name>.yml).",
 		"inputSchema": map[string]any{

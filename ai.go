@@ -442,6 +442,13 @@ func (a *App) execTool(ctx context.Context, name string, input map[string]any, a
 		return fmt.Sprintf("Moved node %q to (%g, %g)", id, x, y)
 	case "add_explore_tab":
 		return toolAddExploreTab(input, actions)
+	case "list_views":
+		canvasID, _ := input["canvas_id"].(string)
+		return a.toolListViews(ctx, canvasID)
+	case "add_view":
+		return a.toolAddView(ctx, input, actions)
+	case "remove_view":
+		return a.toolRemoveView(input, actions)
 	case "focus_node":
 		id, _ := input["node_id"].(string)
 		if id == "" {
@@ -1265,6 +1272,42 @@ var anthropicTools = []map[string]any{
 				"canvas_id":  map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"s3_url", "table_name"},
+		},
+	},
+	{
+		"name":        "list_views",
+		"description": "List the named views of the canvases: each one's kind (document or dashboard), name, canvas id and rows of card ids.",
+		"input_schema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"canvas_id": map[string]any{"type": "string", "description": "Only the views of this canvas"},
+			},
+		},
+	},
+	{
+		"name":        "add_view",
+		"description": "Make a named view of a canvas from its cards: a document (cards read top to bottom) or a dashboard (a grid with filters and refresh). Create the cards first. A view with the same name on the canvas is replaced, so call it again to change one. Views are saved with the canvases.",
+		"input_schema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":      map[string]any{"type": "string", "description": "View name"},
+				"kind":      map[string]any{"type": "string", "enum": []string{"document", "dashboard"}, "description": "Default document"},
+				"rows":      map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; up to 4 cards in a row sit side by side", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+				"canvas_id": map[string]any{"type": "string", "description": "Canvas the view belongs to; default is the one holding the cards"},
+			},
+			"required": []string{"name", "rows"},
+		},
+	},
+	{
+		"name":        "remove_view",
+		"description": "Delete a named view. Its cards stay on the canvas.",
+		"input_schema": map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"name":      map[string]any{"type": "string", "description": "View name"},
+				"canvas_id": map[string]any{"type": "string", "description": "Canvas the view belongs to"},
+			},
+			"required": []string{"name"},
 		},
 	},
 	{

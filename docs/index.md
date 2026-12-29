@@ -53,6 +53,11 @@ features:
     details: Use the sqlgarden CLI to create workspaces, run queries from the terminal, lint files, and run data tests in CI.
     link: /cli/
     linkText: CLI reference
+  - icon: 🧭
+    title: Documents and dashboards
+    details: Read a canvas top to bottom as a runnable document, or lay chosen cards out as a dashboard with filters and refresh. Both use the same cards.
+    link: /guide/document-view
+    linkText: Views
   - icon: 📄
     title: Reports
     details: Export a canvas as a self-contained HTML page with notes, results, charts, and test results. Print it directly to PDF.
