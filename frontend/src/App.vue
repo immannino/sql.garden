@@ -54,7 +54,7 @@ import HelpPanel from './components/HelpPanel.vue'
 import SearchPalette from './components/SearchPalette.vue'
 import ContextMenu from './components/ContextMenu.vue'
 import AppMenuBar from './components/AppMenuBar.vue'
-import { menuCommands, matchesAccel, singleKeyCommands, accelLabel } from './lib/menus'
+import { menuCommands, matchesAccel, singleKeyCommands, accelLabel, revealLabel } from './lib/menus'
 import { useContextMenu } from './composables/useContextMenu'
 import type { MenuSection } from './components/ContextMenu.vue'
 import { useDuckDB } from './composables/useDuckDB'
@@ -104,7 +104,7 @@ async function reviewSQL(state: string, changed: string) {
 const { markAppReady } = useAppReady()
 const { loadTheme, reloadTheme } = useTheme()
 const { selectedIds } = useSelection()
-const { contextMenu, close: closeContextMenu } = useContextMenu()
+const { contextMenu, openWorkspaceMenu, close: closeContextMenu } = useContextMenu()
 const { openPanel, closePanel, previewChartId, openPreview } = useChartPanel()
 const { results: queryResults } = useQueryResults()
 const { chartResults } = useChartResults()
@@ -924,9 +924,21 @@ function onFocusNode(id: string) {
   else canvasRef.value?.focusNode(id)
 }
 
+async function revealWorkspace() {
+  try {
+    const { RevealWorkspace } = await import('../bindings/sql.garden/app')
+    await RevealWorkspace()
+  } catch (err) {
+    loadError.value = `Couldn't show the folder: ${err instanceof Error ? err.message : String(err)}`
+    setTimeout(() => { loadError.value = null }, 6000)
+  }
+}
+
 function contextMenuSections(): MenuSection[] {
   const cm = contextMenu.value
   if (!cm) return []
+
+  if (cm.type === 'workspace') return [{ label: revealLabel(), action: revealWorkspace }]
 
   if (cm.type === 'canvas') {
     return [
@@ -2302,6 +2314,7 @@ onUnmounted(async () => {
           v-if="workspace && workspace.kind !== 'app'"
           class="workspace-chip"
           :title="`${workspace.kind === 'template' ? 'Template' : 'Workspace folder'}: ${workspace.path}`"
+          @contextmenu.prevent="openWorkspaceMenu($event.clientX, $event.clientY)"
         >
           <svg viewBox="0 0 16 16" fill="none"><path d="M2 4.5A1.5 1.5 0 0 1 3.5 3h3l1.5 1.5h4.5A1.5 1.5 0 0 1 14 6v5.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 2 11.5v-7z" stroke="currentColor" stroke-width="1.3"/></svg>
           <span>{{ workspace.name }}</span>
