@@ -106,7 +106,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
   <div v-else-if="chart" ref="stage" class="tile-chart">
     <pre v-if="result?.error" class="tile-error">{{ result.error }}</pre>
     <p v-else-if="result?.isRunning" class="tile-hint">Running…</p>
-    <ChartCard v-else-if="chartData || chart.chartType === 'mermaid'" :key="chart.id" :node="chart" :data="chartData" preview bare />
+    <ChartCard v-else-if="chartData || chart.chartType === 'mermaid'" :key="chart.id" :node="chart" :data="chartData" preview bare capture />
     <p v-else class="tile-hint">Not run yet. <button type="button" @click="emit('run')">Run</button></p>
   </div>
 </template>

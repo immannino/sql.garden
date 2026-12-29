@@ -226,7 +226,7 @@ const runAllInOrder = () => refresh(cards.value.filter((n) => {
 
 onMounted(() => { lastRun = Date.now() })
 onUnmounted(() => clearInterval(clock))
-defineExpose({ focusNode, runAllInOrder })
+defineExpose({ filtered, focusNode, runAllInOrder })
 </script>
 
 <template>

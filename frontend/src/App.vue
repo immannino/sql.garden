@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useQueryFiles } from './composables/useQueryFiles'
-import { boundSql, copyParamValues, loadParams, paramValues } from './composables/useParams'
+import { boundSql, copyParamValues, loadParams, paramValues, tabParams } from './composables/useParams'
 import { markStale, runAll } from './composables/useRunAll'
 import { useQueryBridge } from './composables/useQueryBridge'
 import { storageNotice } from './lib/webTables'
 import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
-import { buildReport, outlineTree, type OutlineItem, type ChartCapture, type ReportData } from './lib/report'
+import { buildMarkdown, buildReport, outlineTree, type OutlineItem, type ChartCapture, type ReportData } from './lib/report'
 import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
@@ -22,6 +22,7 @@ import { useViewRename } from './composables/useViewRename'
 import { setViewEditing } from './composables/useViewEditing'
 import { useActiveView } from './composables/useActiveView'
 import { reportCards } from './lib/views'
+import { viewExportRequest } from './composables/useViewExport'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import { useLayerRename } from './composables/useLayerRename'
 import { useDeleteCards } from './composables/useDeleteCards'
@@ -420,8 +421,8 @@ function addSection() {
 // ── Report export ─────────────────────────────────────────────────────────────
 const exportingReport = ref(false)
 
-/** Save the canvas as a self-contained HTML report (print it for a PDF). */
-async function exportReport() {
+/** Saves what's on screen as a self-contained HTML report, or opens it to print as a PDF. */
+async function exportReport(format: 'html' | 'pdf' = 'html') {
   if (exportingReport.value) return
   exportingReport.value = true
   try {
@@ -436,24 +437,22 @@ async function exportReport() {
     pinnedHere.forEach((id) => pins.pin(id))
     const captured: Record<string, ChartCapture | undefined> = {}
     try {
-      if (inDocumentView.value) {
+      // Until every chart has drawn and stopped changing (it redraws once it
+      // knows its width) and nothing is running. A chart that was never run
+      // has nothing to wait for.
+      const started = Date.now()
+      const running = () => [...queries, ...charts].some((id) => queryResults[id]?.isRunning || chartResults[id]?.isRunning)
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 150))
+        let chartsDone = true
         for (const id of charts) {
           const c = captureChart(id)
+          if (!c || JSON.stringify(c) !== JSON.stringify(captured[id])) chartsDone = false
           if (c) captured[id] = c
         }
-      } else {
-        const deadline = Date.now() + 10_000
-        for (;;) {
-          await new Promise((r) => setTimeout(r, 150))
-          const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
-          let chartsDone = true
-          for (const id of charts) {
-            const c = captureChart(id)
-            if (c) captured[id] = c
-            else chartsDone = false
-          }
-          if ((queriesDone && chartsDone) || Date.now() > deadline) break
-        }
+        const queriesDone = queries.every((id) => queryResults[id] && !queryResults[id].isRunning)
+        const waited = Date.now() - started
+        if ((queriesDone && chartsDone) || (waited > 2000 && !running() && inDocumentView.value) || waited > 10_000) break
       }
     } finally {
       pinnedHere.forEach((id) => pins.unpin(id))
@@ -464,59 +463,85 @@ async function exportReport() {
       if (n.kind === 'query') results[n.id] = queryResults[n.id]
       if (n.kind === 'chart') results[n.id] = n.sourceId ? queryResults[n.sourceId] : chartResults[n.id]
     }
+    // A filtered dashboard exports what it shows, and says which filters.
+    const shown = documentViewRef.value && 'filtered' in documentViewRef.value ? documentViewRef.value.filtered : {}
+    Object.assign(results, shown)
+    const filters = view && Object.keys(shown).length
+      ? Object.entries(paramValues(tabParams(view.id))).filter(([, v]) => v !== '').map(([k, v]) => `${k} = ${v}`).join(', ')
+      : ''
     const canvasName = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
     const html = buildReport({
       title: view ? `${canvasName}: ${view.name}` : canvasName,
-      subtitle: workspace.value?.name,
+      subtitle: [workspace.value?.name, filters && `filtered by ${filters}`].filter(Boolean).join(' · '),
+      layout: view ? { beside: view.beside, widths: view.widths, dashboard: view.kind === 'dashboard' } : undefined,
+      print: format === 'pdf' && IS_DESKTOP,
       nodes,
       manualOrder: !!view || schemaStore.manualOrder,
       results,
       charts: captured,
       generatedAt: new Date(),
     })
-    const file = `${canvasName.replace(/[\\/:*?"<>|]+/g, '-').trim() || 'report'}.html`
-    if (IS_DESKTOP) {
-      const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
-      await SaveFileWithDialog(file, html)
-    } else {
-      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
-      const a = document.createElement('a')
-      a.href = url; a.download = file
-      document.body.appendChild(a); a.click(); document.body.removeChild(a)
-      setTimeout(() => URL.revokeObjectURL(url), 150)
-    }
+    if (format === 'html') await saveText(`${exportName(view?.name)}.html`, html, 'text/html')
+    else if (IS_DESKTOP) {
+      const { PrintReport } = await import('../bindings/sql.garden/app')
+      await PrintReport(html)
+    } else printInFrame(html)
+  } catch (err) {
+    loadError.value = `Export failed: ${err instanceof Error ? err.message : String(err)}`
+    setTimeout(() => { loadError.value = null }, 6000)
   } finally {
     exportingReport.value = false
   }
 }
 
 async function exportCanvasMarkdown() {
-  const parts: string[] = []
-  const hidden = hiddenIds(schemaStore.nodes, 'document')
-  for (const node of schemaStore.nodes) {
-    if (hidden.has(node.id)) continue
-    if (node.kind === 'markdown') {
-      parts.push(`## ${node.name}\n\n${node.content}`)
-    } else if (node.kind === 'query') {
-      parts.push(`## ${node.name}\n\n\`\`\`sql\n${node.sql}\n\`\`\``)
-    } else if (node.kind === 'table') {
-      const header = '| Column | Type |\n| --- | --- |'
-      const rows = node.columns.map((c) => `| ${c.name.replace(/\|/g, '\\|')} | ${c.type.replace(/\|/g, '\\|')} |`).join('\n')
-      parts.push(`## ${node.name}\n\n${rows ? `${header}\n${rows}` : header}`)
-    }
-  }
-  const md = `# Canvas Export\n\n${parts.join('\n\n')}`
+  const view = inDocumentView.value ? activeView.value : undefined
+  const canvasName = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
+  const nodes = view ? reportCards(schemaStore.nodes, view) : schemaStore.nodes
+  const md = buildMarkdown(view ? `${canvasName}: ${view.name}` : canvasName, nodes, !!view || schemaStore.manualOrder)
+  await saveText(`${exportName(view?.name)}.md`, md, 'text/markdown')
+}
+
+function exportName(view?: string): string {
+  const canvas = schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas'
+  return (view ? `${canvas} - ${view}` : canvas).replace(/[\\/:*?"<>|]+/g, '-').trim() || 'report'
+}
+
+async function saveText(file: string, text: string, type: string) {
   if (IS_DESKTOP) {
     const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
-    await SaveFileWithDialog('canvas-export.md', md)
+    await SaveFileWithDialog(file, text)
   } else {
-    const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
+    const url = URL.createObjectURL(new Blob([text], { type }))
     const a = document.createElement('a')
-    a.href = url; a.download = 'canvas-export.md'
+    a.href = url; a.download = file
     document.body.appendChild(a); a.click(); document.body.removeChild(a)
     setTimeout(() => URL.revokeObjectURL(url), 150)
   }
 }
+
+/** Web: prints the report from a frame of its own, leaving the app as it is. */
+function printInFrame(html: string) {
+  const frame = document.createElement('iframe')
+  // No scripts: the frame is only laid out and printed.
+  frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
+  frame.style.cssText = 'position: fixed; width: 0; height: 0; border: 0;'
+  frame.onload = () => {
+    frame.contentWindow?.addEventListener('afterprint', () => frame.remove())
+    frame.contentWindow?.print()
+  }
+  frame.srcdoc = html
+  document.body.appendChild(frame)
+}
+
+watch(viewExportRequest, async (request) => {
+  if (!request) return
+  viewExportRequest.value = null
+  setActiveCanvasView(request.id)
+  await nextTick()
+  if (request.format === 'markdown') await exportCanvasMarkdown()
+  else await exportReport(request.format)
+})
 
 /**
  * A chart with its own SQL has no inputs, so it gets the values filled in. With
@@ -957,7 +982,7 @@ function contextMenuSections(): MenuSection[] {
       { label: 'Fit View', shortcut: 'F', action: () => canvasRef.value?.fitView() },
       { label: 'Arrange as Mosaic', shortcut: accelLabel('CmdOrCtrl+Shift+M'), action: autoMosaic },
       { divider: true },
-      { label: 'Export Report…', shortcut: accelLabel('CmdOrCtrl+E'), action: exportReport },
+      { label: 'Export Report…', shortcut: accelLabel('CmdOrCtrl+E'), action: () => exportReport() },
       { label: 'Export as Markdown…', action: exportCanvasMarkdown },
     ]
   }
@@ -2373,7 +2398,7 @@ onUnmounted(async () => {
           class="toolbar-btn"
           :disabled="!isReady || exportingReport"
           title="Export a report of this canvas: notes, results and charts as one HTML page (print it for a PDF)"
-          @click="exportReport"
+          @click="exportReport()"
         >
           <svg viewBox="0 0 16 16" fill="none">
             <path d="M8 10V2M5 5l3-3 3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
