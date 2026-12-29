@@ -89,6 +89,10 @@ Files written by sql.garden itself (such as imported tables) don't trigger a rel
 If you edit a canvas in the app at the exact moment a file changes on disk, sql.garden pauses auto-saving instead of overwriting your files and displays a banner. Click **Reload from folder** to accept the version on disk; your in-app state is preserved in `.garden/unsaved-canvas.json`.
 :::
 
+## Finding the folder
+
+The workspace's name sits beside **DuckDB ready** in the toolbar; hover it for the path. On desktop, right-click it and choose **Reveal in Finder** (**Show in Explorer** on Windows) to open the folder. A template's window works the same way.
+
 ## Layout
 
 ```

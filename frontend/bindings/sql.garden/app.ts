@@ -581,6 +581,14 @@ export function RestoreSavedTables(): $CancellablePromise<string[] | null> {
 }
 
 /**
+ * RevealWorkspace shows this window's workspace or template folder in the
+ * system's file manager.
+ */
+export function RevealWorkspace(): $CancellablePromise<void> {
+    return $Call.ByID(846083733);
+}
+
+/**
  * RunMenuItem runs a menu item that Go handles itself, for the menu bar drawn
  * in the window on Windows and Linux.
  */

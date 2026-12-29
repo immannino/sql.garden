@@ -100,6 +100,12 @@ const KEY_NAMES: Record<string, [mac: string, other: string]> = {
   '-': ['−', '−'],
 }
 
+/** What the system calls showing a folder in its file manager. */
+export function revealLabel(platform = typeof navigator !== 'undefined' ? navigator.platform || navigator.userAgent : ''): string {
+  if (/Mac/.test(platform)) return 'Reveal in Finder'
+  return /Win/.test(platform) ? 'Show in Explorer' : 'Show in file manager'
+}
+
 /** Display keys for an accelerator, e.g. ['⇧', '⌘', 'R'] or ['Ctrl', 'Shift', 'R']. */
 export function accelKeys(accel: string, mac = IS_MAC): string[] {
   // Non-key gestures ("Shift+Click", "Space+Drag") read as written.
