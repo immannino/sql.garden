@@ -13,6 +13,7 @@ func TestViewsRoundTrip(t *testing.T) {
 	views := []View{
 		{ID: "view_1", Name: "On-call", Cards: []string{"md_b", "md_a"}, Show: map[string]string{"md_a": "result"}},
 		{ID: "view_2", Name: "Empty", Cards: []string{}},
+		{ID: "view_3", Name: "Board", Cards: []string{"md_a"}, Kind: "dashboard", Widths: map[string]string{"md_a": "half"}, Every: 60},
 	}
 	st := State{Version: 2, ActiveCanvasID: "main", Canvases: []Canvas{{
 		ID: "main", Name: "Main", Views: views,
@@ -45,7 +46,7 @@ func TestViewsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Canvases[0].Views) != 1 || len(probs) != 1 {
+	if len(got.Canvases[0].Views) != 2 || len(probs) != 1 {
 		t.Errorf("views = %#v, problems = %v", got.Canvases[0].Views, probs)
 	}
 }

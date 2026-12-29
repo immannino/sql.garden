@@ -288,7 +288,15 @@ export interface CanvasView {
   name: string
   cards: string[]
   show?: Record<string, DocDisplay>
+  /** Unset is a document. */
+  kind?: 'dashboard'
+  /** A dashboard tile's width where it isn't the card's usual one. */
+  widths?: Record<string, TileWidth>
+  /** Seconds between a dashboard's re-runs; unset is off. */
+  every?: number
 }
+
+export type TileWidth = 'third' | 'half' | 'full'
 
 export interface CanvasTab {
   id: string
@@ -384,6 +392,7 @@ export const useSchemaStore = defineStore('schema', () => {
       ...v,
       cards: v.cards.map(of),
       ...(v.show ? { show: Object.fromEntries(Object.entries(v.show).map(([c, d]) => [of(c), d])) } : {}),
+      ...(v.widths ? { widths: Object.fromEntries(Object.entries(v.widths).map(([c, w]) => [of(c), w])) } : {}),
     }))
     insertCanvas({ id: tabId, name, nodes: copies, manualOrder: source.manualOrder, views: copiedViews }, index + 1)
     return tabId
@@ -588,12 +597,20 @@ export const useSchemaStore = defineStore('schema', () => {
   const views = computed(() => _activeCanvas.value.views ?? [])
   const findView = (id: string) => _activeCanvas.value.views?.find((v) => v.id === id)
 
-  function createView(name: string, cards: string[], show?: Record<string, DocDisplay>): string {
+  function createView(
+    name: string,
+    cards: string[],
+    show?: Record<string, DocDisplay>,
+    dashboard?: Pick<CanvasView, 'kind' | 'widths' | 'every'>,
+  ): string {
     snapshot()
     let n = views.value.length + 1
     while (findView(`view_${Date.now()}_${n}`)) n++
     const view: CanvasView = { id: `view_${Date.now()}_${n}`, name, cards: [...cards] }
     if (show && Object.keys(show).length) view.show = { ...show }
+    if (dashboard?.kind) view.kind = dashboard.kind
+    if (dashboard?.widths) view.widths = { ...dashboard.widths }
+    if (dashboard?.every) view.every = dashboard.every
     ;(_activeCanvas.value.views ??= []).push(view)
     return view.id
   }
@@ -627,6 +644,21 @@ export const useSchemaStore = defineStore('schema', () => {
     if (display) show[card] = display
     else delete show[card]
     view.show = show
+  }
+
+  function setViewWidth(id: string, card: string, width: TileWidth) {
+    const view = findView(id)
+    if (!view || view.widths?.[card] === width) return
+    snapshot()
+    view.widths = { ...view.widths, [card]: width }
+  }
+
+  // How often it re-runs is a setting, not an edit, so undo leaves it alone.
+  function setViewEvery(id: string, seconds: number) {
+    const view = findView(id)
+    if (!view) return
+    if (seconds) view.every = seconds
+    else delete view.every
   }
 
   const canUndo = computed(() => _undoStack.value.length > 0)
@@ -886,6 +918,10 @@ export const useSchemaStore = defineStore('schema', () => {
         view.show[name] = view.show[id]
         delete view.show[id]
       }
+      if (view.widths?.[id]) {
+        view.widths[name] = view.widths[id]
+        delete view.widths[id]
+      }
     }
     const n = nodes.value.find((n) => n.id === id)
     if (!n) return
@@ -1088,6 +1124,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, renameView, removeView, setViewCards, setViewDisplay, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, renameView, removeView, setViewCards, setViewDisplay, setViewWidth, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

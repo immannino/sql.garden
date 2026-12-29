@@ -63,6 +63,13 @@ type View struct {
 	Cards []string `json:"cards" yaml:"cards"`
 	// Show is "result" or "sql" for a query card that shows only that part.
 	Show map[string]string `json:"show,omitempty" yaml:"show,omitempty"`
+	// Kind is "dashboard", or empty for a document.
+	Kind string `json:"kind,omitempty" yaml:"kind,omitempty"`
+	// Widths is "third", "half" or "full" for a dashboard tile that isn't its
+	// card's usual width.
+	Widths map[string]string `json:"widths,omitempty" yaml:"widths,omitempty"`
+	// Every is the seconds between a dashboard's re-runs of its reads.
+	Every int `json:"every,omitempty" yaml:"every,omitempty"`
 }
 
 // Node is one canvas node, exactly as the app serialises it. Kept as a map so

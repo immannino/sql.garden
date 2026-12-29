@@ -11,6 +11,8 @@ import { buildReport, outlineTree, type OutlineItem, type ChartCapture, type Rep
 import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
+import DashboardView from './components/dashboard/DashboardView.vue'
+import { ON_DASHBOARD } from './lib/dashboard'
 import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
@@ -582,21 +584,29 @@ function uniqueViewName(base: string): string {
 }
 
 /** A new view starts as what's on screen: the open view, or the document. */
-function createView() {
+function createView(kind: 'document' | 'dashboard' = 'document') {
   const from = activeView.value
   const nodes = schemaStore.nodes
   const flat = (items: OutlineItem[]): string[] => items.flatMap((i) => [i.node.id, ...flat(i.children)])
   const hidden = hiddenIds(nodes, 'document')
   const cards = from ? from.cards : flat(outlineTree(nodes, schemaStore.manualOrder)).filter((id) => !hidden.has(id))
   const show = from ? from.show : Object.fromEntries(nodes.flatMap((n) => (n.docDisplay ? [[n.id, n.docDisplay]] : [])))
-  const id = schemaStore.createView(uniqueViewName('View'), cards, show)
+  const dashboard = kind === 'dashboard'
+  // A dashboard leaves tables and imports on the canvas.
+  const taken = dashboard ? cards.filter((c) => nodes.some((n) => n.id === c && ON_DASHBOARD.has(n.kind))) : cards
+  const id = schemaStore.createView(uniqueViewName(dashboard ? 'Dashboard' : 'View'), taken, show, dashboard ? { kind } : undefined)
   setActiveCanvasView(id)
   nextTick(() => { useViewRename().renamingViewId.value = id })
 }
 
 function duplicateView(id: string) {
   const view = schemaStore.views.find((v) => v.id === id)
-  if (view) setActiveCanvasView(schemaStore.createView(uniqueViewName(`${view.name} copy`), view.cards, view.show))
+  if (view) setActiveCanvasView(schemaStore.createView(uniqueViewName(`${view.name} copy`), view.cards, view.show, view))
+}
+
+function renameViewFrom(id: string) {
+  setActiveCanvasView(id)
+  nextTick(() => { useViewRename().renamingViewId.value = id })
 }
 
 function setActiveCanvasView(wanted: string) {
@@ -839,7 +849,8 @@ function onTabRemove(id: string) {
 
 const deletion = useDeleteCards()
 const canvasRef = ref<InstanceType<typeof Canvas> | null>(null)
-const documentViewRef = ref<InstanceType<typeof DocumentView> | null>(null)
+// The document or dashboard on screen: both can be sent to a card and run.
+const documentViewRef = ref<InstanceType<typeof DocumentView> | InstanceType<typeof DashboardView> | null>(null)
 const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null)
 const queryPanelRef = ref<InstanceType<typeof QueryPanel> | null>(null)
 const importModalRef = ref<InstanceType<typeof ImportModal> | null>(null)
@@ -2255,6 +2266,8 @@ onUnmounted(async () => {
           :shortcut="accelLabel('CmdOrCtrl+Shift+D')"
           @select="setActiveCanvasView"
           @create="createView"
+          @rename="renameViewFrom"
+          @duplicate="duplicateView"
         />
 
         <button
@@ -2521,10 +2534,11 @@ onUnmounted(async () => {
         </button>
       </nav>
 
-      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" :mode="viewMode" :view-shortcut="accelLabel('CmdOrCtrl+Shift+D')" @select-view="setActiveCanvasView" @create-view="createView" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
+      <Sidebar v-if="showSidebar" ref="sidebarRef" :view="inDocumentView ? 'document' : 'canvas'" :mode="viewMode" :view-shortcut="accelLabel('CmdOrCtrl+Shift+D')" @select-view="setActiveCanvasView" @create-view="createView" @rename-view="renameViewFrom" @duplicate-view="duplicateView" @focus-node="onFocusNode" @create-query="onCreateQueryFromConnection" />
       <ExercisesPanel v-if="showAssertions" @focus-node="onFocusNode" @practice="openPractice" />
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas v-if="!inDocumentView" ref="canvasRef" @delete="deletion.request($event)" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
+      <DashboardView v-else-if="activeView?.kind === 'dashboard'" :key="activeView.id" ref="documentViewRef" :view="activeView" :workspace-key="exploreKey" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
       <DocumentView v-else ref="documentViewRef" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
 

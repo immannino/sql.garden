@@ -1,11 +1,14 @@
 <script setup lang="ts">
-// Canvas or Document at the top of Layers, and under Document which view of it:
-// all the canvas's cards, or one of the views made from it. A view is renamed
-// and deleted from its own header bar.
+// Canvas or Views at the top of Layers, and under Views which one: the canvas's
+// whole document, or a document or dashboard made from it. Each has its menu
+// here and in its own header bar.
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useViewMenu } from '../composables/useViewMenu'
+import ViewIcon from './ViewIcon.vue'
+import ViewMenu from './ViewMenu.vue'
 
 const props = defineProps<{
-  views: { id: string; name: string }[]
+  views: { id: string; name: string; kind?: 'dashboard' }[]
   /** 'canvas', 'document' or a view's id. */
   mode: string
   shortcut: string
@@ -13,13 +16,19 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** 'canvas', 'document' (all cards), a view's id, or 'last' for whichever document view was last open. */
   select: [mode: string]
-  create: []
+  create: [kind: 'document' | 'dashboard']
+  rename: [id: string]
+  duplicate: [id: string]
 }>()
 
 const current = computed(() => props.views.find((v) => v.id === props.mode))
 
 const open = ref(false)
-const close = () => { open.value = false }
+const { menu, openMenu, closeMenu } = useViewMenu()
+const close = () => {
+  open.value = false
+  closeMenu()
+}
 function act(action: () => void) {
   close()
   action()
@@ -27,7 +36,8 @@ function act(action: () => void) {
 
 const root = ref<HTMLElement | null>(null)
 function onPressElsewhere(e: Event) {
-  if (open.value && !root.value?.contains(e.target as Node)) close()
+  const target = e.target as Element
+  if (open.value && !root.value?.contains(target) && !target.closest?.('.view-context')) close()
 }
 onMounted(() => document.addEventListener('pointerdown', onPressElsewhere, true))
 onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, true))
@@ -49,33 +59,43 @@ onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, 
         class="view-switch-btn"
         :class="{ active: mode !== 'canvas' }"
         :aria-pressed="mode !== 'canvas'"
-        :title="`Document (${shortcut})`"
+        :title="`Views (${shortcut})`"
         @click="mode === 'canvas' && emit('select', 'last')"
-      >Document</button>
+      >Views</button>
     </div>
 
     <template v-if="mode !== 'canvas'">
       <button type="button" class="view-pick" :aria-expanded="open" aria-haspopup="true" @click="open ? close() : (open = true)">
-        <svg class="view-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 1.5h5l2 2v7h-7z" /><path d="M4 5h4M4 7h4M4 9h2.5" /></svg>
+        <ViewIcon :kind="current?.kind" />
         <span class="view-name">{{ current?.name ?? 'All cards' }}</span>
         <svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3.5l3 3 3-3" /></svg>
       </button>
 
       <div v-if="open" class="view-menu">
-        <button type="button" :class="{ on: !current }" @click="act(() => emit('select', 'document'))">
-          <svg class="view-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 1.5h5l2 2v7h-7z" /><path d="M4 5h4M4 7h4M4 9h2.5" /></svg>
+        <button type="button" class="view-item" :class="{ on: !current }" @click="act(() => emit('select', 'document'))">
+          <ViewIcon />
           <span class="view-name">All cards</span>
         </button>
-        <button v-for="view in views" :key="view.id" type="button" class="view-option" :class="{ on: view.id === mode }" @click="act(() => emit('select', view.id))">
-          <svg class="view-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 1.5h5l2 2v7h-7z" /><path d="M4 5h4M4 7h4M4 9h2.5" /></svg>
-          <span class="view-name">{{ view.name }}</span>
-        </button>
+        <div v-for="view in views" :key="view.id" class="view-row" @contextmenu="openMenu($event, view.id)">
+          <button type="button" class="view-item" :class="{ on: view.id === mode }" @click="act(() => emit('select', view.id))">
+            <ViewIcon :kind="view.kind" />
+            <span class="view-name">{{ view.name }}</span>
+          </button>
+          <button type="button" class="view-more" :aria-label="`Options for ${view.name}`" title="View options" @click="openMenu($event, view.id)">
+            <svg viewBox="0 0 14 14" width="14" height="14" fill="currentColor"><circle cx="3" cy="7" r="1.3" /><circle cx="7" cy="7" r="1.3" /><circle cx="11" cy="7" r="1.3" /></svg>
+          </button>
+        </div>
         <hr />
-        <button type="button" @click="act(() => emit('create'))">
-          <svg class="view-icon" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M6 2v8M2 6h8" /></svg>
-          <span class="view-name">New view…</span>
+        <button type="button" class="view-item" @click="act(() => emit('create', 'document'))">
+          <ViewIcon />
+          <span class="view-name">New document…</span>
+        </button>
+        <button type="button" class="view-item" @click="act(() => emit('create', 'dashboard'))">
+          <ViewIcon kind="dashboard" />
+          <span class="view-name">New dashboard…</span>
         </button>
       </div>
+      <ViewMenu v-if="menu" v-bind="menu" @rename="(id) => act(() => emit('rename', id))" @duplicate="(id) => act(() => emit('duplicate', id))" @close="closeMenu" />
     </template>
   </div>
 </template>
@@ -102,7 +122,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, 
   cursor: pointer;
 }
 .view-pick .view-name { flex: 1; text-align: left; }
-.view-icon { flex-shrink: 0; color: var(--text-muted); }
+.view-icon { color: var(--text-muted); }
 .on .view-icon { color: var(--accent); }
 .view-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .view-menu {
@@ -121,8 +141,12 @@ onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, 
   background: var(--surface-1);
   box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
 }
-.view-menu button { display: flex; align-items: center; gap: 7px; flex-shrink: 0; padding: 5px 10px; font-size: 12px; text-align: left; border: none; border-radius: 4px; background: none; color: var(--text-primary); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.view-menu button { border: none; border-radius: 4px; background: none; color: var(--text-primary); cursor: pointer; flex-shrink: 0; }
 .view-menu button:hover { background: var(--surface-2); }
-.view-menu button.on { color: var(--accent); font-weight: 600; }
+.view-item { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 10px; font-size: 12px; text-align: left; }
+.view-row { display: flex; align-items: center; }
+.view-row .view-item { flex: 1; flex-shrink: 1; }
+.view-menu .view-item.on { color: var(--accent); font-weight: 600; }
+.view-more { display: flex; padding: 3px 4px; color: var(--text-muted) !important; }
 .view-menu hr { width: 100%; margin: 4px 0; border: 0; border-top: 1px solid var(--border); }
 </style>
