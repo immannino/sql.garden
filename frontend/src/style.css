@@ -65,11 +65,13 @@
 
 body {
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
 }
 
 #app {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -138,3 +140,8 @@ input, textarea {
 .app-select-pop li.selected { font-weight: 600; }
 .app-select-pop li.active { background: var(--accent); color: #fff; }
 .app-select-pop li.disabled { color: var(--text-muted); background: none; }
+
+/* Card resize handles are a few pixels wide: too fine for a finger. */
+@media (pointer: coarse) {
+  .canvas-viewport .rh-se, .canvas-viewport .resize-se { width: 26px; height: 26px; }
+}

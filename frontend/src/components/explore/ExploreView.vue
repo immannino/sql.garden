@@ -423,4 +423,11 @@ footer.armed { color: var(--text-primary); background: var(--surface-2); }
 .explore :deep(.pane-btn) { font-size: 11.5px; padding: 3px 9px; border-radius: 5px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-primary); cursor: pointer; white-space: nowrap; }
 .explore :deep(.pane-btn.primary) { background: var(--accent); border-color: var(--accent); color: #fff; }
 .explore :deep(.pane-btn:disabled) { opacity: 0.45; cursor: default; }
+/* On a phone the panes are a column to scroll, whatever the split. */
+@media (max-width: 700px) {
+  .panes { display: flex; flex-direction: column; overflow-y: auto; }
+  .pane { position: static; flex-shrink: 0; width: auto !important; height: 75% !important; }
+  .pane:has(.query-pane) { order: -1; } /* the editor first */
+  .divider, header button[aria-label="Split right"], footer > span:last-child { display: none; }
+}
 </style>

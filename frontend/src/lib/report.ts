@@ -223,6 +223,7 @@ footer { margin-top: 48px; color: #8c959f; font-size: 11px; }
 .row > .block { min-width: 0; }
 .row figure > svg { width: 100%; height: auto; }
 body.dashboard { max-width: 1200px; }
+@media screen and (max-width: 640px) { body { margin: 16px auto; padding: 0 14px; } .row { display: block; } section section { margin-left: 8px; } }
 @media print { body, body.dashboard { margin: 0; max-width: none; } a { color: inherit; } th, td { white-space: normal; } }
 `
 
