@@ -6,6 +6,8 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 
 import DocumentItems from './DocumentItems.vue'
 import { documentContext, type InsertKind } from './context'
 import ViewTitle from '../ViewTitle.vue'
+import { useRowResize } from '../../composables/useRowResize'
+import { besideOf, placeBeside, rowsOf } from '../../lib/tileRows'
 import { useActiveView } from '../../composables/useActiveView'
 import { moveInView, viewCards } from '../../lib/views'
 import { useDocumentPosition } from '../../composables/useDocumentPosition'
@@ -17,7 +19,7 @@ import { hiddenIds } from '../../lib/presentation'
 import { useDuckDB } from '../../composables/useDuckDB'
 import { useCardRun } from '../../composables/useCardRun'
 import { useChartPanel } from '../../composables/useChartPanel'
-import { useSchemaStore } from '../../stores/schema'
+import { useSchemaStore, type CanvasView } from '../../stores/schema'
 
 const emit = defineEmits<{
   'switch-canvas': []
@@ -213,17 +215,52 @@ onUnmounted(() => {
 const dragId = ref<string | null>(null)
 const dropAt = ref<OutlineTarget | null>(null)
 
+const dropSide = ref<{ id: string; side: 'left' | 'right' } | null>(null)
+const resize = useRowResize((widths) => {
+  const v = view.value
+  if (v) schemaStore.setViewLayout(v.id, { widths: { ...v.widths, ...widths } })
+})
+
+/** The view's rows as they're shown, with a card that isn't one to a row. */
+function viewRows(v: CanvasView): string[][] {
+  const beside = new Set(v.beside)
+  const level = (items: typeof outline.value, section: string): { id: string; group: string | null }[] =>
+    items.flatMap((i) => [{ id: i.node.id, group: i.node.kind === 'section' ? null : section }, ...level(i.children, i.node.id)])
+  return rowsOf(level(outline.value, ''), (c) => beside.has(c.id), (c) => c.group).map((row) => row.map((c) => c.id))
+}
+
+function placeSide(id: string, to: { id: string; side: 'left' | 'right' }) {
+  const v = view.value
+  if (!v) return
+  const placed = placeBeside(viewRows(v), v.widths ?? {}, id, to.id, to.side)
+  if (!placed) return
+  const shown = placed.rows.flat()
+  schemaStore.setViewLayout(v.id, {
+    cards: [...shown, ...v.cards.filter((c) => !shown.includes(c))],
+    beside: besideOf(placed.rows),
+    widths: placed.widths,
+  })
+}
+
 function onDrop(e: DragEvent) {
   if (dragId.value === null) return
   e.preventDefault()
   e.stopPropagation()
-  if (dropAt.value) move(dragId.value, dropAt.value)
+  if (dropSide.value) placeSide(dragId.value, dropSide.value)
+  else if (dropAt.value) {
+    // Dropped above or below, it takes a row of its own.
+    const v = view.value
+    const id = dragId.value
+    move(id, dropAt.value)
+    if (v?.beside?.includes(id)) schemaStore.setViewLayout(v.id, { beside: v.beside.filter((c) => c !== id) })
+  }
   onDragEnd()
 }
 
 function onDragEnd() {
   dragId.value = null
   dropAt.value = null
+  dropSide.value = null
 }
 
 provide(documentContext, {
@@ -233,6 +270,10 @@ provide(documentContext, {
   dragId,
   dropAt,
   view,
+  dropSide,
+  draftWidths: resize.draft,
+  startResize: resize.start,
+  nudgeResize: resize.nudge,
   removeFromView,
   insert,
   addChart: (sourceId) => append('chart', sourceId),

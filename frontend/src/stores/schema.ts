@@ -290,13 +290,13 @@ export interface CanvasView {
   show?: Record<string, DocDisplay>
   /** Unset is a document. */
   kind?: 'dashboard'
-  /** A dashboard tile's width where it isn't the card's usual one. */
-  widths?: Record<string, TileWidth>
+  /** Cards sharing a row with the card before them. */
+  beside?: string[]
+  /** Widths in columns of twelve, where not the usual one. */
+  widths?: Record<string, number>
   /** Seconds between a dashboard's re-runs; unset is off. */
   every?: number
 }
-
-export type TileWidth = 'third' | 'half' | 'full'
 
 export interface CanvasTab {
   id: string
@@ -393,6 +393,7 @@ export const useSchemaStore = defineStore('schema', () => {
       cards: v.cards.map(of),
       ...(v.show ? { show: Object.fromEntries(Object.entries(v.show).map(([c, d]) => [of(c), d])) } : {}),
       ...(v.widths ? { widths: Object.fromEntries(Object.entries(v.widths).map(([c, w]) => [of(c), w])) } : {}),
+      ...(v.beside ? { beside: v.beside.map(of) } : {}),
     }))
     insertCanvas({ id: tabId, name, nodes: copies, manualOrder: source.manualOrder, views: copiedViews }, index + 1)
     return tabId
@@ -601,7 +602,7 @@ export const useSchemaStore = defineStore('schema', () => {
     name: string,
     cards: string[],
     show?: Record<string, DocDisplay>,
-    dashboard?: Pick<CanvasView, 'kind' | 'widths' | 'every'>,
+    dashboard?: Pick<CanvasView, 'kind' | 'widths' | 'beside' | 'every'>,
   ): string {
     snapshot()
     let n = views.value.length + 1
@@ -610,6 +611,7 @@ export const useSchemaStore = defineStore('schema', () => {
     if (show && Object.keys(show).length) view.show = { ...show }
     if (dashboard?.kind) view.kind = dashboard.kind
     if (dashboard?.widths) view.widths = { ...dashboard.widths }
+    if (dashboard?.beside?.length) view.beside = [...dashboard.beside]
     if (dashboard?.every) view.every = dashboard.every
     ;(_activeCanvas.value.views ??= []).push(view)
     return view.id
@@ -633,6 +635,18 @@ export const useSchemaStore = defineStore('schema', () => {
     const view = findView(id)
     if (!view || cards.join('\n') === view.cards.join('\n')) return
     snapshot()
+    // Taking the first card out of a row leaves the next one to start it.
+    if (view.beside) {
+      const kept = new Set(cards)
+      const beside = new Set(view.beside)
+      let headless = false
+      for (const card of view.cards) {
+        if (!beside.has(card)) headless = !kept.has(card)
+        else if (!kept.has(card)) beside.delete(card)
+        else if (headless) { beside.delete(card); headless = false }
+      }
+      view.beside = [...beside]
+    }
     view.cards = [...cards]
   }
 
@@ -646,11 +660,16 @@ export const useSchemaStore = defineStore('schema', () => {
     view.show = show
   }
 
-  function setViewWidth(id: string, card: string, width: TileWidth) {
+  /** Order, rows and widths change together when cards are arranged. */
+  function setViewLayout(id: string, layout: { cards?: string[]; beside?: string[]; widths?: Record<string, number> }) {
     const view = findView(id)
-    if (!view || view.widths?.[card] === width) return
+    if (!view) return
+    const next = { cards: layout.cards ?? view.cards, beside: layout.beside ?? view.beside ?? [], widths: layout.widths ?? view.widths ?? {} }
+    if (JSON.stringify(next) === JSON.stringify({ cards: view.cards, beside: view.beside ?? [], widths: view.widths ?? {} })) return
     snapshot()
-    view.widths = { ...view.widths, [card]: width }
+    view.cards = [...next.cards]
+    view.beside = [...next.beside]
+    view.widths = { ...next.widths }
   }
 
   // How often it re-runs is a setting, not an edit, so undo leaves it alone.
@@ -918,6 +937,7 @@ export const useSchemaStore = defineStore('schema', () => {
         view.show[name] = view.show[id]
         delete view.show[id]
       }
+      if (view.beside?.includes(id)) view.beside = view.beside.map((c) => (c === id ? name : c))
       if (view.widths?.[id]) {
         view.widths[name] = view.widths[id]
         delete view.widths[id]
@@ -1124,6 +1144,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, renameView, removeView, setViewCards, setViewDisplay, setViewWidth, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, renameView, removeView, setViewCards, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

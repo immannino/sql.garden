@@ -12,7 +12,7 @@ import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import DashboardView from './components/dashboard/DashboardView.vue'
-import { ON_DASHBOARD } from './lib/dashboard'
+import { ON_DASHBOARD, packedBeside } from './lib/dashboard'
 import DocumentView from './components/document/DocumentView.vue'
 import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
@@ -594,7 +594,11 @@ function createView(kind: 'document' | 'dashboard' = 'document') {
   const dashboard = kind === 'dashboard'
   // A dashboard leaves tables and imports on the canvas.
   const taken = dashboard ? cards.filter((c) => nodes.some((n) => n.id === c && ON_DASHBOARD.has(n.kind))) : cards
-  const id = schemaStore.createView(uniqueViewName(dashboard ? 'Dashboard' : 'View'), taken, show, dashboard ? { kind } : undefined)
+  // A new dashboard packs its tiles; a copy of a view keeps the rows it had.
+  const rows = from?.kind === kind ? { beside: from.beside, widths: from.widths }
+    : dashboard ? { beside: packedBeside(taken.flatMap((c) => nodes.find((n) => n.id === c) ?? [])) }
+    : { beside: from?.beside, widths: from?.widths }
+  const id = schemaStore.createView(uniqueViewName(dashboard ? 'Dashboard' : 'View'), taken, show, { kind: dashboard ? kind : undefined, ...rows })
   setActiveCanvasView(id)
   nextTick(() => { useViewRename().renamingViewId.value = id })
 }

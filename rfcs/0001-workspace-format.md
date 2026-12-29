@@ -91,7 +91,7 @@ layout:
 
 - One line per node, sorted by ID, so moving a node is a one-line diff.
 - `order` lists node ids. `manual_order: true` means someone arranged that list, and it is the order of the document view and report; without it they order cards by position.
-- `views` lists named views of the canvas. Each has an `id`, a `name`, the ids of the `cards` it shows, in order, and optionally `show`, which maps a query's id to `result` or `sql`. A view is a document unless it has `kind: dashboard`, which draws the cards as a grid; a dashboard may set `widths` (a card's id to `third`, `half` or `full`) and `every` (seconds between re-runs of its read-only queries: 30, 60 or 300). The cards stay on the canvas: a view doesn't pick up new ones by itself, ids that no longer exist are ignored, and `hide_in_document` doesn't apply to it. Which view is on screen is not stored in the folder.
+- `views` lists named views of the canvas. Each has an `id`, a `name`, the ids of the `cards` it shows, in order, and optionally `show`, which maps a query's id to `result` or `sql`. A view is a document unless it has `kind: dashboard`, which draws the cards as a grid and may set `every` (seconds between re-runs of its read-only queries: 30, 60 or 300). `beside` lists cards that share a row with the card before them (at most four to a row, never across sections), and `widths` maps a card's id to columns of twelve (3 to 12). The cards stay on the canvas: a view doesn't pick up new ones by itself, ids that no longer exist are ignored, and `hide_in_document` doesn't apply to it. Which view is on screen is not stored in the folder.
 
   ```yaml
   views:
