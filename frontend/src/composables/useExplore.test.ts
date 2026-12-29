@@ -177,4 +177,32 @@ describe('useExplore tabs', () => {
     closed.redo()
     expect(x.tabs.value).toHaveLength(1)
   })
+
+  it('duplicates a tab so the copy shares nothing with it', () => {
+    const x = useExplore()
+    x.load('duplicate')
+    x.addTab()
+    const id = x.activeId.value
+    const query = (x.tree.value as any).b.a.id
+    paneState(query).sql = 'SELECT 7'
+    const added = x.duplicateTab(id)!
+    expect(x.tabs.value.map((t) => t.name)).toContain('Explore 2 copy')
+    const copy = (x.tree.value as any).b.a.id
+    expect(copy).not.toBe(query)
+    expect(paneState(copy).sql).toBe('SELECT 7')
+    added.undo()
+    expect(x.tabs.value).toHaveLength(2)
+    added.redo()
+    expect(x.tabs.value).toHaveLength(3)
+  })
+
+  it('imports a tab against the new cards, without paths on this machine', () => {
+    const x = useExplore()
+    x.load('import')
+    x.importTabs([{ id: 't', name: 'Shared', dashboard: true, tree: { kind: 'pane', id: 'p', view: 'query' },
+      panes: { p: { nodeId: 'old', sql: 'SELECT 1', file: '/etc/passwd', source: 'x' } } }, { name: 'broken' }], { old: 'new' })
+    expect(x.tabs.value.map((t) => t.name)).toEqual(['Explore', 'Shared'])
+    expect(x.dashboard.value).toBe(true)
+    expect(paneState((x.tree.value as any).id)).toEqual({ nodeId: 'new', sql: 'SELECT 1' })
+  })
 })

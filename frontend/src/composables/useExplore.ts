@@ -343,6 +343,76 @@ function closeTab(id: string): { undo: () => void; redo: () => void } | undefine
   return { undo: put, redo: take }
 }
 
+/** New ids for a tab's layout and panes, so a copy shares nothing with it. */
+function freshTab(saved: SavedTab, name: string, nodeIds: Record<string, string>): { tab: ExploreTab; panes: Record<string, PaneState> } {
+  const panes: Record<string, PaneState> = {}
+  const copy = (t: Tree): Tree => {
+    if (t.kind !== 'pane') return { ...t, id: newId('split'), a: copy(t.a), b: copy(t.b) }
+    const id = newId(t.view)
+    const from = saved.panes?.[t.id]
+    if (from) {
+      const state = JSON.parse(JSON.stringify(from)) as PaneState
+      if (state.nodeId) state.nodeId = nodeIds[state.nodeId] ?? state.nodeId
+      panes[id] = state
+    }
+    return { ...t, id }
+  }
+  return { tab: { id: newId('tab'), name, dashboard: saved.dashboard === true, tree: copy(saved.tree) }, panes }
+}
+
+/** Adds a tab, shows it, and returns how to take that back. */
+function insertTab({ tab, panes }: ReturnType<typeof freshTab>, at: number) {
+  Object.assign(states, panes)
+  tabs.value.splice(at, 0, tab)
+  activeId.value = tab.id
+  markMoved()
+  let closed: ReturnType<typeof closeTab>
+  return { undo: () => { closed = closeTab(tab.id) }, redo: () => closed?.undo() }
+}
+
+/** One tab as it would be saved. */
+function savedTab(id: string): SavedTab | undefined {
+  const t = tabs.value.find((t) => t.id === id)
+  if (!t) return
+  const all = toRaw(states)
+  const tree = toRaw(t).tree
+  return JSON.parse(JSON.stringify({
+    id: t.id, name: t.name, dashboard: t.dashboard, tree,
+    panes: Object.fromEntries(paneIds(tree).filter((p) => all[p]).map((p) => [p, all[p]])),
+  })) as SavedTab
+}
+
+/** `name`, or the first "name copy" no tab has yet. */
+function freeName(name: string): string {
+  const taken = new Set(tabs.value.map((t) => t.name))
+  let free = name
+  for (let i = 1; taken.has(free); i++) free = i === 1 ? `${name} copy` : `${name} copy ${i}`
+  return free
+}
+
+function duplicateTab(id: string) {
+  const saved = savedTab(id)
+  if (!saved) return
+  return insertTab(freshTab(saved, freeName(saved.name), {}), tabs.value.findIndex((t) => t.id === id) + 1)
+}
+
+/**
+ * Adds tabs from an imported file, pointing their panes at the imported cards.
+ * A file's panes don't get to name files on this machine.
+ */
+function importTabs(saved: unknown, nodeIds: Record<string, string>) {
+  for (const t of Array.isArray(saved) ? (saved as SavedTab[]) : []) {
+    if (!t || !isTree(t.tree)) continue
+    const built = freshTab(t, freeName(String(t.name || 'Explore')), nodeIds)
+    for (const pane of Object.values(built.panes)) {
+      delete pane.file
+      delete pane.base
+      delete pane.source
+    }
+    insertTab(built, tabs.value.length)
+  }
+}
+
 function renameTab(id: string, name: string) {
   const tab = tabs.value.find((t) => t.id === id)
   if (tab && name.trim()) tab.name = name.trim()
@@ -567,5 +637,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards, addCardTab, snapshot, restoreTabs, takeAdopted }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards, addCardTab, snapshot, restoreTabs, takeAdopted, savedTab, duplicateTab, importTabs }
 }

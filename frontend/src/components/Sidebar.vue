@@ -9,6 +9,8 @@ import type { CanvasNode } from '../stores/schema'
 import { outlineTree, type OutlineItem } from '../lib/report'
 import type { OutlineTarget } from '../lib/outline'
 import ConfirmDialog from './ConfirmDialog.vue'
+import { useRenameCard } from '../composables/useRenameCard'
+import { useLayerRename } from '../composables/useLayerRename'
 import { useContextMenu } from '../composables/useContextMenu'
 import { useDocumentPosition } from '../composables/useDocumentPosition'
 import { hiddenIds, hideKey, type ViewName } from '../lib/presentation'
@@ -146,7 +148,7 @@ function onItemClick(e: MouseEvent, node: CanvasNode) {
 function onItemMenu(e: MouseEvent, node: CanvasNode) {
   // Right-clicking outside the selection acts on that row alone.
   if (!selectedIds.value.has(node.id)) selectNode(node.id, false)
-  openNodeMenu(node.id, e.clientX, e.clientY, true)
+  openNodeMenu(node.id, e.clientX, e.clientY)
 }
 
 // Drag-to-reorder state
@@ -364,6 +366,31 @@ async function submitForm() {
   } catch (e) {
     formError.value = e instanceof Error ? e.message : String(e)
   }
+}
+
+// ── Renaming in Layers ───────────────────────────────────────────────────────
+const { renameCard } = useRenameCard()
+const { renamingId } = useLayerRename()
+const newName = ref('')
+const renameFailed = ref('')
+
+watch(renamingId, (id) => {
+  const node = schemaStore.nodes.find((n) => n.id === id)
+  if (!node) return
+  newName.value = node.name
+  renameFailed.value = ''
+  activeTab.value = 'layers'
+  unfold(node.id)
+  nextTick(() => document.querySelector<HTMLInputElement>('.layer-rename')?.select())
+})
+
+async function commitLayerRename() {
+  const node = schemaStore.nodes.find((n) => n.id === renamingId.value)
+  if (!node) return
+  const failed = await renameCard(node, newName.value)
+  renameFailed.value = failed
+  // A name that didn't take stays up to be fixed, or left with Escape.
+  if (!failed) renamingId.value = null
 }
 
 // A saved connection can't be undone back, so its ✕ asks first.
@@ -703,7 +730,8 @@ onMounted(async () => {
             :class="[{ selected: selectedIds.has(row.node.id), dragging: dragId !== null && dragIds.includes(row.node.id), concealed: hidden.has(row.node.id), current: view === 'document' && currentCardId === row.node.id }, dropClass(row.node.id)]"
             :style="row.depth ? { paddingLeft: `${10 + row.depth * 18}px` } : undefined"
             :data-layer-id="row.node.id"
-            draggable="true"
+            :draggable="renamingId !== row.node.id"
+            @dblclick="renamingId = row.node.id"
             @dragstart="onDragStart($event, row.node.id)"
             @dragover="onDragOver($event, row)"
             @click="onItemClick($event, row.node)"
@@ -716,7 +744,11 @@ onMounted(async () => {
               :title="collapsed.has(row.node.id) ? 'Show cards' : 'Hide cards'"
               :aria-expanded="!collapsed.has(row.node.id)"
               @click.stop="toggleSection(row.node.id)"
-            >{{ collapsed.has(row.node.id) ? '▸' : '▾' }}</button>
+            >
+              <svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path :d="collapsed.has(row.node.id) ? 'M3.5 2l3 3-3 3' : 'M2 3.5l3 3 3-3'" />
+              </svg>
+            </button>
             <span class="layer-color-dot" :style="{ background: row.node.color }" />
             <svg v-if="row.node.kind === 'table'" class="node-icon" viewBox="0 0 14 14" fill="none">
               <rect x="1" y="1" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.2"/>
@@ -739,7 +771,21 @@ onMounted(async () => {
               <line x1="3.5" y1="5.5" x2="10.5" y2="5.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
               <line x1="3.5" y1="8" x2="7.5" y2="8" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
             </svg>
-            <span class="node-name">{{ row.node.name }}</span>
+            <input
+              v-if="renamingId === row.node.id"
+              v-model="newName"
+              class="layer-rename"
+              :class="{ failed: renameFailed }"
+              :title="renameFailed"
+              aria-label="Card name"
+              @click.stop
+              @dblclick.stop
+              @keydown.stop
+              @keydown.enter.prevent="commitLayerRename"
+              @keydown.escape.prevent="renamingId = null"
+              @blur="commitLayerRename"
+            />
+            <span v-else class="node-name">{{ row.node.name }}</span>
             <div class="layer-actions">
               <button class="layer-act-btn" title="Move up" :disabled="!row.prev" @click.stop="schemaStore.arrange(row.node.id, { id: row.prev, place: 'before' })">↑</button>
               <button class="layer-act-btn" title="Move down" :disabled="!row.next" @click.stop="schemaStore.arrange(row.node.id, { id: row.next, place: 'after' })">↓</button>
@@ -1072,7 +1118,10 @@ onMounted(async () => {
 .layer-item.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .layer-item.drop-into { outline: 1px solid var(--accent); outline-offset: -1px; }
 .layer-end { height: 24px; }
-.layer-fold { border: none; background: none; padding: 0; width: 12px; color: var(--text-muted); cursor: pointer; font-size: 10px; }
+.layer-fold { display: flex; flex-shrink: 0; align-items: center; justify-content: center; border: none; background: none; padding: 0; width: 14px; height: 14px; border-radius: 3px; color: var(--text-muted); cursor: pointer; }
+.layer-fold:hover { background: var(--surface-2); color: var(--text-primary); }
+.layer-rename { flex: 1; min-width: 0; font: inherit; color: var(--text-primary); background: var(--surface-1); border: 1px solid var(--accent); border-radius: 3px; padding: 0 4px; outline: none; }
+.layer-rename.failed { border-color: var(--error, #f85149); }
 
 .drag-handle {
   font-size: 11px; color: var(--text-muted); opacity: 0;

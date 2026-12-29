@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTwoStep } from '../composables/useTwoStep'
 import { ref, nextTick } from 'vue'
 import type { SectionNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
+const deletion = useTwoStep(() => schemaStore.removeNode(props.node.id))
 
 function onMouseDown(e: MouseEvent) {
   if (e.button !== 0) return
@@ -111,12 +113,17 @@ function onRenameKey(e: KeyboardEvent) {
         </button>
         <button
           class="section-icon-btn section-delete-btn"
-          title="Delete section"
-          @click.stop="schemaStore.removeNode(node.id)"
+          :class="{ confirming: deletion.armed.value }"
+          :title="deletion.armed.value ? 'Click again to confirm' : 'Delete section'"
+          @keydown.escape.stop="deletion.disarm"
+          @click.stop="deletion.press"
         >
+          <span v-if="deletion.armed.value" class="section-confirm">Delete?</span>
+          <template v-else>
           <svg viewBox="0 0 12 12" fill="none">
             <path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
           </svg>
+          </template>
         </button>
       </div>
     </div>
@@ -223,6 +230,8 @@ function onRenameKey(e: KeyboardEvent) {
 }
 .section-icon-btn svg { width: 10px; height: 10px; }
 .section-icon-btn:hover { background: rgba(0,0,0,0.2); color: #fff; }
+.section-delete-btn.confirming { width: auto; padding: 0 6px; opacity: 1; background: rgba(248,81,73,0.8); color: #fff; }
+.section-confirm { font-size: 10px; font-weight: 700; }
 .section-delete-btn:hover { background: rgba(248,81,73,0.5); color: #fff; }
 
 /* Resize handles */

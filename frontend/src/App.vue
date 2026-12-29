@@ -16,6 +16,7 @@ import ExploreView from './components/explore/ExploreView.vue'
 import { descendants, sectionMembership } from './lib/sectionGrow'
 import { hiddenIds, hideKey } from './lib/presentation'
 import ConfirmDialog from './components/ConfirmDialog.vue'
+import { useLayerRename } from './composables/useLayerRename'
 import { useDeleteCards } from './composables/useDeleteCards'
 import { exploreCode } from './lib/exploreCode'
 import { appendPosition } from './lib/documentOrder'
@@ -68,7 +69,7 @@ import { useAutoSize, installAutoSize } from './composables/useAutoSize'
 import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
 import type { Connection } from './lib/connection'
-import { parseBundle, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
+import { parseBundle, bundleTabs, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
 import type * as main from '../bindings/sql.garden/models'
 
 const { init, isReady, isLoading, initError, exec, query, getTableInfo, importTableFromJSON } = useDuckDB()
@@ -736,6 +737,46 @@ function onTabDuplicate(id: string) {
 }
 
 /** Closing an Explore tab is a step like any other; undoing it shows the tab. */
+function onExploreDuplicate(id: string) {
+  const added = explore.duplicateTab(id)
+  if (!added) return
+  openExplore()
+  schemaStore.record(added)
+}
+
+/** A tab's layout and SQL, with the cards its panes show. */
+async function exportExploreTab(id: string) {
+  const tab = explore.savedTab(id)
+  if (!tab) return
+  const wanted = new Set(Object.values(tab.panes).map((p) => p.nodeId))
+  // Panes can show cards from any canvas; a chart needs the query it draws.
+  const all = schemaStore.canvases.flatMap((c) => c.nodes)
+  for (const n of all) if (wanted.has(n.id) && n.kind === 'chart' && n.sourceId) wanted.add(n.sourceId)
+  const nodes: Record<string, unknown>[] = []
+  for (const node of all.filter((n) => wanted.has(n.id))) {
+    const n = serializeForExport(node)
+    if ((node.kind === 'data' || node.kind === 'table') && isReady.value) {
+      try { n._rows = (await query(`SELECT * FROM "${node.name.replace(/"/g, '""')}"`)).rows } catch { /* metadata only */ }
+    }
+    nodes.push(n)
+  }
+  await saveBundle(`${tab.name}.sql.garden.json`, { version: 1, exportedAt: new Date().toISOString(), nodes, explore: [tab] })
+}
+
+async function saveBundle(filename: string, bundle: object) {
+  const json = JSON.stringify(bundle, null, 2)
+  if (IS_DESKTOP) {
+    const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
+    await SaveFileWithDialog(filename, json)
+  } else {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
+    const a = document.createElement('a')
+    a.href = url; a.download = filename
+    document.body.appendChild(a); a.click(); document.body.removeChild(a)
+    setTimeout(() => URL.revokeObjectURL(url), 150)
+  }
+}
+
 function onExploreRemove(id: string) {
   const closed = explore.closeTab(id)
   if (closed) schemaStore.record({ undo: () => { closed.undo(); exploreOpen.value = true }, redo: closed.redo })
@@ -808,7 +849,7 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
     try {
       const { ReadTextFile } = await import('../bindings/sql.garden/app')
       const text = await ReadTextFile(path)
-      await reviewAndImport(path, parseBundle(text))
+      await reviewAndImport(path, parseBundle(text), bundleTabs(text))
     } catch (err) {
       loadError.value = `Node import failed: ${err instanceof Error ? err.message : String(err)}`
       setTimeout(() => { loadError.value = null }, 6000)
@@ -878,6 +919,7 @@ function contextMenuSections(): MenuSection[] {
 
   // What Group and Ungroup act on: the selection, if the card is part of it.
   const chosen = selectedIds.value.has(id) ? [...selectedIds.value] : [id]
+  if (chosen.length === 1) items.push({ label: 'Rename', action: () => { useLayerRename().renamingId.value = id } })
   items.push({ label: 'Group', shortcut: accelLabel('CmdOrCtrl+G'), action: () => groupSelection(chosen) })
   if (chosen.some((sid) => schemaStore.nodes.find((n) => n.id === sid)?.kind === 'section')) {
     items.push({ label: 'Ungroup', shortcut: accelLabel('CmdOrCtrl+Shift+G'), action: () => schemaStore.ungroup(chosen) })
@@ -958,7 +1000,7 @@ function contextMenuSections(): MenuSection[] {
       label: 'Delete',
       shortcut: accelLabel('Backspace'),
       danger: true,
-      action: () => deletion.request(chosen, inDocumentView.value || !!cm.fromList),
+      action: () => deletion.request(chosen),
     },
   )
 
@@ -1031,18 +1073,7 @@ async function doExportNodes(nodeIds: string[]) {
     exportedNodes.push(n)
   }
   const bundle = { version: 1, exportedAt: new Date().toISOString(), nodes: exportedNodes }
-  const json = JSON.stringify(bundle, null, 2)
-  const filename = toExport.length === 1 ? `${toExport[0].name}.sql.garden.json` : 'canvas_nodes.sql.garden.json'
-  if (IS_DESKTOP) {
-    const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
-    await SaveFileWithDialog(filename, json)
-  } else {
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url; a.download = filename
-    document.body.appendChild(a); a.click(); document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 150)
-  }
+  await saveBundle(toExport.length === 1 ? `${toExport[0].name}.sql.garden.json` : 'canvas_nodes.sql.garden.json', bundle)
 }
 
 async function exportCanvasTab(canvasId: string) {
@@ -1060,18 +1091,7 @@ async function exportCanvasTab(canvasId: string) {
     exportedNodes.push(n)
   }
   const bundle = { version: 1, exportedAt: new Date().toISOString(), nodes: exportedNodes }
-  const json = JSON.stringify(bundle, null, 2)
-  const filename = `${canvas.name}.sql.garden.json`
-  if (IS_DESKTOP) {
-    const { SaveFileWithDialog } = await import('../bindings/sql.garden/app')
-    await SaveFileWithDialog(filename, json)
-  } else {
-    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    const a = document.createElement('a')
-    a.href = url; a.download = filename
-    document.body.appendChild(a); a.click(); document.body.removeChild(a)
-    setTimeout(() => URL.revokeObjectURL(url), 150)
-  }
+  await saveBundle(`${canvas.name}.sql.garden.json`, bundle)
 }
 
 async function onNodeImportFile(e: Event) {
@@ -1081,7 +1101,7 @@ async function onNodeImportFile(e: Event) {
   if (!file) return
   try {
     const text = await file.text()
-    await reviewAndImport(file.name, parseBundle(text))
+    await reviewAndImport(file.name, parseBundle(text), bundleTabs(text))
   } catch (err) {
     loadError.value = `Node import failed: ${err instanceof Error ? err.message : String(err)}`
     setTimeout(() => { loadError.value = null }, 6000)
@@ -1093,22 +1113,31 @@ const pendingReview = ref<{ source: string; nodes: BundleNode[]; done: (ok: bool
 let reviews: Promise<unknown> = Promise.resolve()
 
 /** Shows the code in nodes, and imports them if the user accepts. One at a time. */
-function reviewAndImport(source: string, nodes: BundleNode[]): Promise<void> {
-  if (!nodes.length) return Promise.reject(new Error('The file has no cards in it'))
+function reviewAndImport(source: string, nodes: BundleNode[], tabs: unknown[] = []): Promise<void> {
+  if (!nodes.length && !tabs.length) return Promise.reject(new Error('The file has no cards in it'))
   const next = reviews.then(async () => {
-    const ok = await new Promise<boolean>((done) => { pendingReview.value = { source, nodes, done } })
+    // The SQL in a tab's panes is reviewed with the cards'.
+    const reviewed = [...nodes, ...cleanNodes(exploreCode(tabs))]
+    let ok = true
+    if (reviewed.length) ok = await new Promise<boolean>((done) => { pendingReview.value = { source, nodes: reviewed, done } })
     pendingReview.value = null
-    if (ok) await importNodeBundle(nodes)
+    if (!ok) return
+    const ids = await importNodeBundle(nodes)
+    if (tabs.length && showExplore.value) {
+      explore.importTabs(tabs, ids)
+      openExplore()
+    }
   })
   reviews = next.catch(() => {})
   return next
 }
 
-async function importNodeBundle(rawNodes: BundleNode[]) {
-  if (!rawNodes.length) return
+/** Adds a bundle's cards, and returns the new id of each. */
+async function importNodeBundle(rawNodes: BundleNode[]): Promise<Record<string, string>> {
+  const idMap: Record<string, string> = {}
+  if (!rawNodes.length) return idMap
   schemaStore.snapshot()
 
-  const idMap: Record<string, string> = {}
   // Cards that bring their own rows create a table, replacing any of the same
   // name, so those also avoid the tables on other canvases. (A pasted card has
   // no rows and keeps using the table it names.) DuckDB names ignore case.
@@ -1227,6 +1256,7 @@ async function importNodeBundle(rawNodes: BundleNode[]) {
       }
     }
   }
+  return idMap
 }
 
 async function confirmPackImport() {
@@ -1857,7 +1887,7 @@ const commands: Record<string, () => void> = {
   'undo':            () => { if (editableFocus()) document.execCommand('undo'); else stepHistory('undo') },
   'redo':            () => { if (editableFocus()) document.execCommand('redo'); else stepHistory('redo') },
   'duplicate':       () => { if (!editableFocus()) duplicateSelection() },
-  'delete':          () => { if (editableFocus()) document.execCommand('delete'); else deletion.request(selectedIds.value, inDocumentView.value) },
+  'delete':          () => { if (editableFocus()) document.execCommand('delete'); else deletion.request(selectedIds.value) },
   'group':           () => { if (!editableFocus()) groupSelection() },
   'ungroup':         () => { if (!editableFocus()) schemaStore.ungroup(selectedIds.value) },
   'find-node':       () => { closeContextMenu(); showPalette.value = !showPalette.value },
@@ -1983,7 +2013,7 @@ function onGlobalKey(e: KeyboardEvent) {
     if (e.key === 'Escape') { selectedIds.value = new Set(); return }
     if ((e.key === 'Delete' || e.key === 'Backspace') && selectedIds.value.size) {
       e.preventDefault()
-      deletion.request(selectedIds.value, true)
+      deletion.request(selectedIds.value)
       return
     }
   }
@@ -2375,6 +2405,8 @@ onUnmounted(async () => {
       @explore="openExplore"
       @explore-add="explore.addTab()"
       @explore-remove="onExploreRemove"
+      @explore-duplicate="onExploreDuplicate"
+      @explore-export="exportExploreTab"
       @explore-rename="explore.renameTab"
       @switch="onTabSwitch"
       @add="onTabAdd"

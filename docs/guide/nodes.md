@@ -123,11 +123,11 @@ Right-click any node to open its context menu (available actions depend on the n
 - **Export node…:** Save the selected node(s) as a `.sql.garden.json` bundle.
 - **Delete** (`Backspace`): Remove what's selected. See [deleting and undo](#deleting-and-undo).
 
-Double-click a node's title to rename it, or click the header color swatch to set its accent color. To export data as CSV, TSV, JSON, or Markdown, use a query node's **Results** tab or a chart node's **Export** menu.
+Double-click a node's title or its row in Layers to rename it (also **Rename** in the Layers menu), or click the header color swatch to set its accent color. To export data as CSV, TSV, JSON, or Markdown, use a query node's **Results** tab or a chart node's **Export** menu.
 
 ## Deleting and undo
 
-Deleting one card from the canvas happens at once. sql.garden asks first when you delete several, a table, or anything from Document view or from the Layers menu, and **Enter** confirms. Deleting a table also drops its data. Removing a saved connection, or loading a sample over your canvases, asks too, and can't be undone.
+Every delete takes two steps. A card's own button turns into **Delete?**; click it again or press **Enter**, or press **Escape** to keep the card. Deleting from the keyboard or a menu asks in a dialog, where **Enter** confirms. Deleting a table also drops its data. Removing a saved connection, or loading a sample over your canvases, asks too, and can't be undone.
 
 **⌘Z** / **Ctrl+Z** undoes and **⇧⌘Z** / **Ctrl+Shift+Z** redoes, across the whole app: adding, deleting, moving, resizing, grouping, renaming, recolouring and collapsing cards, and adding, duplicating, renaming and closing canvas tabs, as well as closing Explore tabs. If the change was on another canvas, undo takes you there. While you're typing in an editor, undo applies to the text.
 

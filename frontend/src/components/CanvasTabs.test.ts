@@ -56,3 +56,16 @@ describe('closing a tab', () => {
     w.unmount()
   })
 })
+
+describe('Explore tab menu', () => {
+  it('has what a canvas tab has', async () => {
+    const w = mount(CanvasTabs, { attachTo: document.body, props: { canvases, activeId: 'a', explore: [{ id: 'x', name: 'X' }, { id: 'y', name: 'Y' }] } as any })
+    for (const [item, event] of [['Duplicate', 'exploreDuplicate'], ['Export', 'exploreExport']]) {
+      await w.findAll('.explore-tab')[1].trigger('contextmenu')
+      menuItem(item)!.click()
+      expect(w.emitted(event)).toEqual([['y']])
+      await nextTick()
+    }
+    w.unmount()
+  })
+})

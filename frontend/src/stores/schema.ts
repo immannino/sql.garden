@@ -815,6 +815,7 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   function setName(id: string, name: string) {
+    for (const chart of nodes.value) if (chart.kind === 'chart' && chart.sourceId === id) chart.sourceId = name
     const n = nodes.value.find((n) => n.id === id)
     if (!n) return
     n.id = name

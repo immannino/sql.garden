@@ -1,6 +1,5 @@
-// Deleting cards from the keyboard and menus. One card on the canvas goes at
-// once (undo brings it back); more, a table, or anything from the document or
-// its list asks first.
+// Deleting cards from the keyboard and menus, which always asks first. A card's
+// own delete button asks in place.
 
 import { ref } from 'vue'
 import { useSchemaStore } from '../stores/schema'
@@ -26,15 +25,13 @@ export function useDeleteCards() {
     selectedIds.value = new Set()
   }
 
-  /** `ask`: confirm even one card. */
-  function request(ids: Iterable<string>, ask = false) {
+  function request(ids: Iterable<string>) {
     if (pending.value) return
     const chosen = new Set(ids)
     const cards = schemaStore.nodes.filter((n) => chosen.has(n.id))
     if (!cards.length) return
     const tables = cards.filter((n) => n.kind === 'table').length
     const found = cards.map((n) => n.id)
-    if (!ask && cards.length === 1 && !tables) return remove(found)
     pending.value = {
       ids: found,
       title: cards.length === 1 ? `Delete ${cards[0].name}?` : `Delete ${cards.length} items?`,

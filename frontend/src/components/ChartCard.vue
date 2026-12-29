@@ -98,6 +98,7 @@ function onDeleteClick(e: MouseEvent) {
   e.stopPropagation()
   if (!deleteConfirm.value) {
     deleteConfirm.value = true
+    ;(e?.currentTarget as HTMLElement | null)?.focus()
     deleteTimer = setTimeout(() => { deleteConfirm.value = false }, 3000)
   } else {
     if (deleteTimer) clearTimeout(deleteTimer)
@@ -1094,6 +1095,7 @@ onUnmounted(() => {
         :class="{ confirming: deleteConfirm }"
         :title="deleteConfirm ? 'Click again to confirm' : 'Delete chart'"
         @mousedown.stop
+        @keydown.escape.stop="deleteConfirm = false"
         @click.stop="onDeleteClick"
       >
         <span v-if="deleteConfirm" class="confirm-label">Delete?</span>

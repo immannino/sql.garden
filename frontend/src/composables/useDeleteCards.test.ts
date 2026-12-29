@@ -18,16 +18,16 @@ describe('useDeleteCards', () => {
     return store
   }
 
-  it('deletes a single card at once, unless asked to check', () => {
+  it('asks about one card too, and cancelling keeps it', () => {
     const store = seed()
     const d = useDeleteCards()
-    d.request(['a'])
-    expect(d.pending.value).toBeNull()
-    expect(store.nodes.map((n) => n.id)).toEqual(['b', 't'])
-    d.request(['b'], true)
+    d.request(['b'])
     expect(d.pending.value?.title).toBe('Delete b?')
     d.cancel()
-    expect(store.nodes).toHaveLength(2)
+    expect(store.nodes).toHaveLength(3)
+    d.request(['b'])
+    d.confirm()
+    expect(store.nodes.map((n) => n.id)).toEqual(['a', 't'])
   })
 
   it('asks before deleting several, or a table, and says what undo cannot bring back', () => {
