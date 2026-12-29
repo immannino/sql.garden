@@ -2,7 +2,8 @@
 // The blocks of one level of the outline: the whole document, or what's in a
 // section. Each can be dragged by its handle, with room to insert between.
 import { computed, inject, nextTick, ref } from 'vue'
-import { COLUMNS, rowsOf, sideOf } from '../../lib/tileRows'
+import { dropLine } from '../../lib/dropLine'
+import { COLUMNS, MAX_IN_ROW, rowsOf, sideOf } from '../../lib/tileRows'
 import DocumentNoteBlock from './DocumentNoteBlock.vue'
 import DocumentQueryBlock from './DocumentQueryBlock.vue'
 import DocumentChartBlock from './DocumentChartBlock.vue'
@@ -23,7 +24,7 @@ const props = defineProps<{
 }>()
 
 const ctx = inject(documentContext)!
-const { highlightedId, skippedWriteIds, dragId, dropAt, dropSide, view, draftWidths, editing } = ctx
+const { highlightedId, skippedWriteIds, dragId, dropAt, dropSide, view, draftWidths, editing, column } = ctx
 const schemaStore = useSchemaStore()
 const { selectedIds, selectNode } = useSelection()
 
@@ -81,12 +82,14 @@ function onDragOver(e: DragEvent, i: number) {
   if (node.id === dragId.value) { dropAt.value = null; return }
   const el = e.currentTarget as HTMLElement
   const rect = el.getBoundingClientRect()
-  const side = sideOf(rect, e.clientX, e.clientY)
-  // The edges of a block put the card beside it, among its own section's cards.
-  if (view.value && node.kind !== 'section' && (side === 'left' || side === 'right')
+  // Among its own section's cards in a named view, a card can go to any side.
+  if (view.value && column.value && node.kind !== 'section'
     && props.items.some((other) => other.node.id === dragId.value && other.node.kind !== 'section')) {
+    const side = sideOf(rect, e.clientX, e.clientY)
+    const row = rows.value.find((r) => r.some((c) => c.item.node.id === node.id))!
+    const full = (side === 'left' || side === 'right') && row.length >= MAX_IN_ROW && !idsOf(row).includes(dragId.value)
     dropAt.value = null
-    dropSide.value = { id: node.id, side }
+    dropSide.value = full ? null : { id: node.id, side, line: dropLine(el, side, column.value, side === 'left' || side === 'right' ? 28 : 16) }
     return
   }
   if (e.clientY < rect.top + rect.height / 2) dropAt.value = spot(i)
@@ -183,7 +186,7 @@ function isOtherCard(n: CanvasNode): boolean {
       <div
         v-else
         class="doc-item doc-block-wrap"
-        :class="[{ highlighted: highlightedId === node.id, dragging: dragId === node.id, picked: selectedIds.has(node.id) }, dropSide?.id === node.id ? `drop-${dropSide.side}` : '']"
+        :class="{ highlighted: highlightedId === node.id, dragging: dragId === node.id, picked: selectedIds.has(node.id) }"
         :style="row.length > 1 ? { gridColumn: `span ${spanOf(row, node.id)}` } : undefined"
         @dragover.capture="onDragOver($event, i)"
         @pointerdown.capture="pick(node.id, $event)"
@@ -256,8 +259,6 @@ function isOtherCard(n: CanvasNode): boolean {
 .doc-items { display: flex; flex-direction: column; container-type: inline-size; }
 .doc-row { display: grid; gap: 28px; align-items: start; }
 .doc-row > .doc-item { min-width: 0; }
-.doc-item.drop-left { box-shadow: -4px 0 0 var(--accent); }
-.doc-item.drop-right { box-shadow: 4px 0 0 var(--accent); }
 .row-resize { position: absolute; top: 0; bottom: 0; right: -17px; width: 6px; border-radius: 3px; cursor: col-resize; touch-action: none; }
 .row-resize:hover, .row-resize:focus-visible { background: var(--accent); opacity: 0.5; }
 @container (max-width: 560px) {

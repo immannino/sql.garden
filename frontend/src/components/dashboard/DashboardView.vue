@@ -10,6 +10,8 @@ import { useChartPanel } from '../../composables/useChartPanel'
 import ViewTitle from '../ViewTitle.vue'
 import ExploreFilterBar from '../explore/ExploreFilterBar.vue'
 import DashboardTile from './DashboardTile.vue'
+import DropLine from '../DropLine.vue'
+import { dropLine, type DropLine as Line } from '../../lib/dropLine'
 import { useAppReady } from '../../composables/useAppReady'
 import { useCardRun } from '../../composables/useCardRun'
 import type { ChartResult } from '../../composables/useChartResults'
@@ -143,7 +145,9 @@ const spanOf = (n: CanvasNode) =>
 const columnsOf = (row: CanvasNode[]) => Math.max(COLUMNS, row.reduce((sum, n) => sum + spanOf(n), 0))
 
 const dragging = ref<string | null>(null)
-const over = ref<{ id: string; side: Side } | null>(null)
+/** What letting go now would do, and the line that shows it. */
+const over = ref<{ id: string; side: Side; line: Line } | null>(null)
+const rowsEl = ref<HTMLElement | null>(null)
 
 function onDragStart(e: DragEvent, id: string) {
   dragging.value = id
@@ -161,12 +165,21 @@ function onDragOver(e: DragEvent, target: CanvasNode) {
   const id = dragging.value
   if (!id) return
   e.preventDefault()
+  const tile = e.currentTarget as HTMLElement
   const moving = cards.value.find((n) => n.id === id)
-  let side = sideOf((e.currentTarget as HTMLElement).getBoundingClientRect(), e.clientX, e.clientY)
+  let side = sideOf(tile.getBoundingClientRect(), e.clientX, e.clientY)
   const whole = moving?.kind === 'section' || target.kind === 'section'
   if (whole) side = side === 'above' || side === 'left' ? 'above' : 'below'
   const allowed = id !== target.id && (whole || sections.value.get(id) === sections.value.get(target.id))
-  over.value = allowed ? { id: target.id, side } : null
+  // A full row takes no more, so no line is offered there.
+  const fits = allowed && (whole || !!placeBeside(rows.value.map((row) => row.map((n) => n.id)), {}, id, target.id, side))
+  over.value = fits && rowsEl.value ? { id: target.id, side, line: dropLine(tile, side, rowsEl.value, 12) } : null
+}
+
+/** Outside the dashboard, letting go does nothing, so the line goes. */
+function onDragLeave(e: DragEvent) {
+  const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  if (e.clientX <= box.left || e.clientX >= box.right || e.clientY <= box.top || e.clientY >= box.bottom) over.value = null
 }
 
 function onDrop() {
@@ -242,20 +255,20 @@ defineExpose({ focusNode, runAllInOrder })
       @reset="onFilters"
     />
 
-    <div class="dash-scroll">
+    <div class="dash-scroll" @dragover="dragging && $event.preventDefault()" @dragleave="onDragLeave" @drop.prevent="onDrop">
       <p v-if="!cards.length" class="dash-empty">Nothing on this dashboard yet. Switch to Edit and tick cards under “Cards”.</p>
-      <div class="dash-rows" :class="{ editing }" @dragend="onDragEnd">
+      <div ref="rowsEl" class="dash-rows" :class="{ editing }" @dragend="onDragEnd">
+        <DropLine v-if="over" :line="over.line" />
         <div v-for="row in rows" :key="row[0].id" class="dash-row" data-row :style="{ gridTemplateColumns: `repeat(${columnsOf(row)}, minmax(0, 1fr))` }">
           <section
             v-for="(n, i) in row"
             :key="n.id"
             class="dash-tile"
-            :class="[{ heading: n.kind === 'section', selected: selectedIds.has(n.id) }, over?.id === n.id ? `drop-${over.side}` : '']"
+            :class="{ heading: n.kind === 'section', selected: selectedIds.has(n.id), dragging: dragging === n.id }"
             :style="{ gridColumn: `span ${spanOf(n)}` }"
             :data-doc-node-id="n.id"
             @click="selectNode(n.id, false)"
             @dragover="onDragOver($event, n)"
-            @drop.prevent="onDrop"
           >
             <header :draggable="editing" @dragstart="onDragStart($event, n.id)">
               <span class="dash-dot" :style="{ background: n.color }" />
@@ -302,14 +315,11 @@ defineExpose({ focusNode, runAllInOrder })
 .dashboard-view :deep(.pane-btn:disabled) { opacity: 0.45; cursor: default; }
 .dash-scroll { flex: 1; overflow: auto; padding: 16px 20px; container-type: inline-size; }
 .dash-empty { margin: 40px auto; max-width: 420px; text-align: center; font-size: 13px; color: var(--text-muted); }
-.dash-rows { display: flex; flex-direction: column; gap: 12px; }
+.dash-rows { position: relative; display: flex; flex-direction: column; gap: 12px; }
 .dash-row { display: grid; gap: 12px; align-items: stretch; }
 .dash-tile { position: relative; min-width: 0; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-1); overflow: hidden; }
 .dash-tile.selected { border-color: var(--accent); }
-.dash-tile.drop-left { box-shadow: inset 4px 0 0 var(--accent); }
-.dash-tile.drop-right { box-shadow: inset -4px 0 0 var(--accent); }
-.dash-tile.drop-above { box-shadow: inset 0 4px 0 var(--accent); }
-.dash-tile.drop-below { box-shadow: inset 0 -4px 0 var(--accent); }
+.dash-tile.dragging { opacity: 0.45; }
 .row-resize { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: col-resize; touch-action: none; }
 .row-resize:hover, .row-resize:focus-visible { background: var(--accent); opacity: 0.5; }
 .dash-tile header { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
