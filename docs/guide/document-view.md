@@ -96,7 +96,7 @@ In a named view, **Cards** lists everything on the canvas with a checkbox each. 
 
 ## Side by side
 
-In a named document, drag a block by its **⠿** handle onto the left or right edge of another to put them in a row of up to four, then drag the line between them to resize. Drop it above or below to give it a row of its own. Blocks stay within their section. **All cards** is always one column.
+In a named document, drag a block by its **⠿** handle onto the left or right edge of another to put them in a row of up to four, then drag the line between them to resize. Drop it above or below to give it a row of its own. While you drag, a line shows where the card will land: upright beside another, or across for a row of its own. Let go once you see it. Blocks stay within their section. **All cards** is always one column.
 
 ## Dashboards
 

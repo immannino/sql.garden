@@ -58,6 +58,7 @@ function onDragOver(e: DragEvent) {
   if (props.disabled || ctx.dragId.value === null) return
   e.preventDefault()
   e.stopPropagation()
+  ctx.dropSide.value = null
   ctx.dropAt.value = props.target
 }
 </script>

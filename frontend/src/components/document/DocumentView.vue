@@ -10,7 +10,9 @@ import EditSwitch from '../EditSwitch.vue'
 import ViewCards from '../ViewCards.vue'
 import { useViewEditing } from '../../composables/useViewEditing'
 import { useRowResize } from '../../composables/useRowResize'
-import { besideOf, placeBeside, rowsOf } from '../../lib/tileRows'
+import { besideOf, placeBeside, rowsOf, type Side } from '../../lib/tileRows'
+import DropLine from '../DropLine.vue'
+import type { DropLine as Line } from '../../lib/dropLine'
 import { useActiveView } from '../../composables/useActiveView'
 import { moveInView, viewCards } from '../../lib/views'
 import { useDocumentPosition } from '../../composables/useDocumentPosition'
@@ -218,7 +220,8 @@ onUnmounted(() => {
 const dragId = ref<string | null>(null)
 const dropAt = ref<OutlineTarget | null>(null)
 
-const dropSide = ref<{ id: string; side: 'left' | 'right' } | null>(null)
+const dropSide = ref<{ id: string; side: Side; line: Line } | null>(null)
+const column = ref<HTMLElement | null>(null)
 const resize = useRowResize((widths) => {
   const v = view.value
   if (v) schemaStore.setViewLayout(v.id, { widths: { ...v.widths, ...widths } })
@@ -232,7 +235,7 @@ function viewRows(v: CanvasView): string[][] {
   return rowsOf(level(outline.value, ''), (c) => beside.has(c.id), (c) => c.group).map((row) => row.map((c) => c.id))
 }
 
-function placeSide(id: string, to: { id: string; side: 'left' | 'right' }) {
+function placeSide(id: string, to: { id: string; side: Side }) {
   const v = view.value
   if (!v) return
   const placed = placeBeside(viewRows(v), v.widths ?? {}, id, to.id, to.side)
@@ -277,6 +280,7 @@ provide(documentContext, {
   dropAt,
   view,
   dropSide,
+  column,
   draftWidths: resize.draft,
   startResize: resize.start,
   nudgeResize: resize.nudge,
@@ -319,7 +323,8 @@ defineExpose({ runAllInOrder, focusNode })
 
 
     <div ref="scrollRef" class="doc-scroll" @scroll.passive="onScroll" @pointerdown.self="clearSelection" @drop.capture="onDrop" @dragover.prevent @dragend="onDragEnd">
-      <div class="doc-column">
+      <div ref="column" class="doc-column">
+        <DropLine v-if="dropSide" :line="dropSide.line" />
         <div v-if="!outline.length" class="doc-empty">
           <h2>Empty document</h2>
           <p>Start a runnable log with a question note, a SQL query, a chart, and a conclusion. Nothing runs until you ask.</p>
@@ -430,6 +435,7 @@ defineExpose({ runAllInOrder, focusNode })
 }
 
 .doc-column {
+  position: relative;
   max-width: 880px;
   margin: 0 auto;
   display: flex;
