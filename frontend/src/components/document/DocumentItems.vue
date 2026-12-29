@@ -23,7 +23,7 @@ const props = defineProps<{
 }>()
 
 const ctx = inject(documentContext)!
-const { highlightedId, skippedWriteIds, dragId, dropAt, dropSide, view, draftWidths } = ctx
+const { highlightedId, skippedWriteIds, dragId, dropAt, dropSide, view, draftWidths, editing } = ctx
 const schemaStore = useSchemaStore()
 const { selectedIds, selectNode } = useSelection()
 
@@ -133,7 +133,8 @@ function isOtherCard(n: CanvasNode): boolean {
 <template>
   <div ref="root" class="doc-items">
     <template v-for="row in rows" :key="row[0].item.node.id">
-      <DocumentInsert :target="spot(row[0].i)" :disabled="frozen" />
+      <DocumentInsert v-if="editing" :target="spot(row[0].i)" :disabled="frozen" />
+      <div v-else class="doc-gap" />
       <div
         data-row
         :class="{ 'doc-row': row.length > 1 }"
@@ -150,6 +151,7 @@ function isOtherCard(n: CanvasNode): boolean {
           @focusin="pick(node.id, $event)"
         >
           <span
+            v-if="editing"
             class="doc-drag"
             draggable="true"
             title="Drag to move this section"
@@ -188,6 +190,7 @@ function isOtherCard(n: CanvasNode): boolean {
         @focusin="pick(node.id, $event)"
       >
         <span
+          v-if="editing"
           class="doc-drag"
           draggable="true"
           title="Drag to move this card"
@@ -228,7 +231,7 @@ function isOtherCard(n: CanvasNode): boolean {
           </div>
         </article>
         <div
-          v-if="row.length > 1 && at < row.length - 1"
+          v-if="editing && row.length > 1 && at < row.length - 1"
           class="row-resize"
           role="separator"
           aria-orientation="vertical"
@@ -244,11 +247,12 @@ function isOtherCard(n: CanvasNode): boolean {
     </template>
       </div>
     </template>
-    <DocumentInsert :target="spot(items.length)" :disabled="frozen" />
+    <DocumentInsert v-if="editing" :target="spot(items.length)" :disabled="frozen" />
   </div>
 </template>
 
 <style scoped>
+.doc-gap { height: 18px; }
 .doc-items { display: flex; flex-direction: column; container-type: inline-size; }
 .doc-row { display: grid; gap: 28px; align-items: start; }
 .doc-row > .doc-item { min-width: 0; }

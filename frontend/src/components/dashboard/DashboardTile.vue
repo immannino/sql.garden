@@ -3,21 +3,27 @@
 // the canvas card's result, unless the dashboard's filters narrow it here.
 import { computed, markRaw, onUnmounted, ref, watch } from 'vue'
 import ChartCard from '../ChartCard.vue'
+import SqlEditor from '../SqlEditor.vue'
+import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import type { ChartResult } from '../../composables/useChartResults'
 import { useChartResults } from '../../composables/useChartResults'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { renderMarkdown } from '../../lib/markdown'
 import { rowCountLabel } from '../../lib/rows'
-import type { CanvasNode, ChartNode } from '../../stores/schema'
+import { useSchemaStore, type CanvasNode, type ChartNode } from '../../stores/schema'
 
 const props = defineProps<{
   node: CanvasNode
+  /** Its SQL or text can be changed here. */
+  editing?: boolean
   /** This dashboard's own result, while a filter applies to the card. */
   filtered?: ChartResult
 }>()
 const emit = defineEmits<{ run: [] }>()
 
 const SHOWN = 200
+const schemaStore = useSchemaStore()
+const { sqlSchema, onServer } = useSchemaCompletions(() => (props.node.kind === 'query' ? props.node.connection : undefined))
 const { results } = useQueryResults()
 const { chartResults } = useChartResults()
 
@@ -60,13 +66,26 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 </script>
 
 <template>
-  <div v-if="node.kind === 'markdown'" class="tile-note" v-html="html" />
+  <textarea
+    v-if="editing && node.kind === 'markdown'"
+    class="tile-note-editor"
+    :aria-label="`Text of ${node.name}`"
+    :value="node.content"
+    @input="schemaStore.updateMarkdownContent(node.id, ($event.target as HTMLTextAreaElement).value, true)"
+    @keydown.stop
+  />
+
+  <div v-else-if="node.kind === 'markdown'" class="tile-note" v-html="html" />
 
   <div v-else-if="node.kind === 'test'" class="tile-test" :class="passed === undefined ? '' : passed ? 'pass' : 'fail'">
     {{ passed === undefined ? 'Not run yet' : passed ? 'Passing' : 'Failing' }}
   </div>
 
-  <div v-else-if="node.kind === 'query'" class="tile-table">
+  <template v-else-if="node.kind === 'query'">
+  <div v-if="editing" class="tile-sql" @keydown.stop>
+    <SqlEditor :key="node.id" :model-value="node.sql" :schema="sqlSchema" :postgres="onServer" @update:model-value="schemaStore.updateQuerySql(node.id, $event)" @run="emit('run')" />
+  </div>
+  <div class="tile-table">
     <pre v-if="result?.error" class="tile-error">{{ result.error }}</pre>
     <p v-else-if="result?.isRunning" class="tile-hint">Running…</p>
     <template v-else-if="result?.columns.length">
@@ -82,6 +101,7 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
     </template>
     <p v-else class="tile-hint">Not run yet. <button type="button" @click="emit('run')">Run</button></p>
   </div>
+  </template>
 
   <div v-else-if="chart" ref="stage" class="tile-chart">
     <pre v-if="result?.error" class="tile-error">{{ result.error }}</pre>
@@ -92,6 +112,8 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 </template>
 
 <style scoped>
+.tile-note-editor { display: block; width: 100%; min-height: 110px; box-sizing: border-box; padding: 10px 14px; font: 12.5px/1.5 var(--font-mono, ui-monospace, monospace); color: var(--text-primary); background: var(--surface-0); border: 0; outline: none; resize: vertical; }
+.tile-sql { height: 120px; overflow: auto; border-bottom: 1px solid var(--border); }
 .tile-note { padding: 10px 14px; font-size: 13px; line-height: 1.55; overflow-wrap: break-word; }
 .tile-note :deep(h1) { font-size: 19px; margin: 0 0 8px; }
 .tile-note :deep(h2) { font-size: 16px; margin: 4px 0 8px; }

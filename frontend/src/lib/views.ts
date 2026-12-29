@@ -54,6 +54,21 @@ export function moveInView(nodes: readonly CanvasNode[], view: CanvasView, ids: 
   return [...rest.slice(0, at), ...block, ...rest.slice(at)]
 }
 
+/**
+ * A view's ids with more ticked, each going in after the nearest card before
+ * it in the canvas's order (`all`) that the view already shows.
+ */
+export function addInOrder(cards: readonly string[], added: readonly string[], all: readonly string[]): string[] {
+  const next = [...cards]
+  const wanted = new Set(added)
+  all.forEach((id, i) => {
+    if (!wanted.has(id) || next.includes(id)) return
+    const before = all.slice(0, i).reverse().find((c) => next.includes(c))
+    next.splice(before === undefined ? 0 : next.indexOf(before) + 1, 0, id)
+  })
+  return next
+}
+
 /** Saved views, keeping only what has the right shape. */
 export function cleanViews(saved: unknown): CanvasView[] {
   return (Array.isArray(saved) ? saved : []).flatMap((v) => {

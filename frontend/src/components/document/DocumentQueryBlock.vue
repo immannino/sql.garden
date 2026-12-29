@@ -228,7 +228,7 @@ onUnmounted(() => {
       </button>
     </header>
 
-    <div v-if="showSql" class="doc-sql-editor">
+    <div v-if="showSql" class="doc-sql-editor" :inert="context?.editing.value === false">
       <SqlEditor
         :model-value="localSql"
         :schema="sqlSchema"

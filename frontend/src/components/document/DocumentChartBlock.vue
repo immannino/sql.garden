@@ -219,7 +219,7 @@ onUnmounted(() => {
       </button>
     </header>
 
-    <div v-if="isInline && showSql && node.chartType !== 'mermaid'" class="doc-sql-editor">
+    <div v-if="isInline && showSql && node.chartType !== 'mermaid'" class="doc-sql-editor" :inert="context?.editing.value === false">
       <SqlEditor
         :model-value="localSql"
         :schema="sqlSchema"

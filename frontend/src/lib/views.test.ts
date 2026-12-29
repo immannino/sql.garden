@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CanvasNode } from '../stores/schema'
-import { cleanViews, moveInView, reportCards, viewCards } from './views'
+import { addInOrder, cleanViews, moveInView, reportCards, viewCards } from './views'
 
 const note = (id: string, y: number, extra = {}) => ({ kind: 'markdown', id, name: id, x: 60, y, w: 200, h: 80, color: '', content: '', ...extra }) as CanvasNode
 const section = { kind: 'section', id: 's', name: 's', x: 40, y: 180, w: 400, h: 300, color: '' } as CanvasNode
@@ -40,5 +40,12 @@ describe('dashboard settings', () => {
     ])
     expect(kept).toEqual({ id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 6 }, beside: ['x'], every: 60 })
     expect(odd).toEqual({ id: 'b', name: 'B', cards: [] })
+  })
+})
+
+describe('ticking cards into a view', () => {
+  it('puts each where the canvas has it, keeping the order already there', () => {
+    expect(addInOrder(['d'], ['a', 'b'], ['a', 'b', 'c', 'd'])).toEqual(['a', 'b', 'd'])
+    expect(addInOrder(['d', 'a'], ['b', 'c'], ['a', 'b', 'c', 'd'])).toEqual(['d', 'a', 'b', 'c'])
   })
 })

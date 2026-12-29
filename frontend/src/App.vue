@@ -19,6 +19,7 @@ import { descendants, sectionMembership } from './lib/sectionGrow'
 import { hiddenIds, hideKey } from './lib/presentation'
 import ViewSwitcher from './components/ViewSwitcher.vue'
 import { useViewRename } from './composables/useViewRename'
+import { setViewEditing } from './composables/useViewEditing'
 import { useActiveView } from './composables/useActiveView'
 import { reportCards } from './lib/views'
 import ConfirmDialog from './components/ConfirmDialog.vue'
@@ -599,6 +600,8 @@ function createView(kind: 'document' | 'dashboard' = 'document') {
     : dashboard ? { beside: packedBeside(taken.flatMap((c) => nodes.find((n) => n.id === c) ?? [])) }
     : { beside: from?.beside, widths: from?.widths }
   const id = schemaStore.createView(uniqueViewName(dashboard ? 'Dashboard' : 'View'), taken, show, { kind: dashboard ? kind : undefined, ...rows })
+  // A new view is there to be arranged.
+  setViewEditing(id, true)
   setActiveCanvasView(id)
   nextTick(() => { useViewRename().renamingViewId.value = id })
 }
