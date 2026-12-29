@@ -31,3 +31,14 @@ describe('views', () => {
       .toEqual([{ id: 'v', name: 'V', cards: ['a'], show: { a: 'sql' } }])
   })
 })
+
+describe('dashboard settings', () => {
+  it('keeps the kind, widths and offered intervals, and drops the rest', () => {
+    const [kept, odd] = cleanViews([
+      { id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 'half', y: 'huge' }, every: 60 },
+      { id: 'b', name: 'B', cards: [], kind: 'slides', every: 1 },
+    ])
+    expect(kept).toEqual({ id: 'a', name: 'A', cards: [], kind: 'dashboard', widths: { x: 'half' }, every: 60 })
+    expect(odd).toEqual({ id: 'b', name: 'B', cards: [] })
+  })
+})
