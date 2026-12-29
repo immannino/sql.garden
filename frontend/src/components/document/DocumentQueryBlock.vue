@@ -401,11 +401,16 @@ onUnmounted(() => {
   background: var(--surface-0);
 }
 
+/* As tall as its rows, up to a cap where the table starts to scroll. */
 .doc-table-wrap {
-  height: 260px;
-  max-height: 360px;
+  max-height: 260px;
   display: flex;
   flex-direction: column;
+}
+.doc-table-wrap :deep(.rt-root),
+.doc-table-wrap :deep(.rt-scroll) {
+  flex: 0 1 auto;
+  height: auto;
 }
 
 .doc-result-meta {
