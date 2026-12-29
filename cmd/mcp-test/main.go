@@ -30,8 +30,11 @@ const (
 	streamURL = "http://127.0.0.1:37421/canvas-stream"
 	healthURL = "http://127.0.0.1:37421/health"
 
-	// sseWait is how long to wait for canvas-stream events after a tool call.
-	sseWait = 350 * time.Millisecond
+	// sseWait is the longest to wait for canvas-stream events after a tool
+	// call, and all of it for a call that sends none. sseQuiet is how long
+	// after the last event the rest are taken to have arrived.
+	sseWait  = 350 * time.Millisecond
+	sseQuiet = 40 * time.Millisecond
 )
 
 // testdataDir resolves to the repo's testdata/ directory regardless of where
@@ -277,9 +280,24 @@ func (r *runner) call(tool string, args map[string]any) (resp string, actions []
 	if err != nil {
 		return
 	}
-	time.Sleep(sseWait)
-	actions = r.buf.since(before)
+	actions = r.buf.settled(before)
 	return
+}
+
+// settled returns the actions since a time, as soon as they stop arriving.
+func (b *actionBuffer) settled(since time.Time) []canvasAction {
+	deadline := time.Now().Add(sseWait)
+	seen, last := 0, time.Now()
+	for {
+		actions := b.since(since)
+		if len(actions) != seen {
+			seen, last = len(actions), time.Now()
+		}
+		if time.Now().After(deadline) || (seen > 0 && time.Since(last) >= sseQuiet) {
+			return actions
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 // findAction returns the first action in the slice with the given type, or nil.
