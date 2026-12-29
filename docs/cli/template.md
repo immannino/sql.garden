@@ -88,7 +88,7 @@ Each `webData` entry specifies:
 ]
 ```
 
-Templates with `views` need the release of sql.garden after 0.13.0.
+Templates with `views` need sql.garden 0.14.0 or later.
 
 - `explore`: Optional Explore tabs the template opens with, up to 8. Each has a `name`, an optional `dashboard` (`true` opens it view-only) and `rows`: lists of `nodeId`s of `query` or `chart` nodes, up to 24 in a tab, shown side by side in each row.
 
