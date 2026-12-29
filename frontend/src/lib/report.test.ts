@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, it, expect } from 'vitest'
 import type { CanvasNode } from '../stores/schema'
-import { buildReport, readingOrder, reportOutline, REPORT_ROW_LIMIT } from './report'
+import { createHash } from 'node:crypto'
+import { buildMarkdown, buildReport, PRINT_SCRIPT, PRINT_SCRIPT_HASH, readingOrder, reportOutline, REPORT_ROW_LIMIT } from './report'
 
 const base = { color: '#000', w: 200, h: 100 }
 const q = (id: string, x: number, y: number, sql = 'SELECT 1') =>
@@ -74,5 +75,44 @@ describe('buildReport', () => {
   it('says when a query has no results yet', () => {
     const out = buildReport({ title: 't', nodes: [q('x', 0, 0)], results: {}, charts: {}, generatedAt: new Date(0) })
     expect(out).toContain('Not run.')
+  })
+})
+
+describe('a view in the report', () => {
+  const note = (id: string) => ({ ...base, kind: 'markdown', id, name: id, x: 0, y: 0, content: id }) as CanvasNode
+  const report = (layout: Parameters<typeof buildReport>[0]['layout'], nodes = [note('a'), note('b'), note('c')]) =>
+    buildReport({ title: 't', nodes, manualOrder: true, results: {}, charts: {}, generatedAt: new Date(0), layout })
+
+  it('keeps cards side by side with their widths', () => {
+    const html = report({ beside: ['b'], widths: { a: 8, b: 4 } })
+    expect(html).toContain('repeat(12, minmax(0, 1fr))')
+    expect(html).toContain('span 8')
+    expect(html).toContain('span 4')
+    expect(html.match(/class="row"/g)).toHaveLength(1)
+  })
+
+  it('leaves SQL out of a dashboard', () => {
+    const query = q('total', 0, 0, 'SELECT 41 + 1')
+    expect(report({ dashboard: true }, [query])).not.toContain('SELECT 41 + 1')
+    expect(report({}, [query])).toContain('SELECT 41 + 1')
+  })
+
+  it('allows only the print script, and only when asked to print', () => {
+    expect(report({})).not.toContain('script')
+    const html = buildReport({ title: 't', nodes: [], results: {}, charts: {}, generatedAt: new Date(0), print: true })
+    expect(html).toContain(`<script>${PRINT_SCRIPT}</script>`)
+    expect(PRINT_SCRIPT_HASH).toBe(`sha256-${createHash('sha256').update(PRINT_SCRIPT).digest('base64')}`)
+    expect(html).toContain(`script-src '${PRINT_SCRIPT_HASH}'`)
+  })
+})
+
+describe('buildMarkdown', () => {
+  it('has the cards given, in their order, with charts named', () => {
+    const chart = { ...base, kind: 'chart', id: 'c', name: 'Trend', x: 0, y: 0, sourceId: 'x', sql: '' } as CanvasNode
+    const md = buildMarkdown('Main: Board', [chart, q('x', 0, 0, 'SELECT 2')], true)
+    expect(md.startsWith('# Main: Board\n')).toBe(true)
+    expect(md.indexOf('## Trend')).toBeLessThan(md.indexOf('## x'))
+    expect(md).toContain('Chart of x.')
+    expect(md).toContain('```sql\nSELECT 2\n```')
   })
 })

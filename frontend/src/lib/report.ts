@@ -3,6 +3,8 @@ import type { CanvasNode, SectionNode } from '../stores/schema'
 import { getNodeCanvasBounds } from './canvasGeometry'
 import { sectionMembership } from './sectionGrow'
 import { hiddenIds } from './presentation'
+import { COLUMNS, rowsOf } from './tileRows'
+import { defaultSpan } from './dashboard'
 
 /**
  * A canvas as one self-contained HTML page: notes, query results, charts
@@ -35,6 +37,10 @@ export interface ReportInput {
   generatedAt: Date
   /** Subtitle line, e.g. the workspace and environment. */
   subtitle?: string
+  /** A named view's rows and widths; a dashboard also leaves out its SQL. */
+  layout?: { beside?: readonly string[]; widths?: Readonly<Record<string, number>>; dashboard?: boolean }
+  /** Ask the browser to print the page once it has loaded. */
+  print?: boolean
 }
 
 /** Rows a results table shows before "showing N of M". */
@@ -158,8 +164,8 @@ function nodeHtml(n: CanvasNode, input: ReportInput): string {
     case 'query': {
       const d = input.results[n.id]
       const code = `<pre><code>${escapeHtml(n.sql)}</code></pre>`
-      if (n.docDisplay === 'sql') return `${title}${code}`
-      const sql = n.docDisplay === 'result' ? '' : `<details><summary>SQL</summary>${code}</details>`
+      if (n.docDisplay === 'sql' && !input.layout?.dashboard) return `${title}${code}`
+      const sql = n.docDisplay === 'result' || input.layout?.dashboard ? '' : `<details><summary>SQL</summary>${code}</details>`
       return `${title}${d ? tableHtml(d) : '<p class="muted">Not run.</p>'}${sql}`
     }
     case 'chart': {
@@ -213,21 +219,48 @@ figure { margin: 8px 0; } figure svg { max-width: 100%; height: auto; }
 .badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 10px; background: #eaeef2; vertical-align: middle; }
 .badge.pass { background: #dafbe1; color: #1a7f37; } .badge.fail { background: #ffebe9; color: #cf222e; }
 footer { margin-top: 48px; color: #8c959f; font-size: 11px; }
-@media print { body { margin: 0; max-width: none; } a { color: inherit; } }
+.row { display: grid; gap: 0 20px; align-items: start; }
+.row > .block { min-width: 0; }
+.row figure > svg { width: 100%; height: auto; }
+body.dashboard { max-width: 1200px; }
+@media print { body, body.dashboard { margin: 0; max-width: none; } a { color: inherit; } th, td { white-space: normal; } }
 `
+
+// The only script a report may run, and only the one asking to print it. The
+// hash is checked against it in report.test.ts.
+export const PRINT_SCRIPT = `addEventListener('load', () => print())`
+export const PRINT_SCRIPT_HASH = 'sha256-W1wZHabYxelUn4otPMd8xQZM9849Adys575EL+fD6Vw='
 
 /** The whole report page. Scripts can't run in it (CSP), whatever the notes or charts contain. */
 export function buildReport(input: ReportInput): string {
   // Sections are nested as they are on the canvas, so what follows an inner
   // one reads as part of the outer one.
-  const render = (items: OutlineItem[], depth: number): string => items.map(({ node, children }) => {
-    if (hidden.has(node.id)) return ''
-    if (node.kind === 'section') {
-      const level = Math.min(2 + depth, 4)
-      return `<section><h${level}>${escapeHtml(node.name)}</h${level}>\n${render(children, depth + 1)}</section>`
-    }
+  const layout = input.layout
+  const beside = new Set(layout?.beside)
+  const block = (node: CanvasNode, style = '') => {
     const html = nodeHtml(node, input)
-    return html ? `<div class="block">${html}</div>` : ''
+    return html ? `<div class="block"${style}>${html}</div>` : ''
+  }
+  const spanOf = (node: CanvasNode, inRow: number) =>
+    layout?.widths?.[node.id] ?? (layout?.dashboard ? defaultSpan(node) : Math.floor(COLUMNS / inRow))
+  /** Cards sharing a row, in columns of twelve; a dashboard tile keeps its width alone too. */
+  const renderRow = (row: OutlineItem[]): string => {
+    const nodes = row.map((i) => i.node)
+    const spans = nodes.map((n) => spanOf(n, nodes.length))
+    if (nodes.length === 1 && (!layout?.dashboard || spans[0] >= COLUMNS)) return block(nodes[0])
+    const columns = Math.max(COLUMNS, spans.reduce((a, b) => a + b, 0))
+    const cells = nodes.map((n, i) => block(n, ` style="grid-column: span ${spans[i]}"`)).join('\n')
+    return cells.trim() ? `<div class="row" style="grid-template-columns: repeat(${columns}, minmax(0, 1fr))">${cells}</div>` : ''
+  }
+  const render = (items: OutlineItem[], depth: number): string => rowsOf(
+    items.filter((i) => !hidden.has(i.node.id)),
+    (i) => beside.has(i.node.id),
+    (i) => (i.node.kind === 'section' ? null : ''),
+  ).map((row) => {
+    const { node, children } = row[0]
+    if (node.kind !== 'section') return renderRow(row)
+    const level = Math.min(2 + depth, 4)
+    return `<section><h${level}>${escapeHtml(node.name)}</h${level}>\n${render(children, depth + 1)}</section>`
   }).filter(Boolean).join('\n')
   const hidden = hiddenIds(input.nodes, 'document')
   const sections = render(outlineTree(input.nodes, input.manualOrder), 0)
@@ -236,12 +269,12 @@ export function buildReport(input: ReportInput): string {
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; font-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; font-src data:${input.print ? `; script-src '${PRINT_SCRIPT_HASH}'` : ''}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(input.title)}</title>
 <style>${STYLE}</style>
-</head>
-<body>
+${input.print ? `<script>${PRINT_SCRIPT}</script>\n` : ''}</head>
+<body${layout?.dashboard ? ' class="dashboard"' : ''}>
 <header><h1>${escapeHtml(input.title)}</h1><p>${input.subtitle ? `${escapeHtml(input.subtitle)} · ` : ''}${escapeHtml(when)}</p></header>
 <main>
 ${sections}
@@ -250,4 +283,34 @@ ${sections}
 </body>
 </html>
 `
+}
+
+/** The cards as Markdown: notes and SQL, without results. */
+export function buildMarkdown(title: string, nodes: readonly CanvasNode[], manualOrder = false): string {
+  const hidden = hiddenIds(nodes, 'document')
+  const byId = new Map(nodes.map((n) => [n.id, n]))
+  const fence = (sql: string) => `\`\`\`sql\n${sql}\n\`\`\``
+  const cell = (v: string) => v.replace(/\|/g, '\\|')
+  const parts: string[] = []
+  const walk = (items: OutlineItem[], depth: number) => {
+    for (const { node, children } of items) {
+      if (hidden.has(node.id)) continue
+      const heading = `${'#'.repeat(Math.min(2 + depth, 4))} ${node.name}`
+      if (node.kind === 'section') {
+        parts.push(heading)
+        walk(children, depth + 1)
+      } else if (node.kind === 'markdown') parts.push(`${heading}\n\n${node.content}`)
+      else if (node.kind === 'query') parts.push(`${heading}\n\n${fence(node.sql)}`)
+      else if (node.kind === 'test') parts.push(`${heading}\n\nTest:\n\n${fence(node.sql)}`)
+      else if (node.kind === 'chart') {
+        const source = node.sourceId ? byId.get(node.sourceId) : undefined
+        parts.push(`${heading}\n\n${source ? `Chart of ${source.name}.` : node.sql.trim() ? `Chart of:\n\n${fence(node.sql)}` : 'Chart.'}`)
+      } else if (node.kind === 'table') {
+        const rows = node.columns.map((c) => `| ${cell(c.name)} | ${cell(c.type)} |`).join('\n')
+        parts.push(`${heading}\n\n| Column | Type |\n| --- | --- |${rows ? `\n${rows}` : ''}`)
+      }
+    }
+  }
+  walk(outlineTree(nodes, manualOrder), 0)
+  return `# ${title}\n\n${parts.join('\n\n')}\n`
 }

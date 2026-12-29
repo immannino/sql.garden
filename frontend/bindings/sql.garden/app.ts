@@ -534,6 +534,15 @@ export function OpenWorkspacePath(dir: string): $CancellablePromise<$models.Work
 }
 
 /**
+ * PrintReport opens an exported report in the default browser, which shows its
+ * print dialog so it can be saved as a PDF. Not for templates: a browser would
+ * load the remote images their notes may link to.
+ */
+export function PrintReport(html: string): $CancellablePromise<void> {
+    return $Call.ByID(2348320986, html);
+}
+
+/**
  * Query executes a SELECT and returns typed rows.
  */
 export function Query(query: string): $CancellablePromise<$models.QueryResult> {

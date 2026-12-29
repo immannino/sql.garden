@@ -95,7 +95,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, 
           <span class="view-name">New dashboard…</span>
         </button>
       </div>
-      <ViewMenu v-if="menu" v-bind="menu" @rename="(id) => act(() => emit('rename', id))" @duplicate="(id) => act(() => emit('duplicate', id))" @close="closeMenu" />
+      <ViewMenu v-if="menu" v-bind="menu" @rename="(id) => act(() => emit('rename', id))" @duplicate="(id) => act(() => emit('duplicate', id))" @export="open = false" @close="closeMenu" />
     </template>
   </div>
 </template>
