@@ -35,7 +35,10 @@ function resizeTextarea() {
   el.style.height = `${Math.max(96, el.scrollHeight)}px`
 }
 
+const reading = computed(() => context?.editing.value === false)
+
 function enterEdit() {
+  if (reading.value) return
   isEditing.value = true
   nextTick(() => {
     resizeTextarea()
@@ -133,7 +136,7 @@ onUnmounted(() => {
     </div>
 
     <textarea
-      v-if="isEditing"
+      v-if="isEditing && !reading"
       ref="textareaRef"
       v-model="localContent"
       class="doc-note-editor"
@@ -145,7 +148,7 @@ onUnmounted(() => {
       v-else
       class="doc-note-prose"
       @dblclick="enterEdit"
-      v-html="rendered || '<p class=&quot;doc-note-empty&quot;>Double-click to write a note…</p>'"
+      v-html="rendered || (reading ? '' : '<p class=&quot;doc-note-empty&quot;>Double-click to write a note…</p>')"
     />
   </article>
 </template>

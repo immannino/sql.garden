@@ -3,6 +3,10 @@
 // their query variables and a timer that re-runs the reads.
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import AppSelect from '../AppSelect.vue'
+import EditSwitch from '../EditSwitch.vue'
+import ViewCards from '../ViewCards.vue'
+import { useViewEditing } from '../../composables/useViewEditing'
+import { useChartPanel } from '../../composables/useChartPanel'
 import ViewTitle from '../ViewTitle.vue'
 import ExploreFilterBar from '../explore/ExploreFilterBar.vue'
 import DashboardTile from './DashboardTile.vue'
@@ -36,6 +40,8 @@ const { queryPreview } = useDuckDB()
 const { isAppReady } = useAppReady()
 const { selectedIds, selectNode } = useSelection()
 
+const editing = useViewEditing(() => props.view.id, false)
+const { openPanel } = useChartPanel()
 const titleRef = ref<InstanceType<typeof ViewTitle> | null>(null)
 const canvasName = computed(() => schemaStore.canvases.find((c) => c.id === schemaStore.activeCanvasId)?.name ?? 'Canvas')
 
@@ -47,7 +53,6 @@ const outlined = computed(() => {
 })
 const cards = computed(() => outlined.value.map((e) => e.node))
 const sections = computed(() => new Map(outlined.value.map((e) => [e.node.id, e.section])))
-const addable = computed(() => schemaStore.nodes.filter((n) => ON_DASHBOARD.has(n.kind) && !props.view.cards.includes(n.id)))
 
 const rows = computed(() => {
   const beside = new Set(props.view.beside)
@@ -189,11 +194,11 @@ function remove(id: string) {
   schemaStore.setViewCards(props.view.id, props.view.cards.filter((c) => c !== id))
 }
 
-function add(e: Event) {
-  const select = e.target as HTMLSelectElement
-  if (select.value) schemaStore.setViewCards(props.view.id, [...props.view.cards, select.value])
-  select.value = ''
-}
+// A filtered result belongs to the SQL it came from.
+watch(() => cards.value.map((n) => sourceOf(n)?.sql), (now, before) => {
+  if (!before || now.length !== before.length) return
+  now.forEach((sql, i) => { if (sql !== before[i]) delete filtered[cards.value[i].id] })
+})
 
 const root = ref<HTMLElement | null>(null)
 function focusNode(id: string) {
@@ -216,10 +221,8 @@ defineExpose({ focusNode, runAllInOrder })
     <div class="dash-topbar" @contextmenu="titleRef?.openMenu($event)">
       <ViewTitle ref="titleRef" :canvas-name="canvasName" :view="view" @duplicate="emit('duplicate', $event)" />
       <span class="dash-spacer" />
-      <AppSelect v-if="addable.length" class="dash-add" aria-label="Add a card to this dashboard" value="" @change="add">
-        <option value="">Add card…</option>
-        <option v-for="n in addable" :key="n.id" :value="n.id">{{ n.name }} ({{ n.kind === 'markdown' ? 'note' : n.kind }})</option>
-      </AppSelect>
+      <EditSwitch v-model="editing" />
+      <ViewCards v-if="editing" :view="view" :allows="ON_DASHBOARD" />
       <label class="dash-every">Refresh
         <AppSelect :value="view.every ?? 0" aria-label="Refresh every" @change="schemaStore.setViewEvery(view.id, Number(($event.target as HTMLSelectElement).value))">
           <option v-for="s in REFRESH_SECONDS" :key="s" :value="s">{{ s === 0 ? 'Off' : s < 60 ? `${s}s` : `${s / 60}m` }}</option>
@@ -240,8 +243,8 @@ defineExpose({ focusNode, runAllInOrder })
     />
 
     <div class="dash-scroll">
-      <p v-if="!cards.length" class="dash-empty">Nothing on this dashboard yet. Add a card with “Add card…”, or with the eye beside it in Layers.</p>
-      <div class="dash-rows" @dragend="onDragEnd">
+      <p v-if="!cards.length" class="dash-empty">Nothing on this dashboard yet. Switch to Edit and tick cards under “Cards”.</p>
+      <div class="dash-rows" :class="{ editing }" @dragend="onDragEnd">
         <div v-for="row in rows" :key="row[0].id" class="dash-row" data-row :style="{ gridTemplateColumns: `repeat(${columnsOf(row)}, minmax(0, 1fr))` }">
           <section
             v-for="(n, i) in row"
@@ -254,18 +257,19 @@ defineExpose({ focusNode, runAllInOrder })
             @dragover="onDragOver($event, n)"
             @drop.prevent="onDrop"
           >
-            <header draggable="true" @dragstart="onDragStart($event, n.id)">
+            <header :draggable="editing" @dragstart="onDragStart($event, n.id)">
               <span class="dash-dot" :style="{ background: n.color }" />
               <h3>{{ n.name }}</h3>
               <span class="dash-spacer" />
               <span class="dash-tools">
                 <button v-if="n.kind === 'query' || n.kind === 'chart' || n.kind === 'test'" type="button" title="Run" aria-label="Run" @click.stop="runCard(n, true)">▶</button>
-                <button type="button" title="Remove from this dashboard" aria-label="Remove from this dashboard" @click.stop="remove(n.id)">✕</button>
+                <button v-if="editing && n.kind === 'chart'" type="button" title="Edit chart" @click.stop="openPanel(n.id)">Edit chart</button>
+                <button v-if="editing" type="button" title="Remove from this dashboard" aria-label="Remove from this dashboard" @click.stop="remove(n.id)">✕</button>
               </span>
             </header>
-            <DashboardTile v-if="n.kind !== 'section'" :node="n" :filtered="filtered[n.id]" @run="runCard(n, true)" />
+            <DashboardTile v-if="n.kind !== 'section'" :node="n" :editing="editing" :filtered="filtered[n.id]" @run="runCard(n, true)" />
             <div
-              v-if="n.kind !== 'section'"
+              v-if="editing && n.kind !== 'section'"
               class="row-resize"
               role="separator"
               aria-orientation="vertical"
@@ -308,7 +312,8 @@ defineExpose({ focusNode, runAllInOrder })
 .dash-tile.drop-below { box-shadow: inset 0 -4px 0 var(--accent); }
 .row-resize { position: absolute; top: 0; bottom: 0; right: 0; width: 6px; cursor: col-resize; touch-action: none; }
 .row-resize:hover, .row-resize:focus-visible { background: var(--accent); opacity: 0.5; }
-.dash-tile header { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-bottom: 1px solid var(--border); cursor: grab; }
+.dash-tile header { display: flex; align-items: center; gap: 7px; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.editing .dash-tile header { cursor: grab; }
 .dash-tile.heading { border: 0; border-radius: 0; background: none; border-bottom: 1px solid var(--border); }
 .dash-tile.heading header { border: 0; padding: 6px 2px; }
 .dash-tile.heading h3 { font-size: 15px; }

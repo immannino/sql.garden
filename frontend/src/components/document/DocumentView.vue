@@ -6,6 +6,9 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 
 import DocumentItems from './DocumentItems.vue'
 import { documentContext, type InsertKind } from './context'
 import ViewTitle from '../ViewTitle.vue'
+import EditSwitch from '../EditSwitch.vue'
+import ViewCards from '../ViewCards.vue'
+import { useViewEditing } from '../../composables/useViewEditing'
 import { useRowResize } from '../../composables/useRowResize'
 import { besideOf, placeBeside, rowsOf } from '../../lib/tileRows'
 import { useActiveView } from '../../composables/useActiveView'
@@ -263,7 +266,10 @@ function onDragEnd() {
   dropSide.value = null
 }
 
+const editing = useViewEditing(() => view.value?.id ?? `doc:${schemaStore.activeCanvasId}`, true)
+
 provide(documentContext, {
+  editing,
   highlightedId,
   skippedWriteIds,
   ready: computed(() => isReady.value),
@@ -283,7 +289,7 @@ defineExpose({ runAllInOrder, focusNode })
 </script>
 
 <template>
-  <div class="document-view">
+  <div class="document-view" :class="{ reading: !editing }">
     <div class="doc-topbar" @contextmenu="titleRef?.openMenu($event)">
       <div class="doc-topbar-left">
         <ViewTitle ref="titleRef" :canvas-name="canvasName" :view="view" @duplicate="emit('duplicate', $event)" />
@@ -292,6 +298,8 @@ defineExpose({ runAllInOrder, focusNode })
       <div class="doc-topbar-right">
         <span v-if="runProgress" class="doc-status" role="status">{{ runProgress }}</span>
         <span v-else-if="runSummary" class="doc-status" role="status">{{ runSummary }}</span>
+        <EditSwitch v-model="editing" />
+        <ViewCards v-if="editing && view" :view="view" />
         <button v-if="runningAll" type="button" class="doc-top-btn" @click="stopRunAll">Stop</button>
         <button
           v-else
@@ -324,7 +332,7 @@ defineExpose({ runAllInOrder, focusNode })
 
         <DocumentItems v-if="outline.length" :items="outline" />
 
-        <div v-if="outline.length" class="doc-append-bar">
+        <div v-if="outline.length && editing" class="doc-append-bar">
           <button type="button" class="doc-add-btn" @click="append('markdown')">+ Note</button>
           <button type="button" class="doc-add-btn" :disabled="!isReady" @click="append('query')">+ Query</button>
           <button type="button" class="doc-add-btn" :disabled="!isReady" @click="append('chart')">+ Chart</button>
@@ -336,6 +344,13 @@ defineExpose({ runAllInOrder, focusNode })
 </template>
 
 <style scoped>
+/* Reading leaves only what runs a card or fills in its values. */
+.reading :deep(.doc-block-header .doc-btn:not(.primary)),
+.reading :deep(.doc-note-bar .doc-btn),
+.reading :deep(.doc-block-header select) { display: none; }
+.reading :deep(.doc-block-title),
+.reading :deep(.doc-note-label),
+.reading :deep(.doc-section-title) { pointer-events: none; }
 /* A card jumped to lands just under the top of the page. */
 .doc-scroll :deep([data-doc-node-id]) { scroll-margin-top: 72px; }
 .document-view {

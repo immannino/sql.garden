@@ -11,6 +11,8 @@ export interface DocumentContext {
   skippedWriteIds: Ref<Set<string>>
   /** DuckDB is up, so queries and charts can be added. */
   ready: Ref<boolean>
+  /** Off while the document is just being read. */
+  editing: Ref<boolean>
   /** The card or section being dragged. */
   dragId: Ref<string | null>
   dropAt: Ref<OutlineTarget | null>
