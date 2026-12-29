@@ -110,7 +110,7 @@ SQL that writes data never runs by itself or from **Run all**; press **▶** on 
 
 The **⋯** beside a view's name, on a document or a dashboard, exports that view:
 
-- **Export as HTML…** saves one self-contained page with the view's cards, results and charts. Cards keep their rows and widths, and a dashboard leaves out its SQL. A filtered dashboard exports what it shows and names the filters.
+- **Export as HTML…** saves one self-contained page with the view's cards, results and charts. Cards keep their rows and widths (stacked on a phone), and a dashboard leaves out its SQL. A filtered dashboard exports what it shows and names the filters.
 - **Export as Markdown…** saves the notes and SQL in the view's order, without results.
 - **Export as PDF…** opens the HTML page with the print dialog up, so you can save it as a PDF. On desktop it opens in your browser; it isn't available in a [template](/guide/templates) window.
 

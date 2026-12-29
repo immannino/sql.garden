@@ -36,6 +36,8 @@ Use `sqlgarden` to create and validate [workspace folders](/guide/workspaces), r
 
 You can try sql.garden in your browser at [sql.garden/sandbox](https://sql.garden/sandbox) with no install required. It runs DuckDB-Wasm locally in the browser tab. Desktop-only features (the MCP server, database connections, S3 credentials, SQLite/DuckDB file imports, and workspace folders) aren't available in the sandbox.
 
+On a phone, drag the canvas with one finger, pinch to zoom, and move a card by its title bar. The side panels open over the canvas from the icons on the left, and Explore's panes stack.
+
 Your canvases and their tables are kept in that browser, so they're still there after a reload. They don't sync between browsers or devices, and clearing the site's data removes them. A table over 100 MB, or one the browser has no room for, isn't kept, and a message says so. **Settings → Appearance → Clear saved table data** removes the saved tables; a table is saved again when it next changes.
 
 ## Building from source

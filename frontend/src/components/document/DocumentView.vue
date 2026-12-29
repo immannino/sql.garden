@@ -480,4 +480,10 @@ defineExpose({ runAllInOrder, focusNode })
   background: var(--surface-2);
 }
 .doc-add-btn:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 700px) {
+  .doc-topbar, .doc-topbar-right { flex-wrap: wrap; }
+  .doc-topbar-right { flex-shrink: 1; }
+  .doc-topbar { height: auto; row-gap: 6px; }
+}
 </style>

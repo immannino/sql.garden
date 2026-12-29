@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { NARROW } from '../lib/narrow'
+import { useCanvasTouch } from '../composables/useCanvasTouch'
 import { ref, shallowRef, computed, watchEffect, onMounted, onUnmounted, nextTick } from 'vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import TableCard from './TableCard.vue'
@@ -195,6 +197,15 @@ function onWheel(e: WheelEvent) {
   wheelAcc.cy = e.clientY - rect.top
   wheelFrame.schedule()
 }
+
+useCanvasTouch(viewportRef, {
+  panBy: (dx, dy) => { pan.value = { x: pan.value.x + dx, y: pan.value.y + dy } },
+  zoomAt: (factor, cx, cy) => {
+    invalidateViewportRect()
+    const rect = viewportRect()
+    applyZoomAt(factor, cx - rect.left, cy - rect.top)
+  },
+})
 
 function zoomIn() {
   const rect = viewportRef.value ? viewportRect() : null
@@ -549,7 +560,7 @@ function releaseSpace() {
 
 function fitView() {
   if (!schemaStore.nodes.length || !viewportRef.value) return
-  const padding = 80
+  const padding = NARROW ? 16 : 80
   const vw = viewportRef.value.clientWidth
   const vh = viewportRef.value.clientHeight
   if (vw <= 0 || vh <= 0) return
@@ -762,6 +773,9 @@ onUnmounted(() => {
   flex: 1;
   overflow: hidden;
   cursor: default;
+  /* Fingers are handled by useCanvasTouch; scrolling inside cards is still native. */
+  touch-action: none;
+  -webkit-touch-callout: none;
   /* Canvas chrome isn't text. Cards opt specific regions back in with
      user-select: text; editable elements stay selectable regardless. The
      -webkit- form is what WKWebView honours (dev CSS isn't prefixed). */

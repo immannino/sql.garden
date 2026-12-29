@@ -71,6 +71,7 @@ import { useQueryResults } from './composables/useQueryResults'
 import { useChartResults } from './composables/useChartResults'
 import { useSelection } from './composables/useSelection'
 import { IS_DESKTOP, IN_WINDOW_MENU } from './lib/env'
+import { NARROW } from './lib/narrow'
 import { scheduleTemplateFit } from './lib/templateFit'
 import { usePendingFullscreen } from './composables/usePendingFullscreen'
 import { useExerciseResults } from './composables/useExerciseResults'
@@ -889,7 +890,8 @@ const sidebarRef = ref<InstanceType<typeof Sidebar> | null>(null)
 const queryPanelRef = ref<InstanceType<typeof QueryPanel> | null>(null)
 const importModalRef = ref<InstanceType<typeof ImportModal> | null>(null)
 const webFileInputRef = ref<HTMLInputElement | null>(null)
-const showQuery = ref(true)
+// On a phone the side panels cover the canvas, so they start closed.
+const showQuery = ref(!NARROW)
 // A card sending a query opens the panel to show it.
 const { pendingQuery } = useQueryBridge()
 watch(pendingQuery, (q) => { if (q !== null) showQuery.value = true })
@@ -899,7 +901,12 @@ watch(storageNotice, (notice) => {
   clearTimeout(noticeTimer)
   if (notice) noticeTimer = setTimeout(() => { storageNotice.value = null }, 8000)
 })
-const showSidebar = ref(true)
+const showSidebar = ref(!NARROW)
+// Only one panel fits over a phone-sized canvas.
+if (NARROW) {
+  watch(showSidebar, (open) => { if (open) showQuery.value = false })
+  watch(showQuery, (open) => { if (open) showSidebar.value = false })
+}
 const showAssertions = ref(false)
 const showTests = ref(false)
 const showImport = ref(false)
@@ -945,6 +952,7 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
 }
 
 function onFocusNode(id: string) {
+  if (NARROW) showSidebar.value = false // it's lying over the card
   if (inDocumentView.value) documentViewRef.value?.focusNode(id)
   else canvasRef.value?.focusNode(id)
 }
@@ -2291,7 +2299,8 @@ onMounted(async () => {
     canvasReady = true
     takeWorkspaceReview().catch(console.warn)
   }
-  if (restored && workspace.value?.kind === 'template') {
+  // A phone opens zoomed to what's there; a template does the same anywhere.
+  if (NARROW || (restored && workspace.value?.kind === 'template')) {
     await nextTick()
     cancelTemplateFit = scheduleTemplateFit(
       () => schemaStore.nodes,
@@ -2870,6 +2879,7 @@ onUnmounted(async () => {
 .toolbar-views { flex-direction: row; align-items: center; padding: 0; width: 280px; }
 .app-shell {
   height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3439,4 +3449,29 @@ onUnmounted(async () => {
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateX(-50%) translateY(8px); }
 
 
+
+/* ── Phones ──────────────────────────────────────────────────────────────── */
+@media (max-width: 700px) {
+  .toolbar { gap: 4px; padding: 0 4px; }
+  .toolbar-center { flex: 0 1 auto; margin-left: auto; }
+  .status-text, .workspace-chip, .toolbar-divider,
+  .toolbar-views { display: none; } /* it's in the sidebar */
+  .toolbar-right { flex: 0 0 auto; gap: 0; }
+  .toolbar-btn { font-size: 0; gap: 0; padding: 6px 7px; }
+  /* The side panels lie over the canvas instead of squeezing it. */
+  .main-area :deep(.sidebar), .main-area :deep(.query-panel) {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 30;
+    max-width: calc(100% - 44px);
+    box-shadow: var(--shadow-card);
+  }
+  .main-area :deep(.sidebar) { left: 44px; }
+  .main-area :deep(.query-panel) { right: 0; width: calc(100% - 44px) !important; }
+  .main-area :deep(.sidebar-resize-handle), .main-area :deep(.panel-resize-handle) { display: none; }
+  .help-btn { display: none; }
+  .fab { bottom: calc(10px + env(safe-area-inset-bottom)); }
+  .fab-btn { padding: 9px 12px; }
+}
 </style>
