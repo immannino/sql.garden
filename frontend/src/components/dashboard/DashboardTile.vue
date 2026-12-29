@@ -3,6 +3,7 @@
 // the canvas card's result, unless the dashboard's filters narrow it here.
 import { computed, markRaw, onUnmounted, ref, watch } from 'vue'
 import ChartCard from '../ChartCard.vue'
+import ResultsTable from '../ResultsTable.vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import type { ChartResult } from '../../composables/useChartResults'
@@ -10,6 +11,7 @@ import { useChartResults } from '../../composables/useChartResults'
 import { useQueryResults } from '../../composables/useQueryResults'
 import { renderMarkdown } from '../../lib/markdown'
 import { rowCountLabel } from '../../lib/rows'
+import { boundSql } from '../../composables/useParams'
 import { useSchemaStore, type CanvasNode, type ChartNode } from '../../stores/schema'
 
 const props = defineProps<{
@@ -62,7 +64,13 @@ const chart = computed<ChartNode | undefined>(() =>
     ? { ...props.node, x: 0, y: 0, viewMode: 'default', w: Math.max(200, size.value.w || 320), h: Math.max(100, (size.value.h || 240) - AREA_PADDING) }
     : undefined)
 
-const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+const totalRows = computed(() => result.value?.totalRows ?? result.value?.rows.length ?? 0)
+/** The card's SQL with its variables filled in, for copying a pivot of it. */
+const copySql = computed(() => {
+  const n = props.node
+  if (n.kind !== 'query') return ''
+  try { return boundSql(n, n.sql) } catch { return n.sql }
+})
 </script>
 
 <template>
@@ -88,17 +96,22 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
   <div class="tile-table">
     <pre v-if="result?.error" class="tile-error">{{ result.error }}</pre>
     <p v-else-if="result?.isRunning" class="tile-hint">Running…</p>
-    <template v-else-if="result?.columns.length">
-      <table>
-        <thead><tr><th v-for="c in result.columns" :key="c">{{ c }}</th></tr></thead>
-        <tbody>
-          <tr v-for="(row, i) in result.rows.slice(0, SHOWN)" :key="i">
-            <td v-for="c in result.columns" :key="c">{{ cell(row[c]) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="tile-count">{{ rowCountLabel(result.totalRows ?? result.rows.length, result.more) }} {{ (result.totalRows ?? result.rows.length) === 1 ? 'row' : 'rows' }}</p>
-    </template>
+    <ResultsTable
+      v-else-if="result?.columns.length"
+      :state-key="`dash:${node.id}`"
+      :columns="result.columns"
+      :column-types="result.columnTypes"
+      :rows="result.rows"
+      :total-rows="result.totalRows"
+      :more="result.more"
+      :truncated="result.truncated"
+      :max-display-rows="SHOWN"
+      :sql="copySql"
+    >
+      <template #toolbar-left>
+        <span class="tile-count">{{ rowCountLabel(totalRows, result.more) }} {{ totalRows === 1 ? 'row' : 'rows' }}</span>
+      </template>
+    </ResultsTable>
     <p v-else class="tile-hint">Not run yet. <button type="button" @click="emit('run')">Run</button></p>
   </div>
   </template>
@@ -122,12 +135,12 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .tile-test { display: flex; align-items: center; justify-content: center; height: 90px; font-size: 20px; font-weight: 600; color: var(--text-muted); }
 .tile-test.pass { color: var(--success, #18b569); }
 .tile-test.fail { color: var(--error, #f85149); }
-.tile-table { max-height: 320px; overflow: auto; }
+.tile-table { max-height: 320px; display: flex; flex-direction: column; }
+/* As tall as its rows, up to the cap, where the table scrolls. */
+.tile-table :deep(.rt-root), .tile-table :deep(.rt-scroll) { flex: 0 1 auto; height: auto; }
 .tile-chart { height: 260px; overflow: hidden; }
-table { width: 100%; border-collapse: collapse; font-size: 11.5px; font-family: var(--font-mono, ui-monospace, monospace); }
-th, td { padding: 4px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-th { position: sticky; top: 0; background: var(--surface-1); }
-.tile-count, .tile-hint { margin: 0; padding: 8px 12px; font-size: 11.5px; color: var(--text-muted); }
+.tile-hint { margin: 0; padding: 8px 12px; font-size: 11.5px; color: var(--text-muted); }
+.tile-count { font-size: 10.5px; color: var(--text-muted); margin-right: 4px; }
 .tile-hint button { margin-left: 4px; padding: 1px 9px; font-size: 11.5px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
 .tile-error { margin: 0; padding: 10px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }
 </style>

@@ -7,6 +7,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import AppSelect from '../AppSelect.vue'
 import ChartCard from '../ChartCard.vue'
 import ChartDrilldown from './ChartDrilldown.vue'
+import ResultsTable from '../ResultsTable.vue'
 import SqlEditor from '../SqlEditor.vue'
 import { useAppReady } from '../../composables/useAppReady'
 import type { ChartResult } from '../../composables/useChartResults'
@@ -125,7 +126,12 @@ function resolveDrillSource(): { sql: string; connection?: Connection } | null {
   return { sql: boundSql(src, src.sql, overrides), connection: src.connection }
 }
 
-const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v === 'object' ? JSON.stringify(v) : String(v))
+/** The card's SQL with its variables filled in, for copying a pivot of it. */
+const copySql = computed(() => {
+  const src = source.value
+  if (!src) return ''
+  try { return boundSql(src, src.sql) } catch { return src.sql }
+})
 </script>
 
 <template>
@@ -149,14 +155,18 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
       <div class="results">
         <pre v-if="result?.error" class="error">{{ result.error }}</pre>
         <p v-else-if="result?.isRunning" class="hint">Running…</p>
-        <table v-else-if="result?.columns.length">
-          <thead><tr><th v-for="c in result.columns" :key="c">{{ c }}</th></tr></thead>
-          <tbody>
-            <tr v-for="(row, i) in result.rows.slice(0, SHOWN)" :key="i">
-              <td v-for="c in result.columns" :key="c">{{ cell(row[c]) }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <ResultsTable
+          v-else-if="result?.columns.length"
+          :state-key="`explore-node:${id}`"
+          :columns="result.columns"
+          :column-types="result.columnTypes"
+          :rows="result.rows"
+          :total-rows="result.totalRows"
+          :more="result.more"
+          :truncated="result.truncated"
+          :max-display-rows="SHOWN"
+          :sql="copySql"
+        />
       </div>
     </template>
 
@@ -183,11 +193,8 @@ const cell = (v: unknown) => (v === null || v === undefined ? 'NULL' : typeof v 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--border); font-size: 12px; }
 .meta { font-size: 11px; color: var(--text-muted); }
 .editor { flex: 0 0 35%; min-height: 60px; overflow: hidden; border-bottom: 1px solid var(--border); }
-.results { flex: 1; overflow: auto; min-height: 0; }
+.results { flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
 .stage { flex: 1; min-height: 0; overflow: hidden; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
-.error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; }
-table { border-collapse: collapse; font-size: 11.5px; font-family: var(--font-mono, ui-monospace, monospace); }
-th, td { padding: 3px 10px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
-th { position: sticky; top: 0; background: var(--surface-1); }
+.error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; overflow: auto; }
 </style>

@@ -2,6 +2,8 @@ import { reactive, markRaw } from 'vue'
 
 export interface ChartResult {
   columns: string[]
+  /** The columns' types, where the source gave them. */
+  columnTypes?: string[]
   rows: Record<string, unknown>[]
   error: string | null
   isRunning: boolean
