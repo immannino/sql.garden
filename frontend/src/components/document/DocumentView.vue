@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { focusEditorOf } from '../../composables/useEditorFocus'
 // Vertical, runnable Document view of the active canvas. Shows the exact same
 // cards in reading order (sections + loose nodes), editable in place, with
 // nothing run on open until the user clicks Run or "Run all in order".
@@ -136,7 +137,10 @@ function create(kind: InsertKind, sourceId: string | null = null): string {
   const id = `${kind === 'markdown' ? 'md' : kind}_${Date.now()}`
   const at = { id, x: pos.x, y: pos.y }
   if (kind === 'markdown') schemaStore.addMarkdownNode({ ...at, name: `note_${n}`, content: '' })
-  else if (kind === 'query') schemaStore.addQueryNode({ ...at, name: `query_${n}`, sql: 'SHOW TABLES' })
+  else if (kind === 'query') {
+    schemaStore.addQueryNode({ ...at, name: `query_${n}`, sql: '' })
+    focusEditorOf(id)
+  }
   else if (kind === 'section') schemaStore.addSection({ ...at, name: 'Section', w: 600, h: 300 })
   else schemaStore.addChartNode({ ...at, name: `chart_${n}`, sourceId, sql: '', chartType: 'barY', xColumn: '', yColumn: '' })
   return id

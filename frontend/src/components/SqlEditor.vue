@@ -200,7 +200,12 @@ function selection(): string {
   const { from, to } = view.state.selection.main
   return view.state.sliceDoc(from, to).trim()
 }
-defineExpose({ selection })
+/** Puts the cursor in the editor. */
+function focus() {
+  view?.focus()
+}
+
+defineExpose({ selection, focus })
 
 // Prec.highest so our Mod-Enter overrides defaultKeymap's insertBlankLine binding
 const runKeymap = Prec.highest(keymap.of([
