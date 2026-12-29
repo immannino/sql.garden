@@ -6,7 +6,7 @@ Document view displays any canvas as a runnable vertical log — notes, SQL quer
 
 Switch any canvas tab between **Canvas** and **Document** using:
 
-- The **Canvas / Document** toggle in the top toolbar
+- **Canvas | Document** at the top of the **Layers** sidebar (in the toolbar while the sidebar is closed)
 - **View → Document View** (**⇧⌘D** on macOS, **Ctrl+Shift+D** on Windows and Linux)
 - The **Canvas** button at the top right of Document view
 
@@ -19,6 +19,20 @@ The **Layers** list in the left sidebar is the document's outline: the card at t
 Until you arrange the list yourself, the order follows the layout: top to bottom, then left to right, with each section's cards kept under its heading. Moving a card on the canvas moves it in the document.
 
 Drag a row, or use its **↑** and **↓** buttons, and the order you set is kept from then on. Moving cards around the canvas no longer changes it, and new cards and sections go to the end. **⌘Z** / **Ctrl+Z** undoes a move.
+
+## Named views
+
+One canvas can have several documents: say a runbook for on-call and a summary for a weekly review, built from the same cards. **Canvas | Document** is at the top of the **Layers** sidebar. Under **Document**, the dropdown picks which view you're in: **All cards** (the canvas's own document) or one you've made. Choose **New view…** there to make one from what you're looking at, and name it. With the sidebar closed, the switcher moves to the toolbar.
+
+A named view has its own list of cards and its own order:
+
+- Reorder by dragging blocks or rows in **Layers**. The canvas and other views don't change.
+- A block's **✕** takes the card out of this view only. The eye in **Layers** adds or removes cards.
+- A card you add while in a view goes on the canvas and into that view. Cards added elsewhere don't join it by themselves.
+- What a query shows (SQL, result or both) is chosen per view.
+- A section still holds the cards that lie inside it on the canvas, so reordering can't move a card into another section.
+
+Fix a query once and every view shows the change. The **⋯** beside the view's name in the document's header, or a right-click on that bar, has **Rename** (or double-click the name), **Duplicate** and **Delete view**; **⌘Z** brings a deleted view back. Exporting a report from a view exports that view. In a [workspace folder](/guide/workspaces), views are saved in `canvas.yml`.
 
 ## Finding your place
 

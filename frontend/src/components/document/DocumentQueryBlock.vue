@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import type { DocDisplay } from '../../lib/presentation'
+import { documentContext } from './context'
+import { computed, nextTick, onUnmounted, ref, watch, inject } from 'vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
 import ResultsTable from '../ResultsTable.vue'
@@ -30,6 +32,7 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
+const context = inject(documentContext, null)
 const { renameCard } = useRenameCard()
 const { isReady } = useDuckDB()
 const { results } = useQueryResults()
@@ -37,8 +40,20 @@ const { runQueryCard } = useCardRun()
 const { sqlSchema, onServer } = useSchemaCompletions(() => props.node.connection)
 
 const localSql = ref(props.node.sql)
-const showSql = computed(() => props.node.docDisplay !== 'result')
-const showResult = computed(() => props.node.docDisplay !== 'sql')
+// A named view chooses for itself what a query shows.
+const display = computed(() => {
+  const view = context?.view.value
+  return view ? view.show?.[props.node.id] : props.node.docDisplay
+})
+const showSql = computed(() => display.value !== 'result')
+const showResult = computed(() => display.value !== 'sql')
+
+function setDisplay(next: DocDisplay | undefined) {
+  flushSql()
+  const view = context?.view.value
+  if (view) schemaStore.setViewDisplay(view.id, props.node.id, next)
+  else schemaStore.setDocDisplay(props.node.id, next)
+}
 const DISPLAYS = [
   { value: undefined, label: 'Both', title: 'Show the SQL and its result' },
   { value: 'result' as const, label: 'Result', title: 'Show only the result' },
@@ -151,7 +166,8 @@ function onDelete(e: MouseEvent) {
     return
   }
   if (deleteTimer) clearTimeout(deleteTimer)
-  schemaStore.removeNode(props.node.id)
+  if (context?.view.value) context.removeFromView(props.node.id)
+  else schemaStore.removeNode(props.node.id)
 }
 
 onUnmounted(() => {
@@ -187,8 +203,8 @@ onUnmounted(() => {
           type="button"
           class="doc-btn"
           :title="d.title"
-          :aria-pressed="node.docDisplay === d.value"
-          @click="flushSql(); schemaStore.setDocDisplay(node.id, d.value)"
+          :aria-pressed="display === d.value"
+          @click="setDisplay(d.value)"
         >{{ d.label }}</button>
       </span>
       <button type="button" class="doc-btn" title="Add a chart of this query's results" @click="emit('add-chart', node.id)">+ Chart</button>
@@ -204,11 +220,11 @@ onUnmounted(() => {
         type="button"
         class="doc-btn danger"
         :class="{ confirming: deleteConfirm }"
-        :title="deleteConfirm ? 'Click again to delete' : 'Delete query'"
+        :title="deleteConfirm ? 'Click again to delete' : context?.view.value ? 'Remove from this view' : 'Delete query'"
         @keydown.escape.stop="deleteConfirm = false"
         @click="onDelete"
       >
-        {{ deleteConfirm ? 'Delete?' : '✕' }}
+        {{ deleteConfirm ? (context?.view.value ? 'Remove?' : 'Delete?') : '✕' }}
       </button>
     </header>
 

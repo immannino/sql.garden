@@ -91,6 +91,16 @@ layout:
 
 - One line per node, sorted by ID, so moving a node is a one-line diff.
 - `order` lists node ids. `manual_order: true` means someone arranged that list, and it is the order of the document view and report; without it they order cards by position.
+- `views` lists named views of the canvas. Each has an `id`, a `name`, the ids of the `cards` it shows, in order, and optionally `show`, which maps a query's id to `result` or `sql`. The cards stay on the canvas: a view doesn't pick up new ones by itself, ids that no longer exist are ignored, and `hide_in_document` doesn't apply to it. Which view is on screen is not stored in the folder.
+
+  ```yaml
+  views:
+    - id: view_oncall
+      name: On-call
+      cards: [s_0001, q_7f3a, c_19bd]
+      show: {q_7f3a: result}
+  ```
+
 - Sections are entries in the layout with a `section:` name. Membership stays geometric, as it is today.
 - `hide_on_canvas: true` and `hide_in_document: true` on a layout line hide that card or section, and what a section holds, from that view. Hidden cards still run.
 - `doc_view: result` or `doc_view: sql` on a query's layout line shows only that part of it in the document and report; without it both show.

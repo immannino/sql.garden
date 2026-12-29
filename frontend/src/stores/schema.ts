@@ -1,4 +1,5 @@
 import { moveParamValues } from '../composables/useParams'
+import { cleanViews } from '../lib/views'
 import type { Connection } from '../lib/connection'
 import { getNodeCanvasBounds } from '../lib/canvasGeometry'
 import { appendPosition } from '../lib/documentOrder'
@@ -281,12 +282,21 @@ export interface TestNode extends Presentation {
 
 export type CanvasNode = TableNode | QueryNode | ChartNode | MarkdownNode | SectionNode | DataNode | IngestNode | ExerciseNode | TestNode
 
+/** A named view of a canvas: which cards, in what order, and how they show. */
+export interface CanvasView {
+  id: string
+  name: string
+  cards: string[]
+  show?: Record<string, DocDisplay>
+}
+
 export interface CanvasTab {
   id: string
   name: string
   nodes: CanvasNode[]
   /** The sidebar order was arranged by hand; otherwise the document follows the layout. */
   manualOrder?: boolean
+  views?: CanvasView[]
 }
 
 const PALETTE = [
@@ -369,7 +379,13 @@ export const useSchemaStore = defineStore('schema', () => {
       if (n.kind === 'ingest') n.interval = 0
     }
     const tabId = `tab_${stamp}_${index}`
-    insertCanvas({ id: tabId, name, nodes: copies, manualOrder: source.manualOrder }, index + 1)
+    const of = (card: string) => renamed.get(card) ?? card
+    const copiedViews = (JSON.parse(JSON.stringify(toRaw(source.views ?? []))) as CanvasView[]).map((v) => ({
+      ...v,
+      cards: v.cards.map(of),
+      ...(v.show ? { show: Object.fromEntries(Object.entries(v.show).map(([c, d]) => [of(c), d])) } : {}),
+    }))
+    insertCanvas({ id: tabId, name, nodes: copies, manualOrder: source.manualOrder, views: copiedViews }, index + 1)
     return tabId
   }
 
@@ -422,8 +438,8 @@ export const useSchemaStore = defineStore('schema', () => {
   }
 
   // Called by persistence layer before filling nodes per-canvas
-  function loadCanvases(tabs: Array<{ id: string; name: string; manualOrder?: boolean }>, activeId: string) {
-    _canvases.value = tabs.map(t => ({ id: t.id, name: t.name, nodes: [], manualOrder: !!t.manualOrder }))
+  function loadCanvases(tabs: Array<{ id: string; name: string; manualOrder?: boolean; views?: unknown }>, activeId: string) {
+    _canvases.value = tabs.map(t => ({ id: t.id, name: t.name, nodes: [], manualOrder: !!t.manualOrder, views: cleanViews(t.views) }))
     _activeId.value = tabs.find(t => t.id === activeId) ? activeId : (tabs[0]?.id ?? 'tab_1')
     _viewports.value = {}
     forgetHistory()
@@ -433,7 +449,7 @@ export const useSchemaStore = defineStore('schema', () => {
   // ── Undo / Redo ────────────────────────────────────────────────────────────
   // One history for the app. A step is either a canvas's cards as they were, or
   // an action that knows how to reverse itself (closing a tab, say).
-  interface CardsStep { canvasId: string; nodes: string; manualOrder: boolean; seq: number }
+  interface CardsStep { canvasId: string; nodes: string; manualOrder: boolean; views: string; seq: number }
   interface ActionStep { canvasId?: string; undo: () => void; redo: () => void }
   type HistoryEntry = CardsStep | ActionStep
   const _undoStack = ref<HistoryEntry[]>([])
@@ -465,11 +481,13 @@ export const useSchemaStore = defineStore('schema', () => {
 
   // Read through toRaw: stringifying the reactive array goes through a proxy
   // trap for every field of every node (several ms at 1000 nodes).
+  const serializeViews = () => JSON.stringify(toRaw(_activeCanvas.value.views ?? []))
+
   function serializeNodes(): string {
     return JSON.stringify(toRaw(nodes.value))
   }
 
-  const current = (): CardsStep => ({ canvasId: _activeId.value, nodes: serializeNodes(), manualOrder: manualOrder.value, seq: ++seq })
+  const current = (): CardsStep => ({ canvasId: _activeId.value, nodes: serializeNodes(), manualOrder: manualOrder.value, views: serializeViews(), seq: ++seq })
 
   function restore(step: CardsStep) {
     const restored = JSON.parse(step.nodes) as CanvasNode[]
@@ -480,6 +498,7 @@ export const useSchemaStore = defineStore('schema', () => {
     }
     nodes.value = restored
     _activeCanvas.value.manualOrder = step.manualOrder
+    _activeCanvas.value.views = JSON.parse(step.views)
   }
 
   function snapshot() {
@@ -562,7 +581,52 @@ export const useSchemaStore = defineStore('schema', () => {
 
   /** Makes `nodesJson` (a serializeNodes() result) the next undo step. */
   function pushUndoState(nodesJson: string) {
-    push({ canvasId: _activeId.value, nodes: nodesJson, manualOrder: manualOrder.value, seq: ++seq })
+    push({ canvasId: _activeId.value, nodes: nodesJson, manualOrder: manualOrder.value, views: serializeViews(), seq: ++seq })
+  }
+
+  // ── Named views ───────────────────────────────────────────────────────────
+  const views = computed(() => _activeCanvas.value.views ?? [])
+  const findView = (id: string) => _activeCanvas.value.views?.find((v) => v.id === id)
+
+  function createView(name: string, cards: string[], show?: Record<string, DocDisplay>): string {
+    snapshot()
+    let n = views.value.length + 1
+    while (findView(`view_${Date.now()}_${n}`)) n++
+    const view: CanvasView = { id: `view_${Date.now()}_${n}`, name, cards: [...cards] }
+    if (show && Object.keys(show).length) view.show = { ...show }
+    ;(_activeCanvas.value.views ??= []).push(view)
+    return view.id
+  }
+
+  function renameView(id: string, name: string) {
+    const view = findView(id)
+    const next = name.trim()
+    if (!view || !next || next === view.name) return
+    snapshot()
+    view.name = next
+  }
+
+  function removeView(id: string) {
+    if (!findView(id)) return
+    snapshot()
+    _activeCanvas.value.views = _activeCanvas.value.views!.filter((v) => v.id !== id)
+  }
+
+  function setViewCards(id: string, cards: string[]) {
+    const view = findView(id)
+    if (!view || cards.join('\n') === view.cards.join('\n')) return
+    snapshot()
+    view.cards = [...cards]
+  }
+
+  function setViewDisplay(id: string, card: string, display: DocDisplay | undefined) {
+    const view = findView(id)
+    if (!view || view.show?.[card] === display) return
+    snapshot()
+    const show = { ...view.show }
+    if (display) show[card] = display
+    else delete show[card]
+    view.show = show
   }
 
   const canUndo = computed(() => _undoStack.value.length > 0)
@@ -816,6 +880,13 @@ export const useSchemaStore = defineStore('schema', () => {
 
   function setName(id: string, name: string) {
     for (const chart of nodes.value) if (chart.kind === 'chart' && chart.sourceId === id) chart.sourceId = name
+    for (const view of views.value) {
+      view.cards = view.cards.map((c) => (c === id ? name : c))
+      if (view.show?.[id]) {
+        view.show[name] = view.show[id]
+        delete view.show[id]
+      }
+    }
     const n = nodes.value.find((n) => n.id === id)
     if (!n) return
     n.id = name
@@ -1017,6 +1088,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, renameView, removeView, setViewCards, setViewDisplay, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

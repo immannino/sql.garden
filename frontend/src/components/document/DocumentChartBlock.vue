@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onUnmounted, ref, watch } from 'vue'
+import { documentContext } from './context'
+import { computed, markRaw, nextTick, onUnmounted, ref, watch, inject } from 'vue'
 import ChartCard from '../ChartCard.vue'
 import SqlEditor from '../SqlEditor.vue'
 import ParamInputs from '../ParamInputs.vue'
@@ -22,6 +23,7 @@ const props = defineProps<{
 }>()
 
 const schemaStore = useSchemaStore()
+const context = inject(documentContext, null)
 const { isReady } = useDuckDB()
 const { results: queryResults } = useQueryResults()
 const { chartResults } = useChartResults()
@@ -161,7 +163,8 @@ function onDelete(e: MouseEvent) {
     return
   }
   if (deleteTimer) clearTimeout(deleteTimer)
-  schemaStore.removeNode(props.node.id)
+  if (context?.view.value) context.removeFromView(props.node.id)
+  else schemaStore.removeNode(props.node.id)
 }
 
 onUnmounted(() => {
@@ -208,11 +211,11 @@ onUnmounted(() => {
         type="button"
         class="doc-btn danger"
         :class="{ confirming: deleteConfirm }"
-        :title="deleteConfirm ? 'Click again to delete' : 'Delete chart'"
+        :title="deleteConfirm ? 'Click again to delete' : context?.view.value ? 'Remove from this view' : 'Delete chart'"
         @keydown.escape.stop="deleteConfirm = false"
         @click="onDelete"
       >
-        {{ deleteConfirm ? 'Delete?' : '✕' }}
+        {{ deleteConfirm ? (context?.view.value ? 'Remove?' : 'Delete?') : '✕' }}
       </button>
     </header>
 

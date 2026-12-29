@@ -1,10 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
+import { documentContext } from './context'
+import { computed, nextTick, onUnmounted, ref, watch, inject } from 'vue'
 import { renderMarkdown } from '../../lib/markdown'
 import { useSchemaStore, type MarkdownNode } from '../../stores/schema'
 
 const props = defineProps<{ node: MarkdownNode }>()
 const schemaStore = useSchemaStore()
+const context = inject(documentContext, null)
 
 const isEditing = ref(!props.node.content.trim())
 const localContent = ref(props.node.content)
@@ -84,7 +86,8 @@ function onDelete(e: MouseEvent) {
     return
   }
   if (deleteTimer) clearTimeout(deleteTimer)
-  schemaStore.removeNode(props.node.id)
+  if (context?.view.value) context.removeFromView(props.node.id)
+  else schemaStore.removeNode(props.node.id)
 }
 
 onUnmounted(() => {
@@ -121,11 +124,11 @@ onUnmounted(() => {
         type="button"
         class="doc-btn danger"
         :class="{ confirming: deleteConfirm }"
-        :title="deleteConfirm ? 'Click again to delete' : 'Delete note'"
+        :title="deleteConfirm ? 'Click again to delete' : context?.view.value ? 'Remove from this view' : 'Delete note'"
         @keydown.escape.stop="deleteConfirm = false"
         @click="onDelete"
       >
-        {{ deleteConfirm ? 'Delete?' : '✕' }}
+        {{ deleteConfirm ? (context?.view.value ? 'Remove?' : 'Delete?') : '✕' }}
       </button>
     </div>
 

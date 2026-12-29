@@ -114,3 +114,30 @@ describe('removing several', () => {
     expect(s.nodes.map((n) => n.id)).toEqual(['one', 'two'])
   })
 })
+
+describe('named views', () => {
+  it('are changed, undone and copied with their canvas', () => {
+    const s = useSchemaStore()
+    s.addMarkdownNode(note('a'))
+    s.addMarkdownNode(note('b'))
+    const v = s.createView('On-call', ['b', 'a'], { a: 'sql' })
+    s.setViewCards(v, ['a'])
+    s.setViewDisplay(v, 'a', 'result')
+    s.undo()
+    expect(s.views[0]).toMatchObject({ cards: ['a'], show: { a: 'sql' } })
+    s.undo()
+    expect(s.views[0].cards).toEqual(['b', 'a'])
+    s.renameNode('a', 'intro')
+    expect(s.views[0]).toMatchObject({ cards: ['b', 'intro'], show: { intro: 'sql' } })
+
+    s.duplicateCanvas(s.activeCanvasId)
+    const [first, second] = s.views[0].cards
+    expect(s.nodes.map((n) => n.id)).toEqual([second, first])
+    expect(s.views[0].show).toEqual({ [second]: 'sql' })
+
+    s.removeView(v)
+    expect(s.views).toEqual([])
+    s.undo()
+    expect(s.views).toHaveLength(1)
+  })
+})

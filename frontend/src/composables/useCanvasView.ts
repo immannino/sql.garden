@@ -1,8 +1,9 @@
-// Per-canvas view mode (2D canvas vs vertical Document log), stored locally on
+// Which view of each canvas is on screen (the canvas, its document, or a named view), stored locally on
 // this machine per workspace — never written to shared workspace files.
 import { reactive } from 'vue'
 
-export type CanvasViewMode = 'canvas' | 'document'
+/** 'canvas', 'document', or the id of one of the canvas's named views. */
+export type CanvasViewMode = string
 
 const modes = reactive<Record<string, CanvasViewMode>>({})
 let storageKey = ''
@@ -12,7 +13,7 @@ function persist(): void {
   try {
     const saved: Record<string, CanvasViewMode> = {}
     for (const [id, mode] of Object.entries(modes)) {
-      if (mode === 'document') saved[id] = mode
+      if (mode !== 'canvas') saved[id] = mode
     }
     if (Object.keys(saved).length) localStorage.setItem(storageKey, JSON.stringify(saved))
     else localStorage.removeItem(storageKey)
@@ -27,29 +28,38 @@ export function loadCanvasViews(workspaceKey: string): void {
     const raw = JSON.parse(localStorage.getItem(storageKey) ?? '{}')
     if (raw && typeof raw === 'object') {
       for (const [id, v] of Object.entries(raw)) {
-        if (v === 'document') modes[id] = 'document'
+        if (typeof v === 'string' && v !== 'canvas') modes[id] = v
       }
     }
   } catch { /* start fresh */ }
 }
 
 export function canvasViewMode(canvasId: string): CanvasViewMode {
-  return modes[canvasId] === 'document' ? 'document' : 'canvas'
+  return modes[canvasId] ?? 'canvas'
 }
 
 export function isDocumentView(canvasId: string): boolean {
-  return canvasViewMode(canvasId) === 'document'
+  return canvasViewMode(canvasId) !== 'canvas'
+}
+
+// The document or named view each canvas was last in, for going back to it.
+const lastDocument: Record<string, string> = {}
+
+export function documentViewFor(canvasId: string): CanvasViewMode {
+  return lastDocument[canvasId] ?? 'document'
 }
 
 export function setCanvasViewMode(canvasId: string, mode: CanvasViewMode): void {
   if (!canvasId) return
-  if (mode === 'document') modes[canvasId] = 'document'
+  const before = mode === 'canvas' ? modes[canvasId] : mode
+  if (before) lastDocument[canvasId] = before
+  if (mode !== 'canvas') modes[canvasId] = mode
   else delete modes[canvasId]
   persist()
 }
 
 export function toggleCanvasViewMode(canvasId: string): CanvasViewMode {
-  const next: CanvasViewMode = isDocumentView(canvasId) ? 'canvas' : 'document'
+  const next: CanvasViewMode = isDocumentView(canvasId) ? 'canvas' : documentViewFor(canvasId)
   setCanvasViewMode(canvasId, next)
   return next
 }
