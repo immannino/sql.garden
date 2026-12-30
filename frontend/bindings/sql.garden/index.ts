@@ -20,6 +20,7 @@ export type {
     ColumnMeta,
     CommunityTemplate,
     ConnectionRecord,
+    DroppedPath,
     EnvironmentsInfo,
     ExportTemplateRequest,
     ExportTemplateResult,

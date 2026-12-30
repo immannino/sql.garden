@@ -332,6 +332,14 @@ export function ImportFileFromBase64(b64data: string, origFilename: string, tabl
 }
 
 /**
+ * ImportFolder reads every data file under dir into one table. Columns are
+ * matched by name, and key=value subfolders become columns.
+ */
+export function ImportFolder(dir: string, tableName: string): $CancellablePromise<void> {
+    return $Call.ByID(3510749752, dir, tableName);
+}
+
+/**
  * ImportFromPath reads a file already on the local filesystem directly into DuckDB.
  */
 export function ImportFromPath(filePath: string, tableName: string): $CancellablePromise<void> {
@@ -379,6 +387,13 @@ export function ImportTableFromJSON(tableName: string, jsonRows: string): $Cance
  */
 export function IngestFromUrl(rawURL: string, tableName: string, conflictMode: string): $CancellablePromise<number> {
     return $Call.ByID(81293694, rawURL, tableName, conflictMode);
+}
+
+/**
+ * InspectPaths reports which of the paths are folders and what data they hold.
+ */
+export function InspectPaths(paths: string[] | null): $CancellablePromise<$models.DroppedPath[] | null> {
+    return $Call.ByID(2624246753, paths);
 }
 
 /**
@@ -497,6 +512,13 @@ export function MaterializeServer(alias: string, name: string, query: string, re
  */
 export function OpenCommunityTemplate(id: string): $CancellablePromise<void> {
     return $Call.ByID(2981454452, id);
+}
+
+/**
+ * OpenDataFolderDialog shows the native folder picker.
+ */
+export function OpenDataFolderDialog(): $CancellablePromise<string> {
+    return $Call.ByID(4195969253);
 }
 
 /**

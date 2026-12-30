@@ -6,6 +6,17 @@ Drop any supported file directly onto the canvas. sql.garden detects the format 
 
 **Supported formats:** CSV, TSV, Parquet, JSON, JSONL (plus SQLite `.sqlite`/`.db` and DuckDB `.duckdb` files on desktop).
 
+## Folders
+
+Drop a folder of data files onto the canvas, or click **Import → Choose a folder…**, to query across them without writing `ATTACH` or `read_parquet` yourself. Pick how to load it:
+
+- **One table:** every file is read into a single table, under the name you give it. Columns are matched by name, so a column that only some files have is empty for the others. `key=value` subfolders, such as `year=2025/`, become columns. The files must all be the same type.
+- **A table per file:** each file becomes its own table, named after the file, ready to join. Offered for up to 50 files.
+
+Subfolders are included. Hidden files and files starting with `_` (such as `_SUCCESS`) are skipped.
+
+The data is copied into DuckDB, as with a single file: later changes to the folder aren't picked up, and the data has to fit in memory. Choosing a folder isn't offered on small screens.
+
 ## Find public datasets
 
 **Import → Find data** searches several public catalogs at once. Switch sources on or off, then search; your words are sent only to the sources left on.
