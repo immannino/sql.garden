@@ -8,7 +8,7 @@ import { setServerTableSource } from './composables/useServerTables'
 import { useCanvasPins } from './composables/useCanvasPins'
 import { captureChart } from './composables/useReportCapture'
 import { buildMarkdown, buildReport, outlineTree, type OutlineItem, type ChartCapture, type ReportData } from './lib/report'
-import { ref, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
+import { ref, shallowRef, nextTick, onMounted, onUnmounted, watch, computed } from 'vue'
 import Canvas from './components/Canvas.vue'
 import CanvasTabs from './components/CanvasTabs.vue'
 import DashboardView from './components/dashboard/DashboardView.vue'
@@ -79,6 +79,7 @@ import { useAutoSize, installAutoSize } from './composables/useAutoSize'
 import { layoutSample, SAMPLE_LAYOUTS, type SampleLayoutStyle } from './lib/sampleLayout'
 import { getNodeCanvasBounds } from './lib/canvasGeometry'
 import type { Connection } from './lib/connection'
+import { dataFormat, readDrop, type PickedFolder } from './lib/dataFolder'
 import { parseBundle, bundleTabs, bundleViews, cleanNodes, type BundleNode, codeItems } from './lib/bundle'
 import type * as main from '../bindings/sql.garden/models'
 
@@ -910,6 +911,7 @@ if (NARROW) {
 const showAssertions = ref(false)
 const showTests = ref(false)
 const showImport = ref(false)
+const initialDrop = shallowRef<{ files: File[]; folders: PickedFolder[] } | null>(null)
 const initialPathsForModal = ref<string[]>([])
 
 // ── Run All ───────────────────────────────────────────────────────────────────
@@ -929,7 +931,11 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
   if (!isReady.value) return
 
   const bundles = paths.filter((p) => p.endsWith('.sql.garden.json'))
-  const dataFiles = paths.filter((p) => DROPPABLE.test(p) && !p.endsWith('.sql.garden.json'))
+  // Anything without a data extension may still be a folder of data files.
+  const others = paths.filter((p) => !p.endsWith('.sql.garden.json'))
+  const { InspectPaths } = await import('../bindings/sql.garden/app')
+  const folders = new Set(((await InspectPaths(others).catch(() => null)) ?? []).filter((p) => p.isDir).map((p) => p.path))
+  const dataFiles = others.filter((p) => DROPPABLE.test(p) || folders.has(p))
 
   for (const path of bundles) {
     try {
@@ -947,6 +953,29 @@ async function handleFileDrop(_x: number, _y: number, paths: string[]) {
     importModalRef.value.enqueuePaths(dataFiles)
   } else {
     initialPathsForModal.value = dataFiles
+    showImport.value = true
+  }
+}
+
+// The web sandbox takes drops itself; on desktop Wails reports them with paths.
+// Capture phase, so an editor under the pointer doesn't paste the file in.
+function onWebDragOver(e: DragEvent) {
+  if (e.dataTransfer?.types.includes('Files')) e.preventDefault()
+}
+async function onWebDrop(e: DragEvent) {
+  if (!e.dataTransfer?.types.includes('Files')) return
+  e.preventDefault()
+  e.stopPropagation()
+  if (!isReady.value) return
+  const { files, folders } = await readDrop(e.dataTransfer)
+  const isBundle = (f: File) => f.name.endsWith('.sql.garden.json')
+  for (const file of files.filter(isBundle)) await importBundleFile(file)
+  const drop = { files: files.filter((f) => !isBundle(f) && dataFormat(f.name)), folders }
+  if (!drop.files.length && !drop.folders.length) return
+  if (showImport.value && importModalRef.value) {
+    importModalRef.value.enqueueDrop(drop)
+  } else {
+    initialDrop.value = drop
     showImport.value = true
   }
 }
@@ -1197,7 +1226,10 @@ async function onNodeImportFile(e: Event) {
   const input = e.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (!file) return
+  if (file) await importBundleFile(file)
+}
+
+async function importBundleFile(file: File) {
   try {
     const text = await file.text()
     await reviewAndImport(file.name, parseBundle(text), bundleTabs(text), bundleViews(text))
@@ -2235,6 +2267,10 @@ onMounted(async () => {
     const importParam = new URLSearchParams(window.location.search).get('import')
     if (importParam) pendingPackUrl.value = importParam
   }
+  if (!IS_DESKTOP) {
+    window.addEventListener('dragover', onWebDragOver, true)
+    window.addEventListener('drop', onWebDrop, true)
+  }
   window.addEventListener('keydown', onGlobalKey)
   // Startup update check — quiet, non-blocking
   if (IS_DESKTOP) {
@@ -2309,6 +2345,8 @@ onMounted(async () => {
   }
 })
 onUnmounted(async () => {
+  window.removeEventListener('dragover', onWebDragOver, true)
+  window.removeEventListener('drop', onWebDrop, true)
   cancelTemplateFit?.()
   cancelTemplateFit = null
   stopAutoSize?.()
@@ -2789,7 +2827,8 @@ onUnmounted(async () => {
       ref="importModalRef"
       :initial-paths="initialPathsForModal"
       :web-file-input="webFileInputRef"
-@close="showImport = false; initialPathsForModal = []"
+      :initial-drop="initialDrop"
+@close="showImport = false; initialPathsForModal = []; initialDrop = null"
       @created="onImportCreated"
     />
 

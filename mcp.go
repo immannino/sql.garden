@@ -465,7 +465,7 @@ var mcpToolDefs = []map[string]any{
 	},
 	{
 		"name":        "add_markdown_node",
-		"description": "Pin a markdown note, summary, or documentation block to a canvas.",
+		"description": "Pin a markdown note, summary, or documentation block to a canvas. A folder becomes one table: files of one type, columns matched by name, key=value subfolders as columns.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
@@ -492,11 +492,11 @@ var mcpToolDefs = []map[string]any{
 	},
 	{
 		"name":        "import_file",
-		"description": "Import a local CSV, Parquet, or JSON file into DuckDB and add it as a table node on a canvas.",
+		"description": "Import a local CSV, Parquet, or JSON file, or a folder of them, into DuckDB and add it as a table node on a canvas. A folder becomes one table: files of one type, columns matched by name, key=value subfolders as columns.",
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"path":       map[string]any{"type": "string", "description": "Absolute path to the file (CSV, Parquet, JSON, JSONL)"},
+				"path":       map[string]any{"type": "string", "description": "Absolute path to the file or folder (CSV, TSV, Parquet, JSON, JSONL)"},
 				"table_name": map[string]any{"type": "string", "description": "Name to register the table as in DuckDB"},
 				"canvas_id":  map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},

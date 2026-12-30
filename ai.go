@@ -42,7 +42,7 @@ You have tools to explore data and build the user's canvas autonomously:
 - add_chart_node — pin a named visualization, optionally sourced from an existing query node; accepts canvas_id
 - add_markdown_node — pin a markdown note or summary to the canvas; accepts canvas_id
 - materialize_query — snapshot a SQL query's results as a persistent DuckDB table and pin it as a Data node; accepts canvas_id
-- import_file — import a local CSV/Parquet/JSON file into DuckDB and add a table node; accepts canvas_id
+- import_file — import a local CSV/Parquet/JSON file or a folder of them into DuckDB and add a table node; accepts canvas_id
 - import_csv_data — load raw CSV text you generate directly into DuckDB; accepts canvas_id
 - import_url — fetch a remote CSV/Parquet/JSON by URL into DuckDB; accepts canvas_id
 - import_s3 — load a file from S3, R2, or MinIO directly into DuckDB; accepts canvas_id
@@ -667,8 +667,12 @@ func (a *App) toolImportFile(ctx context.Context, input map[string]any, actions 
 	if path == "" || tableName == "" {
 		return "error: path and table_name are required"
 	}
+	load := a.ImportFromPath
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		load = a.ImportFolder
+	}
 	if err := a.replaceTable(ctx, tableName, func(staging string) error {
-		return a.ImportFromPath(ctx, path, staging)
+		return load(ctx, path, staging)
 	}); err != nil {
 		return "error importing file: " + err.Error()
 	}
@@ -1224,11 +1228,11 @@ var anthropicTools = []map[string]any{
 	},
 	{
 		"name":        "import_file",
-		"description": "Import a local CSV, Parquet, or JSON file into DuckDB and add it as a table node on the canvas.",
+		"description": "Import a local CSV, Parquet, or JSON file, or a folder of them, into DuckDB and add it as a table node on the canvas. A folder becomes one table: files of one type, columns matched by name, key=value subfolders as columns.",
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"path":       map[string]any{"type": "string", "description": "Absolute path to the file (CSV, Parquet, JSON, JSONL)"},
+				"path":       map[string]any{"type": "string", "description": "Absolute path to the file or folder (CSV, TSV, Parquet, JSON, JSONL)"},
 				"table_name": map[string]any{"type": "string", "description": "Name to register the table as in DuckDB"},
 				"canvas_id":  map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},

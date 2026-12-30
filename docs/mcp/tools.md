@@ -451,13 +451,15 @@ Pan and zoom the viewport to center on a node.
 A table that already has the name is replaced only once the new data has loaded, so a failed import leaves it as it was.
 
 ### `import_file`
-Import a local file into DuckDB and add a table node to the canvas.
+Import a local file, or a folder of files, into DuckDB and add a table node to the canvas.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `path` | string | ✓ | Absolute path to a CSV, Parquet, or JSON file |
+| `path` | string | ✓ | Absolute path to a CSV, TSV, Parquet, JSON or JSONL file, or to a folder of them |
 | `table_name` | string | ✓ | Target DuckDB table name |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
+
+A folder becomes [one table](/guide/import#folders): its files must be of one type, columns are matched by name, and `key=value` subfolders become columns. To load them as separate tables, call `import_file` once per file.
 
 ---
 

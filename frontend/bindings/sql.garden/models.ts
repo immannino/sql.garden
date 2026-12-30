@@ -254,6 +254,26 @@ export interface ConnectionRecord {
 }
 
 /**
+ * DroppedPath describes one dropped or chosen path.
+ */
+export interface DroppedPath {
+    "path": string;
+    "isDir": boolean;
+
+    /**
+     * a folder's data files, sorted
+     */
+    "files": string[] | null;
+
+    /**
+     * Format is what the folder's files share, or "" when they are mixed and
+     * can't be read as one table.
+     */
+    "format": string;
+    "error"?: string;
+}
+
+/**
  * EnvironmentsInfo lists the environments and which one is active ("" for none).
  */
 export interface EnvironmentsInfo {

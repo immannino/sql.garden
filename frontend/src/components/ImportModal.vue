@@ -7,10 +7,14 @@ import { useSchemaStore } from '../stores/schema'
 import { usePersistence } from '../composables/usePersistence'
 import { useImportHistory } from '../composables/useImportHistory'
 import { IS_DESKTOP } from '../lib/env'
-import { OpenMultipleFilesDialog } from '../../bindings/sql.garden/app'
+import { OpenMultipleFilesDialog, OpenDataFolderDialog, InspectPaths, ImportFolder } from '../../bindings/sql.garden/app'
+import { dataFormat, folderReadFn, fromDirectoryInput, virtualName, type DataFormat, type PickedFolder } from '../lib/dataFolder'
+import { NARROW } from '../lib/narrow'
 
 const props = defineProps<{
   initialPaths?: string[]
+  /** What was dropped on the web sandbox. */
+  initialDrop?: { files: File[]; folders: PickedFolder[] } | null
   webFileInput?: HTMLInputElement | null
 }>()
 const emit = defineEmits<{ close: []; created: [tableName: string] }>()
@@ -44,7 +48,16 @@ interface FileImportItem {
   kind: 'file'; key: string; file: File
   tableName: string; status: Status; rowCount?: number; error?: string
 }
-type ImportItem = PathImportItem | UrlImportItem | DbImportItem | FileImportItem
+// A folder waits for the choice between one table and one per file.
+interface FolderImportItem {
+  kind: 'folder'; key: string; displayName: string; count: number; format: DataFormat | ''
+  dirPath?: string; paths?: string[]; picked?: PickedFolder
+  tableName: string; ready: boolean; status: Status; rowCount?: number; error?: string
+}
+type ImportItem = PathImportItem | UrlImportItem | DbImportItem | FileImportItem | FolderImportItem
+
+/** Past this many, a table per file would bury the canvas. */
+const MAX_SEPARATE = 50
 
 const items = ref<ImportItem[]>([])
 const isProcessing = ref(false)
@@ -84,6 +97,8 @@ function uniqueName(base: string): string {
       .filter((i): i is PathImportItem | UrlImportItem | FileImportItem =>
         i.kind === 'path' || i.kind === 'url' || i.kind === 'file')
       .map((i) => i.tableName),
+    // A folder's name is only taken once it is being imported as one table.
+    ...items.value.flatMap((i) => (i.kind === 'folder' && i.ready ? [i.tableName] : [])),
   ])
   if (!taken.has(base)) return base
   let n = 1; while (taken.has(`${base}_${n}`)) n++
@@ -174,17 +189,90 @@ async function processFileItem(item: FileImportItem) {
   finally { if (registered) await dropFile(registered).catch(console.warn) }
 }
 
+// ── Folders ───────────────────────────────────────────────────────────────────
+async function processFolderItem(item: FolderImportItem) {
+  item.status = 'processing'
+  const registered: string[] = []
+  try {
+    if (item.dirPath) {
+      await ImportFolder(item.dirPath, item.tableName)
+    } else {
+      const root = `__dir_${Date.now()}`
+      for (const f of item.picked!.files) {
+        const name = virtualName(root, f.path)
+        await registerFile(name, new Uint8Array(await f.file.arrayBuffer()))
+        registered.push(name)
+      }
+      const safeTable = item.tableName.replace(/"/g, '""')
+      await exec(`CREATE TABLE "${safeTable}" AS SELECT * FROM ${folderReadFn(registered, item.format as DataFormat)}`)
+    }
+    item.rowCount = await addTableToCanvas(item.tableName)
+    item.status = 'done'
+    pushHistory({ fileName: `${item.displayName}/`, filePath: item.dirPath, tableName: item.tableName, rowCount: item.rowCount })
+  } catch (e) { item.status = 'error'; item.error = e instanceof Error ? e.message : String(e) }
+  finally { for (const name of registered) await dropFile(name).catch(console.warn) }
+}
+
+function addFolder(folder: { displayName: string; count: number; format: DataFormat | ''; dirPath?: string; paths?: string[]; picked?: PickedFolder; error?: string }) {
+  const empty = folder.error ?? (folder.count ? undefined : 'No Parquet, CSV or JSON files in this folder')
+  items.value.push({
+    ...folder, kind: 'folder', key: `folder-${Date.now()}-${items.value.length}`,
+    tableName: sanitize(folder.displayName.replace(/\./g, '_')), ready: false,
+    status: empty ? 'error' : 'queued', error: empty,
+  })
+}
+
+function combineFolder(item: FolderImportItem) {
+  item.tableName = uniqueName(sanitize(item.tableName.replace(/\./g, '_')))
+  item.ready = true
+  runQueue()
+}
+
+function separateFolder(item: FolderImportItem) {
+  items.value.splice(items.value.indexOf(item), 1)
+  if (item.paths) enqueuePaths(item.paths)
+  else enqueueFiles(item.picked!.files.map((f) => f.file))
+}
+
+function enqueueDrop({ files, folders }: { files: File[]; folders: PickedFolder[] }) {
+  activeTab.value = 'files'
+  for (const picked of folders) {
+    // A folder of one file is just that file.
+    if (picked.files.length === 1) files = [...files, picked.files[0].file]
+    else addFolder({ displayName: picked.name, count: picked.files.length, format: picked.format, picked })
+  }
+  enqueueFiles(files)
+}
+
+async function chooseFolder() {
+  if (IS_DESKTOP) {
+    const dir = await OpenDataFolderDialog()
+    if (dir) await enqueuePaths([dir])
+    return
+  }
+  const input = document.createElement('input')
+  input.type = 'file'
+  input.webkitdirectory = true
+  input.onchange = () => {
+    const folder = fromDirectoryInput(Array.from(input.files ?? []))
+    if (folder) enqueueDrop({ files: [], folders: [folder] })
+  }
+  input.click()
+}
+
 async function runQueue() {
   if (isProcessing.value) return
   isProcessing.value = true
   // Looked up each time round, so files added while this runs are imported too.
   const seen = new Set<string>()
-  const next = () => items.value.find((i) => i.status === 'queued' && !seen.has(i.key) && (i.kind !== 'db' || i.ready))
+  const waiting = (i: ImportItem) => (i.kind === 'db' || i.kind === 'folder') && !i.ready
+  const next = () => items.value.find((i) => i.status === 'queued' && !seen.has(i.key) && !waiting(i))
   for (let item = next(); item; item = next()) {
     seen.add(item.key)
     if (item.kind === 'path') await processPathItem(item)
     else if (item.kind === 'url') await processUrlItem(item)
     else if (item.kind === 'file') await processFileItem(item)
+    else if (item.kind === 'folder') await processFolderItem(item)
     else await processDbItem(item)
   }
   isProcessing.value = false
@@ -194,7 +282,18 @@ function startDbImport(item: DbImportItem) { item.ready = true; runQueue() }
 
 async function enqueuePaths(paths: string[]) {
   const DROPPABLE = /\.(csv|tsv|txt|parquet|json|jsonl|sqlite|db|duckdb)$/i
-  const filtered = paths.filter((p) => DROPPABLE.test(p))
+  // Folders are told apart first: a directory can be called events.parquet.
+  const inspected = await InspectPaths(paths).catch(() => null)
+  const filtered: string[] = []
+  for (const p of inspected ?? paths.map((path) => ({ path, isDir: false, files: null, format: '', error: undefined }))) {
+    const files = p.files ?? []
+    if (p.isDir && files.length !== 1) {
+      addFolder({ displayName: basename(p.path), count: files.length, format: p.format as DataFormat | '', dirPath: p.path, paths: files, error: p.error })
+    } else {
+      const path = p.isDir ? files[0] : p.path
+      if (DROPPABLE.test(path) || dataFormat(path)) filtered.push(path)
+    }
+  }
   // Pushed one at a time, so each name is taken before the next is chosen.
   for (const filePath of filtered) {
     const name = basename(filePath)
@@ -379,21 +478,22 @@ function onKeyDown(e: KeyboardEvent) { if (e.key === 'Escape' && !isProcessing.v
 onMounted(() => {
   window.addEventListener('keydown', onKeyDown)
   if (props.initialPaths?.length) enqueuePaths([...props.initialPaths])
+  if (props.initialDrop) enqueueDrop(props.initialDrop)
 })
 onUnmounted(() => window.removeEventListener('keydown', onKeyDown))
 
-defineExpose({ enqueuePaths })
+defineExpose({ enqueuePaths, enqueueDrop })
 
 // ── Computed (files) ──────────────────────────────────────────────────────────
 const allSettled = computed(() =>
   items.value.length > 0 &&
-  items.value.every(i => i.status === 'done' || i.status === 'error' || (i.kind === 'db' && !i.ready))
+  items.value.every(i => i.status === 'done' || i.status === 'error' || ((i.kind === 'db' || i.kind === 'folder') && !i.ready))
 )
 const doneCount  = computed(() => items.value.filter(i => i.status === 'done').length)
 const errorCount = computed(() => items.value.filter(i => i.status === 'error').length)
 
 function itemStatusClass(item: ImportItem): string {
-  if (item.kind === 'db') {
+  if (item.kind === 'db' || item.kind === 'folder') {
     if (item.status === 'done') return 'done'
     if (item.status === 'error') return 'error'
     if (item.status === 'queued' && !item.ready) return 'pending'
@@ -494,9 +594,11 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
             <circle cx="24" cy="22" r="5" fill="var(--surface-1)" stroke="currentColor" stroke-width="1.5"/>
             <path d="M24 19v3M24 22l-2-2M24 22l2-2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
-          <p class="drop-primary">{{ IS_DESKTOP ? 'Browse files or drop onto canvas' : 'Browse files' }}</p>
+          <p class="drop-primary">{{ NARROW ? 'Browse files' : 'Browse files or drop them onto the canvas' }}</p>
           <p class="drop-secondary">{{ IS_DESKTOP ? '.csv .parquet .json .sqlite .duckdb' : '.csv .parquet .json .jsonl' }}</p>
         </div>
+
+        <button v-if="!NARROW" class="folder-btn" @click="chooseFolder">Choose a folder…</button>
 
         <!-- URL import -->
         <div class="url-section">
@@ -521,7 +623,7 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
         <div v-if="items.length" class="file-list">
           <div v-for="item in items" :key="item.key" class="file-item" :class="itemStatusClass(item)">
             <div class="file-status-icon">
-              <svg v-if="item.kind === 'db' && !item.ready && item.status === 'queued'" class="pending-pulse" viewBox="0 0 14 14" fill="none">
+              <svg v-if="(item.kind === 'db' || item.kind === 'folder') && !item.ready && item.status === 'queued'" class="pending-pulse" viewBox="0 0 14 14" fill="none">
                 <circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.3"/>
                 <circle cx="7" cy="7" r="2" fill="currentColor"/>
               </svg>
@@ -551,6 +653,25 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
                 <span v-if="item.kind === 'url'" class="file-size url-label">URL</span>
                 <span v-if="item.status === 'processing'" class="file-progress">Importing…</span>
                 <span v-else-if="item.status === 'done'" class="file-rows-count">{{ fmtRows(item.rowCount!) }}</span>
+                <span v-else-if="item.status === 'error'" class="file-error-inline" :title="item.error">{{ item.error?.split('\n')[0] }}</span>
+              </div>
+            </div>
+            <div v-else-if="item.kind === 'folder'" class="file-info">
+              <div class="file-names">
+                <span class="file-original">{{ item.displayName }}/</span>
+                <span class="file-size">{{ item.count }} {{ item.format || 'mixed' }} files</span>
+              </div>
+              <div v-if="item.status === 'queued' && !item.ready" class="db-prefix-row folder-row">
+                <template v-if="item.format">
+                  <input v-model="item.tableName" type="text" class="prefix-input" aria-label="Table name" @keydown.enter.prevent="combineFolder(item)"/>
+                  <button class="prefix-start-btn" :disabled="!item.tableName.trim()" @click="combineFolder(item)">One table</button>
+                </template>
+                <button v-if="item.count <= MAX_SEPARATE" class="folder-alt-btn" @click="separateFolder(item)">{{ item.count }} tables</button>
+                <span v-else-if="!item.format" class="file-error-inline">Too many files of different types</span>
+              </div>
+              <div v-else class="file-meta">
+                <span v-if="item.status === 'processing'" class="file-progress">Importing into {{ item.tableName }}…</span>
+                <span v-else-if="item.status === 'done'" class="file-rows-count">{{ item.tableName }} · {{ fmtRows(item.rowCount!) }}</span>
                 <span v-else-if="item.status === 'error'" class="file-error-inline" :title="item.error">{{ item.error?.split('\n')[0] }}</span>
               </div>
             </div>
@@ -982,6 +1103,14 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
   background: var(--accent); color: #0d1117; border: none; border-radius: 4px; cursor: pointer;
 }
 .prefix-start-btn:hover { background: var(--accent-hover); }
+.prefix-start-btn:disabled { opacity: 0.5; cursor: default; }
+.folder-row { flex-wrap: wrap; }
+.folder-btn, .folder-alt-btn {
+  flex-shrink: 0; font-size: 11.5px; color: var(--text-primary); cursor: pointer;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; padding: 3px 10px;
+}
+.folder-btn:hover, .folder-alt-btn:hover { border-color: var(--accent); }
+.folder-btn { align-self: center; margin-top: 8px; padding: 5px 14px; font-size: 12px; }
 
 /* ── Paste tab ───────────────────────────────────────────────────────────── */
 .paste-tab {

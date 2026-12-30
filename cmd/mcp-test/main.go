@@ -12,6 +12,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -877,6 +878,40 @@ func (r *runner) runAll() {
 		}
 		if act.RowCount != 10 {
 			return fmt.Errorf("want 10 rows, got %d", act.RowCount)
+		}
+		return nil
+	})
+
+	r.run("import_file reads a folder as one table, and refuses mixed or empty ones", func() error {
+		dir, err := os.MkdirTemp("", "mcp-folder-*")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(dir)
+		write := func(name, body string) error {
+			return os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644)
+		}
+		load := func() (string, []canvasAction, error) {
+			return r.call("import_file", map[string]any{"path": dir, "table_name": "mcp_test_folder"})
+		}
+		if resp, _, err := load(); err != nil || !strings.Contains(resp, "no Parquet") {
+			return fmt.Errorf("empty folder: %q %v", resp, err)
+		}
+		if err := errors.Join(write("a.csv", "id,kind\n1,x\n2,y\n"), write("b.csv", "id,score\n3,9\n")); err != nil {
+			return err
+		}
+		_, actions, err := load()
+		if err != nil {
+			return err
+		}
+		if act := findAction(actions, "table"); act == nil || act.RowCount != 3 {
+			return fmt.Errorf("want 3 rows, got %+v", act)
+		}
+		if err := write("c.json", "[{\"id\": 4}]"); err != nil {
+			return err
+		}
+		if resp, _, err := load(); err != nil || !strings.Contains(resp, "mixes file types") {
+			return fmt.Errorf("mixed folder: %q %v", resp, err)
 		}
 		return nil
 	})
