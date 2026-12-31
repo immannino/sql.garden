@@ -1,8 +1,27 @@
 // What lang-sql doesn't suggest: a column typed without its table's name,
 // columns inside a subquery or from a CTE, and tables outside the search path.
 import type { Completion, CompletionSource } from '@codemirror/autocomplete'
+import { toRaw } from 'vue'
 
 type Schema = Record<string, readonly string[]>
+
+/** A table by both its names: `bare` where search_path finds it. */
+export interface TableName { full: string; bare?: string }
+
+/** What a server knows beyond its names. */
+export interface SchemaExtras {
+  /** Foreign keys: `from.columns[i]` refers to `to.references[i]`. */
+  joins: { from: TableName; columns: string[]; to: TableName; references: string[] }[]
+  enums: { table: TableName; column: string; values: string[] }[]
+  functions: string[]
+}
+
+const extras = new WeakMap<object, SchemaExtras>()
+/** Attached to the schema itself, so editors need nothing more passed to them. */
+export const setExtras = (schema: Schema, more: SchemaExtras) => extras.set(schema, more)
+
+const isNamed = (t: TableName, name: string) =>
+  [t.full, t.bare].some((n) => n?.toLowerCase() === name.toLowerCase())
 
 const NAME = String.raw`(?:"[^"]+"|[A-Za-z_]\w*)`
 const TABLE = String.raw`${NAME}(?:\.${NAME})?`
@@ -21,7 +40,7 @@ function blank(sql: string): string {
 /** Tables the statement reads or writes, by the names it can call them. */
 function references(statement: string): Map<string, string> {
   const out = new Map<string, string>()
-  const one = String.raw`(${TABLE})(?:\s+(?:as\s+)?(${NAME}))?`
+  const one = String.raw`(?:only\s+)?(${TABLE})(?:\s+(?:as\s+)?(${NAME}))?`
   const list = new RegExp(String.raw`\b(?:from|join|update|into)\s+`, 'gi')
   const item = new RegExp(String.raw`^\s*${one}\s*(,)?`, 'i')
   for (const m of statement.matchAll(list)) {
@@ -94,11 +113,61 @@ export function columnSource(schema: Schema): CompletionSource {
   // Tables only reachable as schema.table.
   const hidden = Object.keys(schema).filter((k) => k.includes('.') && !(k.slice(k.indexOf('.') + 1) in schema))
 
+  const more = extras.get(toRaw(schema))
+
+  /** The names a statement calls each table by, its alias where it has one. */
+  function called(statement: string): [string, string][] {
+    const out = new Map<string, string>()
+    for (const [name, table] of references(statement)) out.set(table, name === table.split('.').pop()!.toLowerCase() ? table : name)
+    return [...out].map(([table, name]) => [table, name])
+  }
+
+  /** Join conditions the foreign keys give between the statement's tables. */
+  function conditions(statement: string): Completion[] {
+    const tables = called(statement)
+    const side = (name: string, columns: string[]) => columns.map((c) => `${name.split('.').map(written).join('.')}.${written(c)}`)
+    const found = (more?.joins ?? []).flatMap((join) =>
+      tables.filter(([t]) => isNamed(join.from, t)).flatMap(([, from]) =>
+        tables.filter(([t, to]) => isNamed(join.to, t) && to !== from).map(([, to]) => {
+          const theirs = side(to, join.references)
+          return side(from, join.columns).map((c, i) => `${c} = ${theirs[i]}`).join(' AND ')
+        })))
+    return [...new Set(found)].map((label) => ({ label, type: 'text', detail: 'foreign key', boost: 3 }))
+  }
+
+  /** The values of an enum column, inside the quotes it's compared with. */
+  function values(before: string, statement: string) {
+    const typed = /'((?:[^']|'')*)$/.exec(before)?.[1]
+    if (typed === undefined) return null
+    const head = before.slice(0, before.length - typed.length - 1)
+    const column = new RegExp(String.raw`(?:(${NAME})\.)?(${NAME})\s*(?:=|<>|!=|\bin\s*\((?:\s*'(?:[^']|'')*'\s*,)*)\s*$`, 'i').exec(head)
+    if (!column) return null
+    const [, qualifier, name] = column
+    const refs = references(statement)
+    const tables = qualifier ? [refs.get(unquote(qualifier).toLowerCase()) ?? ''] : [...new Set(refs.values())]
+    const options = (more?.enums ?? [])
+      .filter((e) => e.column === unquote(name) && tables.some((t) => isNamed(e.table, t)))
+      .flatMap((e) => e.values)
+      .map((v): Completion => ({ label: v, type: 'enum', apply: v.replace(/'/g, "''") }))
+    return options.length ? { from: before.length - typed.length, options } : null
+  }
+
+  const functions = (more?.functions ?? []).map((label): Completion => ({ label, type: 'function', detail: 'server', boost: -1 }))
+
   return (context) => {
     const doc = context.state.doc.toString()
     const clean = blank(doc)
     const pos = context.pos
-    if (pos > 0 && clean[pos - 1] === '\0') return null // in a comment or string
+    if (pos > 0 && clean[pos - 1] === '\0') {
+      // In a comment or string: only an enum's value is worth suggesting.
+      if (!more?.enums.length) return null
+      let open = pos - 1
+      while (open > 0 && clean[open - 1] === '\0') open--
+      if (doc[open] !== "'") return null
+      const start = clean.lastIndexOf(';', open) + 1
+      const end = clean.indexOf(';', pos)
+      return values(doc.slice(0, pos), clean.slice(start, end < 0 ? clean.length : end))
+    }
 
     const word = context.matchBefore(/"?\w*/)
     const from = word?.from ?? pos
@@ -138,7 +207,7 @@ export function columnSource(schema: Schema): CompletionSource {
     }
 
     const seen = new Set<string>()
-    const options: Completion[] = []
+    const options: Completion[] = /\bon\s+$/i.test(before) ? conditions(statement) : []
     // What another CTE reads isn't in reach here.
     let visible = statement
     for (const c of own.values()) {
@@ -151,6 +220,8 @@ export function columnSource(schema: Schema): CompletionSource {
         options.push({ ...column(name, table), boost: 1 })
       }
     }
-    return options.length ? { from, options, validFor: /^"?\w*$/ } : null
+    if (typed.length >= 2) options.push(...functions)
+    // No validFor below two letters, so the server's functions join at the second.
+    return options.length ? { from, options, ...(typed.length >= 2 || !functions.length ? { validFor: /^"?\w*$/ } : {}) } : null
   }
 }
