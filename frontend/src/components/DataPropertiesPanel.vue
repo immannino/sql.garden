@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import ColumnName from './ColumnName.vue'
+import { useRenameCard } from '../composables/useRenameCard'
+import { useTables } from '../composables/useTables'
 import { COLUMN_TYPES, defaultCastExpr, reshapeStatements } from '../lib/columns'
 import { boundSql } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
@@ -12,7 +14,7 @@ import { useQueryResults } from '../composables/useQueryResults'
 import { IS_DESKTOP } from '../lib/env'
 import { SaveTableData } from '../../bindings/sql.garden/app'
 
-const { panelNodeId, closePanel } = useDataPanel()
+const { panelNodeId, openPanel, closePanel } = useDataPanel()
 const schemaStore = useSchemaStore()
 const { exec, getTableInfo, query, queryPreview } = useDuckDB()
 const { setResult } = useQueryResults()
@@ -40,6 +42,24 @@ const isApplying = ref(false)
 const isRemoving = ref(false)
 
 const TYPE_OPTIONS = COLUMN_TYPES
+
+// ── Table name ────────────────────────────────────────────────────────────────
+const { renameCard } = useRenameCard()
+const newName = ref<string | null>(null)
+const nameError = ref('')
+watch(panelNodeId, () => { newName.value = null; nameError.value = '' })
+
+async function commitName() {
+  const target = node.value
+  const name = newName.value?.trim()
+  newName.value = null
+  if (!target || !name || name === target.name) return
+  nameError.value = await renameCard(target, name)
+  // A table's card takes its name as its id, which closes the panel on the way.
+  const renamed = schemaStore.nodes.find((n) => n.name === (nameError.value ? target.name : name))
+  if (renamed) openPanel(renamed.id)
+  void useTables().invalidate()
+}
 
 function hasCast(colName: string) {
   return !!node.value?.columnCasts?.[colName]
@@ -201,7 +221,21 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
           <line x1="1" y1="5.5" x2="15" y2="5.5" stroke="currentColor" stroke-width="1.3"/>
           <line x1="5.5" y1="5.5" x2="5.5" y2="15" stroke="currentColor" stroke-width="1.3"/>
         </svg>
-        <span class="pp-header-title">{{ node.name }}</span>
+        <input
+          v-if="newName !== null"
+          v-model="newName"
+          class="pp-header-title pp-name-input"
+          aria-label="Table name"
+          spellcheck="false"
+          :ref="(el) => (el as HTMLInputElement | null)?.focus()"
+          @keydown.enter.prevent="commitName"
+          @keydown.escape.stop="newName = null"
+          @blur="commitName"
+        />
+        <template v-else>
+          <span class="pp-header-title" title="Double-click to rename" @dblclick="newName = node.name">{{ node.name }}</span>
+          <button class="pp-rename" @click="newName = node.name">Rename</button>
+        </template>
         <button class="pp-close" title="Close (Esc)" @click="closePanel">
           <svg viewBox="0 0 10 10" fill="none">
             <path d="M2 2l6 6M8 2l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
@@ -212,6 +246,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
       <div class="pp-body">
         <!-- ── Columns ─────────────────────────────────────────────────────── -->
         <section class="pp-section">
+          <div v-if="nameError" class="edit-error">{{ nameError }}</div>
           <div class="pp-section-label">Columns</div>
 
           <div v-if="node.columns.length" class="col-list">
@@ -239,26 +274,29 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
               <!-- Edit form (expands inline) -->
               <div v-if="editingCol === col.name" class="col-edit-form" @mousedown.stop @click.stop>
                 <div class="form-row">
-                  <label class="form-label">Target type</label>
+                  <label class="form-label">Type</label>
                   <AppSelect v-model="editType" class="type-select" @change="onTypeChange">
                     <option v-for="t in TYPE_OPTIONS" :key="t" :value="t">{{ t }}</option>
                   </AppSelect>
                 </div>
 
-                <div class="form-row">
-                  <label class="form-label">
-                    USING expression
-                    <span class="form-label-hint">optional</span>
-                  </label>
-                  <input
-                    v-model="editExpr"
-                    class="expr-input"
-                    placeholder="e.g. regexp_replace(&quot;col&quot;, '[$,]', '', 'g')::DOUBLE"
-                    spellcheck="false"
-                    @keydown.enter.prevent="applyEdit"
-                    @keydown.esc="cancelEdit"
-                  />
-                </div>
+                <details class="transform" :open="hasCast(col.name)">
+                  <summary>Transform with SQL</summary>
+                  <div class="form-row">
+                    <label class="form-label">
+                      USING expression
+                      <span class="form-label-hint">optional</span>
+                    </label>
+                    <input
+                      v-model="editExpr"
+                      class="expr-input"
+                      placeholder="e.g. regexp_replace(&quot;col&quot;, '[$,]', '', 'g')::DOUBLE"
+                      spellcheck="false"
+                      @keydown.enter.prevent="applyEdit"
+                      @keydown.esc="cancelEdit"
+                    />
+                  </div>
+                </details>
 
                 <div v-if="editError" class="edit-error">{{ editError }}</div>
 
@@ -285,7 +323,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
         </section>
 
         <div class="pp-hint">
-          Double-click a column's name to rename it. Click its row to change its DuckDB type. Use a USING expression to transform values (e.g. strip commas from formatted numbers).
+          Double-click a column's name to rename it. Click its row to change its type. If values need cleaning first, such as commas in numbers, use Transform with SQL.
         </div>
       </div>
     </div>
@@ -327,6 +365,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   flex-shrink: 0;
 }
 
+.pp-rename { flex-shrink: 0; padding: 1px 8px; font-size: 11px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.pp-name-input { min-width: 0; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--accent); border-radius: 4px; padding: 1px 6px; }
+.transform summary { font-size: 11px; color: var(--text-muted); cursor: pointer; margin-bottom: 4px; }
 .pp-header-title {
   flex: 1;
   font-size: 12px;

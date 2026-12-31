@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import ColumnName from '../ColumnName.vue'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { isLocal, sqlName, useTables } from '../../composables/useTables'
+import { useDataPanel } from '../../composables/useDataPanel'
+import { useSchemaStore } from '../../stores/schema'
 
 defineProps<{ readonly?: boolean }>()
 const emit = defineEmits<{ pick: [table: string, sql?: string] }>()
 const { tables: all, error, refresh } = useTables()
+const schemaStore = useSchemaStore()
+const { openPanel } = useDataPanel()
+// The editor is the card's own, so it needs one on the canvas in view.
+const cardOf = (t: { table: string; local: boolean }) =>
+  t.local ? schemaStore.nodes.find((n) => (n.kind === 'table' || n.kind === 'data') && n.name === t.table) : undefined
 const tables = computed(() => all.value.map((t) => ({ name: sqlName(t), table: t.table, local: isLocal(t), columns: t.columns })))
 const open = ref(new Set<string>())
 
@@ -17,7 +24,7 @@ function toggle(name: string) {
 type Table = (typeof tables.value)[number]
 const menu = ref<{ table: Table; x: number; y: number } | null>(null)
 const MENU_W = 170
-const MENU_H = 130
+const MENU_H = 160
 
 function openMenu(table: Table, x: number, y: number) {
   menu.value = {
@@ -39,12 +46,16 @@ function choose(action: (t: Table) => void) {
   if (table) action(table)
 }
 const copy = (text: string) => void navigator.clipboard.writeText(text).catch(() => {})
-const actions: { label: string; run: (t: Table) => void }[] = [
+const actions: { label: string; run: (t: Table) => void; needs?: (t: Table) => boolean }[] = [
+  { label: 'Edit table…', run: (t) => openPanel(cardOf(t)!.id), needs: (t) => !!cardOf(t) },
   { label: 'Query first 100 rows', run: (t) => emit('pick', t.name) },
   { label: 'Count rows', run: (t) => emit('pick', t.name, `SELECT count(*) FROM ${t.name};`) },
   { label: 'Copy name', run: (t) => copy(t.name) },
   { label: 'Copy column names', run: (t) => copy(t.columns.map((c) => c.name).join(', ')) },
 ]
+
+// A table renamed or reshaped from here shows its new self.
+watch(() => schemaStore.nodes.map((n) => (n.kind === 'table' || n.kind === 'data' ? `${n.name}:${n.columns.map((c) => c.name + c.type).join()}` : '')).join(), () => void useTables().invalidate())
 
 onMounted(() => {
   refresh()
@@ -84,7 +95,7 @@ onBeforeUnmount(() => {
     </ul>
     <Teleport to="body">
       <div v-if="menu" class="schema-menu" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }" @mousedown.stop>
-        <button v-for="a in actions" :key="a.label" role="menuitem" @click="choose(a.run)">{{ a.label }}</button>
+        <button v-for="a in actions.filter((x) => !x.needs || x.needs(menu!.table))" :key="a.label" role="menuitem" @click="choose(a.run)">{{ a.label }}</button>
       </div>
     </Teleport>
   </div>
