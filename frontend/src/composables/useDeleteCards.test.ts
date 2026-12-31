@@ -30,11 +30,11 @@ describe('useDeleteCards', () => {
     expect(store.nodes.map((n) => n.id)).toEqual(['a', 't'])
   })
 
-  it('asks before deleting several, or a table, and says what undo cannot bring back', () => {
+  it('asks before deleting several, or a table, and says how far undo goes with a table', () => {
     const store = seed()
     const d = useDeleteCards()
     d.request(['a', 't'])
-    expect(d.pending.value?.detail).toContain('not the data')
+    expect(d.pending.value?.detail).toContain('over 100 MB')
     expect(store.nodes).toHaveLength(3)
     d.confirm()
     expect(store.nodes.map((n) => n.id)).toEqual(['b'])

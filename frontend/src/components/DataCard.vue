@@ -10,7 +10,9 @@ import { useDuckDB } from '../composables/useDuckDB'
 import { useQueryResults } from '../composables/useQueryResults'
 import { useAppReady } from '../composables/useAppReady'
 import { IS_DESKTOP } from '../lib/env'
-import { DeleteTableData, SaveTableData } from '../../bindings/sql.garden/app'
+import { SaveTableData } from '../../bindings/sql.garden/app'
+import { useTableOps } from '../composables/useTableOps'
+import { useRenameCard } from '../composables/useRenameCard'
 import NodeColorPicker from './NodeColorPicker.vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import { useDataPanel } from '../composables/useDataPanel'
@@ -25,6 +27,8 @@ const emit = defineEmits<{
 }>()
 
 const schemaStore = useSchemaStore()
+const { dropTable } = useTableOps()
+const { renameCard } = useRenameCard()
 const { query, exec, getTableInfo, queryPreview } = useDuckDB()
 const { setResult } = useQueryResults()
 const { isAppReady } = useAppReady()
@@ -78,19 +82,7 @@ async function commitRename() {
   isRenaming.value = false
   renameError.value = false
   if (!newName || newName === props.node.name) return
-  const oldName = props.node.name // the store renames the node in place below
-  const safeOld = oldName.replace(/"/g, '""')
-  const safeNew = newName.replace(/"/g, '""')
-  try {
-    await exec(`ALTER TABLE "${safeOld}" RENAME TO "${safeNew}"`)
-    schemaStore.updateDataNode(props.node.id, { name: newName })
-    if (IS_DESKTOP) {
-      await DeleteTableData(oldName).catch(() => {})
-      await SaveTableData(newName).catch(() => {})
-    }
-  } catch {
-    renameError.value = true
-  }
+  renameError.value = !!(await renameCard(props.node, newName))
 }
 
 function onRenameKeydown(e: KeyboardEvent) {
@@ -110,13 +102,7 @@ function onDeleteClick(e: MouseEvent) {
     deleteTimer = setTimeout(() => { deleteConfirm.value = false }, 3000)
   } else {
     if (deleteTimer) clearTimeout(deleteTimer)
-    const name = props.node.name
-    schemaStore.removeNode(props.node.id)
-    exec(`DROP TABLE IF EXISTS "${name.replace(/"/g, '""')}"`)
-      .catch(console.warn)
-    if (IS_DESKTOP) {
-      DeleteTableData(name).catch(console.warn)
-    }
+    dropTable(props.node.id, props.node.name)
   }
 }
 
