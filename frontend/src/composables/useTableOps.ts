@@ -1,6 +1,15 @@
 import { useDuckDB } from './useDuckDB'
 import { useSchemaStore } from '../stores/schema'
 import { usePersistence } from './usePersistence'
+import { keepTable } from '../lib/keptTable'
+
+// Drops, and the undo and redo of them, one after another.
+let queue: Promise<unknown> = Promise.resolve()
+const inTurn = <T>(job: () => Promise<T>) => {
+  const next = queue.then(job)
+  queue = next.catch((e) => console.warn(e))
+  return next
+}
 
 export function useTableOps() {
   const { exec } = useDuckDB()
@@ -13,12 +22,26 @@ export function useTableOps() {
     // A duplicated canvas has cards on the same table.
     const shared = schemaStore.canvases.some((c) => c.nodes.some((n) => (n.kind === 'table' || n.kind === 'data') && n.name === name))
     if (shared) return
-    try {
+    const drop = async () => {
       await exec(`DROP TABLE IF EXISTS "${safe}"`)
-    } catch (e) {
-      console.warn('DuckDB DROP TABLE failed (card removed from canvas anyway):', e)
+      await deleteTable(name)
     }
-    await deleteTable(name).catch(console.warn)
+    const kept = inTurn(async () => {
+      const restore = await keepTable(name)
+      await drop().catch((e) => console.warn('DuckDB DROP TABLE failed (card removed from canvas anyway):', e))
+      return restore
+    })
+    // Called before the first await, so the last step is the card's removal.
+    schemaStore.alsoUndo({
+      undo: () => void inTurn(async () => {
+        const restore = await kept
+        if (!restore) return
+        await restore()
+        await saveTable(name)
+      }),
+      redo: () => void inTurn(drop),
+    })
+    await kept
   }
 
   async function renameTable(id: string, oldName: string, newName: string): Promise<void> {
