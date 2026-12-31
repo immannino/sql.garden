@@ -36,7 +36,7 @@ export function useDeleteCards() {
       ids: found,
       title: cards.length === 1 ? `Delete ${cards[0].name}?` : `Delete ${cards.length} items?`,
       detail: tables
-        ? `Undo brings cards back, but not the data of ${tables === 1 ? 'an imported table' : 'imported tables'}.`
+        ? 'You can undo this while sql.garden is open, though a table over 100 MB comes back empty.'
         : 'You can undo this.',
     }
   }

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { useRenameCard } from '../composables/useRenameCard'
 import { takeEditorFocus } from '../composables/useEditorFocus'
 import ParamInputs from './ParamInputs.vue'
-import { boundSql, moveParamValues, setParamValue } from '../composables/useParams'
+import { boundSql, setParamValue } from '../composables/useParams'
 import { snapshotTable } from '../composables/useSnapshot'
 import { rowCountLabel } from '../lib/rows'
 import { isStale, markStale, takeStale } from '../composables/useRunAll'
@@ -129,6 +130,7 @@ watch(isFullscreen, (v) => {
 })
 
 const schemaStore = useSchemaStore()
+const { renameCard } = useRenameCard()
 const { query, exec, getTableInfo, queryPreview } = useDuckDB()
 const { sqlSchema, onServer } = useSchemaCompletions(() => props.node.connection)
 const { results: queryResults, setResult } = useQueryResults()
@@ -230,28 +232,15 @@ async function commitRename() {
   const newName = renameValue.value.trim()
   isRenaming.value = false
   if (!newName || newName === props.node.name) return
-  const oldId = props.node.id
-  const oldName = props.node.name
-  const sql = localSql.value.trim()
-  if (props.node.isView) {
-    try {
-      viewError.value = null
-      if (sql) await sqlCreateView(newName, boundSql(props.node, localSql.value))
-      await sqlDropView(oldName)
-    } catch (err) {
-      viewError.value = err instanceof Error ? err.message : String(err)
-      return
-    }
-  }
-  if (props.node.asTable) {
-    await dropServerTable(oldName)
-  }
   clearSqlTimer()
-  if (localSql.value !== props.node.sql) schemaStore.updateQuerySql(oldId, localSql.value, true)
-  moveParamValues(oldId, newName)
-  schemaStore.renameNode(oldId, newName)
+  if (localSql.value !== props.node.sql) schemaStore.updateQuerySql(props.node.id, localSql.value, true)
+  viewError.value = null
+  const { asTable } = props.node
+  const oldId = props.node.id
+  const failed = await renameCard(props.node, newName)
+  if (failed) { viewError.value = failed; return }
   // Renaming changes node.id, so Canvas remounts the card and its onMounted runs it once.
-  if (props.node.asTable && oldId === newName) void nextTick(() => run())
+  if (asTable && oldId === newName) void nextTick(() => run())
 }
 
 function onRenameKeydown(e: KeyboardEvent) {
