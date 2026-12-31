@@ -61,6 +61,7 @@ const (
 type canvasAction struct {
 	Rows          [][]string                        `json:"rows"`
 	Dashboard     bool                              `json:"dashboard"`
+	Follows       string                            `json:"follows"`
 	Connection    *struct{ Catalog, Schema string } `json:"connection"`
 	AsTable       bool                              `json:"asTable"`
 	Type          string                            `json:"type"`
@@ -2191,6 +2192,33 @@ func (r *runner) runAll() {
 		return nil
 	})
 
+	r.run("add_view: a view can follow a section", func() error {
+		_, actions, err := r.call("add_section", map[string]any{"name": "followed section"})
+		if err != nil {
+			return err
+		}
+		section := findAction(actions, "section")
+		if section == nil {
+			return fmt.Errorf("no section action")
+		}
+		var resp string
+		for i := 0; i < 40; i++ {
+			// The section can be followed once the app has saved it.
+			if resp, actions, err = r.call("add_view", map[string]any{"name": "mcp follow", "follows_section": section.NodeID}); err != nil {
+				return err
+			}
+			if findAction(actions, "add_view") != nil {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		if a := findAction(actions, "add_view"); a == nil || a.Follows != section.NodeID {
+			return fmt.Errorf("expected an add_view action following the section, got %q", resp)
+		}
+		_, _, err = r.call("remove_view", map[string]any{"name": "mcp follow"})
+		return err
+	})
+
 	r.run("add_view and remove_view: missing and wrong fields are errors", func() error {
 		for _, c := range []struct {
 			tool string
@@ -2201,6 +2229,7 @@ func (r *runner) runAll() {
 			{"add_view", map[string]any{"name": "x"}, "at least one card"},
 			{"add_view", map[string]any{"name": "x", "rows": []any{[]any{"nope"}}}, "no card with id"},
 			{"add_view", map[string]any{"name": "x", "kind": "slides", "rows": []any{}}, "kind must be"},
+			{"add_view", map[string]any{"name": "x", "follows_section": "nope"}, "no section with id"},
 			{"remove_view", map[string]any{}, "name is required"},
 		} {
 			resp, err := callTool(c.tool, c.args)

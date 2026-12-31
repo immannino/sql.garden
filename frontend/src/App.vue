@@ -862,6 +862,11 @@ function onExploreRemove(id: string) {
   if (closed) schemaStore.record({ undo: () => { closed.undo(); exploreOpen.value = true }, redo: closed.redo })
 }
 
+function onExploreLayout(step: { undo: () => void; redo: () => void }) {
+  const inExplore = (run: () => void) => () => { run(); exploreOpen.value = true }
+  schemaStore.record({ undo: inExplore(step.undo), redo: inExplore(step.redo) })
+}
+
 /** Undo or redo, bringing the canvas it changes on screen first. */
 function stepHistory(way: 'undo' | 'redo') {
   const canvas = way === 'undo' ? schemaStore.nextUndoCanvas() : schemaStore.nextRedoCanvas()
@@ -1497,7 +1502,7 @@ function applyNodeEdit(id: string, action: main.CanvasAction) {
 /** An agent's change to a named view, made on the canvas it belongs to. */
 function applyViewAction(action: main.CanvasAction) {
   const rows = (action.rows ?? []).map((r) => r ?? [])
-  const ids = new Set(rows.flat())
+  const ids = new Set([...rows.flat(), ...(action.follows ? [action.follows] : [])])
   const score = (c: (typeof schemaStore.canvases)[number]) =>
     action.type === 'remove_view'
       ? Number(!!c.views?.some((v) => v.name === action.name))
@@ -1519,8 +1524,11 @@ function applyViewAction(action: main.CanvasAction) {
   // A view that changes kind is made again.
   if (existing && existing.kind !== kind) schemaStore.removeView(existing.id)
   let id = existing && existing.kind === kind ? existing.id : ''
-  if (id) schemaStore.setViewLayout(id, { cards, beside, widths })
-  else id = schemaStore.createView(action.name, cards, undefined, { kind, beside, widths })
+  if (id) {
+    schemaStore.setViewFollows(id, undefined)
+    if (!action.follows) schemaStore.setViewLayout(id, { cards, beside, widths })
+  } else id = schemaStore.createView(action.name, cards, undefined, { kind, beside, widths })
+  if (action.follows) schemaStore.setViewFollows(id, action.follows)
   setActiveCanvasView(id)
 }
 
@@ -2590,7 +2598,7 @@ onUnmounted(async () => {
       @export="exportCanvasTab"
     />
 
-    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
+    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @layout-step="onExploreLayout" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
 
     <!-- Main content -->
     <PracticeView v-if="practicing" @close="practiceOpen = false" />

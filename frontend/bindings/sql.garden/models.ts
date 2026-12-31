@@ -199,6 +199,11 @@ export interface CanvasAction {
      * query: published as a view
      */
     "isView"?: boolean;
+
+    /**
+     * add_view: a section the view follows
+     */
+    "follows"?: string;
 }
 
 /**

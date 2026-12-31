@@ -179,7 +179,8 @@ type CanvasAction struct {
 	// Explore tab fields: rows of card ids, side by side within a row.
 	Rows      [][]string `json:"rows,omitempty"`
 	Dashboard bool       `json:"dashboard,omitempty"`
-	IsView    bool       `json:"isView,omitempty"` // query: published as a view
+	IsView    bool       `json:"isView,omitempty"`  // query: published as a view
+	Follows   string     `json:"follows,omitempty"` // add_view: a section the view follows
 }
 
 type AIResponse struct {
@@ -1314,12 +1315,13 @@ var anthropicTools = []map[string]any{
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"name":      map[string]any{"type": "string", "description": "View name"},
-				"kind":      map[string]any{"type": "string", "enum": []string{"document", "dashboard"}, "description": "Default document"},
-				"rows":      map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; up to 4 cards in a row sit side by side", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
-				"canvas_id": map[string]any{"type": "string", "description": "Canvas the view belongs to; default is the one holding the cards"},
+				"name":            map[string]any{"type": "string", "description": "View name"},
+				"kind":            map[string]any{"type": "string", "enum": []string{"document", "dashboard"}, "description": "Default document"},
+				"rows":            map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; up to 4 cards in a row sit side by side. Needed unless follows_section is given", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+				"follows_section": map[string]any{"type": "string", "description": "ID of a section: the view shows what is in it, including cards added later, instead of rows"},
+				"canvas_id":       map[string]any{"type": "string", "description": "Canvas the view belongs to; default is the one holding the cards"},
 			},
-			"required": []string{"name", "rows"},
+			"required": []string{"name"},
 		},
 	},
 	{

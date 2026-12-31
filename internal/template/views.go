@@ -38,6 +38,12 @@ func parseViews(raw json.RawMessage, tables []sampledata.Table, nodes []workspac
 		cards[n.NodeID] = true
 	}
 	delete(cards, "")
+	sections := map[string]bool{}
+	for _, n := range nodes {
+		if n.Type == "section" {
+			sections[n.NodeID] = true
+		}
+	}
 
 	var views []workspace.View
 	ids := map[string]bool{}
@@ -74,6 +80,9 @@ func parseViews(raw json.RawMessage, tables []sampledata.Table, nodes []workspac
 			if !cards[id] {
 				add("%s: %q isn't the nodeId of a card", prefix, id)
 			}
+		}
+		if v.Follows != "" && !sections[v.Follows] {
+			add("%s: follows %q, which isn't the nodeId of a section", prefix, v.Follows)
 		}
 		for _, id := range v.Beside {
 			if !slices.Contains(v.Cards, id) {
@@ -136,6 +145,9 @@ func exportViews(views []workspace.View, exported map[string]bool) ([]workspace.
 			}
 		}
 		v.Cards, v.Beside, v.Show, v.Widths = cards, beside, show, widths
+		if !exported[v.Follows] {
+			v.Follows = ""
+		}
 		out = append(out, v)
 	}
 	if len(out) > maxViews {

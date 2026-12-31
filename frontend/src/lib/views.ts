@@ -2,7 +2,7 @@
 // of them it shows, in what order, and how.
 
 import type { CanvasNode, CanvasView } from '../stores/schema'
-import { REFRESH_SECONDS } from './dashboard'
+import { ON_DASHBOARD, REFRESH_SECONDS } from './dashboard'
 import { COLUMNS, MIN_SPAN } from './tileRows'
 import type { DocDisplay } from './presentation'
 import type { OutlineTarget } from './outline'
@@ -12,6 +12,39 @@ import { outlineTree, type OutlineItem } from './report'
 export function viewCards(nodes: readonly CanvasNode[], view: CanvasView): CanvasNode[] {
   const byId = new Map(nodes.map((n) => [n.id, n]))
   return view.cards.flatMap((id) => byId.get(id) ?? [])
+}
+
+/**
+ * The cards of a view that follows a section: the section and what's in it,
+ * in the view's own order, newcomers beside their neighbours. Undefined when
+ * the section is gone.
+ */
+export function followedCards(nodes: readonly CanvasNode[], view: CanvasView, manual = false): string[] | undefined {
+  const flat = (items: OutlineItem[]): OutlineItem[] => items.flatMap((i) => [i, ...flat(i.children)])
+  const section = flat(outlineTree(nodes, manual)).find((i) => i.node.id === view.follows && i.node.kind === 'section')
+  if (!section) return
+  const members = flat([section])
+    .filter((i) => view.kind !== 'dashboard' || ON_DASHBOARD.has(i.node.kind))
+    .map((i) => i.node.id)
+  const wanted = new Set(members)
+  return addInOrder(view.cards.filter((c) => wanted.has(c)), members, members)
+}
+
+/** Replaces a view's cards, keeping its rows sound. */
+export function setCards(view: CanvasView, cards: string[]) {
+  // Taking the first card out of a row leaves the next one to start it.
+  if (view.beside) {
+    const kept = new Set(cards)
+    const beside = new Set(view.beside)
+    let headless = false
+    for (const card of view.cards) {
+      if (!beside.has(card)) headless = !kept.has(card)
+      else if (!kept.has(card)) beside.delete(card)
+      else if (headless) { beside.delete(card); headless = false }
+    }
+    view.beside = [...beside]
+  }
+  view.cards = [...cards]
 }
 
 /** The cards as a view shows them, for the exported report. */
@@ -78,6 +111,7 @@ export function cleanViews(saved: unknown): CanvasView[] {
     const beside = (Array.isArray(v.beside) ? v.beside : []).filter((c: unknown): c is string => typeof c === 'string')
     return [{
       id: v.id, name: v.name, cards: v.cards.filter((c: unknown): c is string => typeof c === 'string'),
+      ...(typeof v.follows === 'string' && v.follows ? { follows: v.follows as string } : {}),
       ...(show.length ? { show: Object.fromEntries(show) as Record<string, DocDisplay> } : {}),
       ...(v.kind === 'dashboard' ? { kind: 'dashboard' as const } : {}),
       ...(widths.length ? { widths: Object.fromEntries(widths) as Record<string, number> } : {}),
