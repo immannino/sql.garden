@@ -21,6 +21,8 @@ The data is copied into DuckDB, as with a single file: later changes to the fold
 
 **Import → Find data** searches several public catalogs at once. Switch sources on or off, then search; your words are sent only to the sources left on.
 
+Each source shows how many matches it has (`10+` where the source gives no total), and **More from …** loads the next ones. Under a result are the facts the source states, such as size, columns, downloads and when it was last updated, and **Files** carries the number of files once it's known. **Sort** reorders what has been loaded by downloads or date.
+
 | Source | What you can import |
 |---|---|
 | Hugging Face | Its Parquet copy of a dataset, file by file |
