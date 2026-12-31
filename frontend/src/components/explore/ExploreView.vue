@@ -29,6 +29,7 @@ const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
   'add-query': [sql: string, connection?: Connection, paramsFrom?: string]
   'add-to-log': [sql: string, connection?: Connection, paramsFrom?: string]
+  practice: [id: string]
   'layout-step': [step: { undo: () => void; redo: () => void }]
   'add-chart': [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }]
 }>()
@@ -361,7 +362,7 @@ function drag(d: Divider, e: PointerEvent) {
         </header>
         <div class="body">
           <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" @add-to-log="(sql, connection, from) => emit('add-to-log', sql, connection, from)" />
-          <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" :tab-filters="tabFilters" @filter-tab="onFilterTab" />
+          <NodePane @practice="emit('practice', $event)" v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" :tab-filters="tabFilters" @filter-tab="onFilterTab" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="(table, query) => pick(table, p.id, query)" />
           <FilesPane v-else-if="p.view === 'files'" :readonly="dashboard" @open="(file) => openFile(file, p.id)" />
           <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" :tab-filters="tabFilters" @create="emit('add-chart', $event)" @filter-tab="onFilterTab" />

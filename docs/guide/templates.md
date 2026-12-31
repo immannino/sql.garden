@@ -40,7 +40,7 @@ Choose **File → Export as Template…** (desktop only; not available in the we
 - sql.garden writes `template.json`, `canvas.json`, `README.md`, and one CSV per table and data card (up to the 5 MB total limit). Data cards are exported as ordinary tables.
 - A canvas whose [order you arranged](/guide/document-view#card-order) keeps it, listed as card ids in `order` in `canvas.json`.
 - The canvas's [documents and dashboards](/guide/document-view#named-views) come along, listing the exported cards. A view with none of its cards exported is left out.
-- Explore tabs keep only panes showing exported query or chart cards (up to 8 tabs and 24 panes per tab).
+- Explore tabs keep only panes showing exported cards, other than sections, imports and table cards (up to 8 tabs and 24 panes per tab).
 - Ingest cards, server-connection settings, and typed query-variable values (other than `-- param:` defaults in SQL) are left out, and the dialog lists everything omitted. Connection strings, file paths, and secrets are never written.
 - After writing the folder, sql.garden runs [`sqlgarden template check`](/cli/template) on it and shows any problems.
 

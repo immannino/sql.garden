@@ -3,7 +3,14 @@ import { rowCountLabel } from '../../lib/rows'
 import { formatDuration } from '../../lib/duration'
 // A canvas card in a pane. It is the same card, not a copy: results are shared
 // with the canvas, and editing it here edits it there.
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import DocumentNoteBlock from '../document/DocumentNoteBlock.vue'
+import DocumentTestBlock from '../document/DocumentTestBlock.vue'
+import PracticePage from '../practice/PracticePage.vue'
+import { useDuckDB } from '../../composables/useDuckDB'
+import type { QueryResult } from '../../composables/useDuckDB'
+import { renderMarkdown } from '../../lib/markdown'
+import { orderedExercises } from '../../lib/exerciseOrder'
 import AppSelect from '../AppSelect.vue'
 import ChartCard from '../ChartCard.vue'
 import ChartDrilldown from './ChartDrilldown.vue'
@@ -18,11 +25,11 @@ import { useQueryResults } from '../../composables/useQueryResults'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 import { isReadOnly } from '../../lib/sqlText'
 import type { TabFilter } from '../../lib/exploreFilters'
-import { useSchemaStore, type ChartNode, type QueryNode } from '../../stores/schema'
+import { useSchemaStore, type CanvasNode, type ChartNode } from '../../stores/schema'
 import type { Connection } from '../../lib/connection'
 
 const props = defineProps<{ id: string; readonly?: boolean; tabFilters?: TabFilter[] }>()
-const emit = defineEmits<{ 'filter-tab': [values: Record<string, string>] }>()
+const emit = defineEmits<{ 'filter-tab': [values: Record<string, string>]; practice: [id: string] }>()
 
 const schemaStore = useSchemaStore()
 const { results } = useQueryResults()
@@ -30,7 +37,9 @@ const { openPreview } = useChartPanel()
 const { isAppReady } = useAppReady()
 const { every, tabEvery, nodeResults, runNodePane, tabOf } = useExplore()
 
-const choices = computed(() => schemaStore.nodes.filter((n): n is QueryNode | ChartNode => n.kind === 'query' || n.kind === 'chart'))
+// A section only holds other cards, so it has nothing to show by itself.
+const choices = computed(() => schemaStore.nodes.filter((n): n is Exclude<CanvasNode, { kind: 'section' }> => n.kind !== 'section'))
+const KIND_NAMES: Partial<Record<CanvasNode['kind'], string>> = { markdown: 'note', data: 'table', ingest: 'import' }
 const nodeId = computed(() => paneState(props.id).nodeId)
 const node = computed(() => choices.value.find((n) => n.id === nodeId.value))
 const elsewhere = computed(() =>
@@ -93,6 +102,29 @@ onMounted(() => {
   }, 1000)
 })
 
+// ── Table cards ─────────────────────────────────────────────────────────────
+const table = computed(() => (node.value?.kind === 'table' || node.value?.kind === 'data' ? node.value : undefined))
+const tableResult = shallowRef<QueryResult>()
+const tableError = ref('')
+async function loadTable() {
+  const name = table.value?.name
+  tableError.value = ''
+  if (!name || !isAppReady.value) { tableResult.value = undefined; return }
+  try {
+    const r = await useDuckDB().queryPreview(`SELECT * FROM "${name.replace(/"/g, '""')}"`)
+    if (table.value?.name === name) tableResult.value = r
+  } catch (e) {
+    tableResult.value = undefined
+    tableError.value = e instanceof Error ? e.message : String(e)
+  }
+}
+watch([() => table.value?.name, isAppReady, () => schemaStore.reloadGeneration], loadTable, { immediate: true })
+
+const exercisePosition = computed(() => {
+  const all = orderedExercises(schemaStore.nodes)
+  return `${all.findIndex((n) => n.id === nodeId.value) + 1} of ${all.length}`
+})
+
 // ── Chart cards ─────────────────────────────────────────────────────────────
 // The real chart card, drawn read-only at the pane's size.
 // The chart areas add up to this much padding to the height they're given.
@@ -139,16 +171,16 @@ const copySql = computed(() => {
     <div class="bar">
       <AppSelect v-if="!readonly" :value="nodeId ?? ''" aria-label="Canvas card" @change="paneState(id).nodeId = ($event.target as HTMLSelectElement).value">
         <option value="" disabled>Choose a card…</option>
-        <option v-for="n in choices" :key="n.id" :value="n.id">{{ n.name }} ({{ n.kind }})</option>
+        <option v-for="n in choices" :key="n.id" :value="n.id">{{ n.name }} ({{ KIND_NAMES[n.kind] ?? n.kind }})</option>
       </AppSelect>
-      <button v-if="node" class="pane-btn" @click="refresh">Refresh</button>
+      <button v-if="query || node?.kind === 'chart' || table" class="pane-btn" @click="table ? loadTable() : refresh()">Refresh</button>
       <button v-if="!readonly && node?.kind === 'chart'" class="pane-btn" @click="openPreview(node.id)">Edit chart</button>
       <span v-if="result && !result.error && !result.isRunning" class="meta">{{ rowCountLabel(result.totalRows ?? result.rows.length, result.more) }} {{ (result.totalRows ?? result.rows.length) === 1 ? 'row' : 'rows' }}<template v-if="result.durationMs !== undefined"> · {{ formatDuration(result.durationMs) }}</template></span>
     </div>
 
     <p v-if="elsewhere" class="hint">This card is on the canvas “{{ elsewhere }}”. Switch to that tab, then come back.</p>
     <p v-else-if="nodeId && !node" class="hint">That card was deleted.</p>
-    <p v-else-if="!node" class="hint">{{ choices.length ? 'Choose a query or chart card from this canvas.' : 'This canvas has no query or chart cards yet.' }}</p>
+    <p v-else-if="!node" class="hint">{{ choices.length ? 'Choose a card from this canvas.' : 'This canvas has no cards yet.' }}</p>
 
     <template v-else-if="query">
       <div v-if="!readonly" class="editor"><SqlEditor :key="query.id" v-model="sql" :schema="sqlSchema" :postgres="onServer" @run="runQuery" /></div>
@@ -170,8 +202,42 @@ const copySql = computed(() => {
       </div>
     </template>
 
+    <div v-else-if="node.kind === 'markdown'" class="card">
+      <div v-if="readonly" class="note" v-html="renderMarkdown(node.content)" />
+      <DocumentNoteBlock v-else :key="node.id" :node="node" />
+    </div>
+
+    <div v-else-if="node.kind === 'test'" class="card">
+      <DocumentTestBlock :key="node.id" :node="node" />
+    </div>
+
+    <div v-else-if="node.kind === 'exercise'" class="card">
+      <PracticePage :key="node.id" :node="node" :position="exercisePosition" embedded @expand="emit('practice', node.id)" />
+    </div>
+
+    <div v-else-if="table" class="results">
+      <pre v-if="tableError" class="error">{{ tableError }}</pre>
+      <ResultsTable
+        v-else-if="tableResult"
+        :state-key="`explore-node:${id}`"
+        :columns="tableResult.columns"
+        :column-types="tableResult.columnTypes"
+        :rows="tableResult.rows"
+        :total-rows="tableResult.rowCount"
+        :more="tableResult.more"
+        :truncated="tableResult.truncated"
+        :max-display-rows="SHOWN"
+      />
+      <p v-else class="hint">Loading…</p>
+    </div>
+
+    <div v-else-if="node.kind === 'ingest'" class="card ingest">
+      <p class="hint">Import ({{ node.mode }}) into <code>{{ node.targetTable || 'no table yet' }}</code>. Run it from its card on the canvas.</p>
+      <pre>{{ node.mode === 'ingestion' ? node.url : node.sql }}</pre>
+    </div>
+
     <ChartDrilldown
-      v-else
+      v-else-if="node.kind === 'chart'"
       ref="drill"
       :resolve-source="resolveDrillSource"
       :tab-filters="tabFilters"
@@ -194,6 +260,11 @@ const copySql = computed(() => {
 .meta { font-size: 11px; color: var(--text-muted); }
 .editor { flex: 0 0 35%; min-height: 60px; overflow: hidden; border-bottom: 1px solid var(--border); }
 .results { flex: 1; overflow: hidden; min-height: 0; display: flex; flex-direction: column; }
+.card { flex: 1; min-height: 0; overflow: auto; padding: 8px; }
+/* The pane has its own close button; a card isn't deleted from here. */
+.card :deep(.doc-btn.danger) { display: none; }
+.note { padding: 4px 8px; font-size: 13px; line-height: 1.55; overflow-wrap: break-word; }
+.ingest pre { margin: 0; padding: 0 12px; font-size: 12px; white-space: pre-wrap; }
 .stage { flex: 1; min-height: 0; overflow: hidden; }
 .hint { padding: 12px; font-size: 12px; color: var(--text-muted); }
 .error { margin: 0; padding: 8px; font-size: 12px; color: var(--error, #f85149); white-space: pre-wrap; overflow: auto; }

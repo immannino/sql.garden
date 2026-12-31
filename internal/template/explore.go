@@ -13,8 +13,11 @@ const (
 	maxExplorePanes = 24
 )
 
-// parseExplore reads canvas.json's explore tabs, which may only show the query
-// and chart nodes the canvas already has.
+// explorePaneKinds are the cards a tab's pane can show.
+var explorePaneKinds = map[string]bool{"query": true, "chart": true, "markdown": true, "test": true, "exercise": true, "data": true}
+
+// parseExplore reads canvas.json's explore tabs, which may only show cards the
+// canvas already has.
 func parseExplore(raw json.RawMessage, nodes []workspace.CanvasAction) ([]workspace.ExploreLayout, []Problem) {
 	var probs []Problem
 	add := func(format string, a ...any) {
@@ -30,7 +33,7 @@ func parseExplore(raw json.RawMessage, nodes []workspace.CanvasAction) ([]worksp
 	}
 	cards := map[string]bool{}
 	for _, n := range nodes {
-		if n.Type == "query" || n.Type == "chart" {
+		if explorePaneKinds[n.Type] {
 			cards[n.NodeID] = true
 		}
 	}
@@ -59,7 +62,7 @@ func parseExplore(raw json.RawMessage, nodes []workspace.CanvasAction) ([]worksp
 			for _, id := range row {
 				panes++
 				if !cards[id] {
-					add("%s: %q isn't the nodeId of a query or chart node", prefix, id)
+					add("%s: %q isn't the nodeId of a card a tab can show", prefix, id)
 				}
 			}
 		}
