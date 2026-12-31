@@ -70,7 +70,11 @@ func (a *App) toolListViews(ctx context.Context, canvasID string) string {
 			}
 		}
 		b, _ := json.Marshal(rows)
-		fmt.Fprintf(&sb, "%s name=%q canvas=%q rows=%s\n", kind, v.Name, v.CanvasID, b)
+		follows := ""
+		if v.Follows != "" {
+			follows = fmt.Sprintf(" follows_section=%q", v.Follows)
+		}
+		fmt.Fprintf(&sb, "%s name=%q canvas=%q%s rows=%s\n", kind, v.Name, v.CanvasID, follows, b)
 	}
 	if sb.Len() == 0 {
 		return "No named views. Each canvas still has its own document of all its cards."
@@ -122,10 +126,20 @@ func (a *App) toolAddView(ctx context.Context, input map[string]any, actions *[]
 			rows = append(rows, row)
 		}
 	}
+	canvasID, _ := input["canvas_id"].(string)
+	if follows, _ := input["follows_section"].(string); follows != "" {
+		if len(seen) > 0 {
+			return "error: give rows or follows_section, not both"
+		}
+		if n, ok := known[follows]; !ok || n.Kind != "section" {
+			return fmt.Sprintf("error: no section with id %q; see list_canvas_nodes", follows)
+		}
+		*actions = append(*actions, CanvasAction{Type: "add_view", Name: name, CanvasID: canvasID, Follows: follows, Dashboard: kind == "dashboard"})
+		return fmt.Sprintf("Saved %s view %q, following section %q", kind, name, follows)
+	}
 	if len(seen) == 0 {
 		return "error: rows needs at least one card id"
 	}
-	canvasID, _ := input["canvas_id"].(string)
 	*actions = append(*actions, CanvasAction{Type: "add_view", Name: name, CanvasID: canvasID, Rows: rows, Dashboard: kind == "dashboard"})
 	cards := "cards"
 	if len(seen) == 1 {

@@ -28,7 +28,8 @@ A named view has its own list of cards and its own order:
 
 - Reorder by dragging blocks or rows in **Layers**. The canvas and other views don't change.
 - A block's **✕** takes the card out of this view only. The eye in **Layers** adds or removes cards.
-- A card you add while in a view goes on the canvas and into that view. Cards added elsewhere don't join it by themselves.
+- A card you add while in a view goes on the canvas and into that view. Cards added elsewhere don't join it by themselves, unless the view follows a section.
+- In **Cards**, press **Follow** beside a [section](/guide/nodes#section) to make the view show what's in it, including cards added or moved there later. Rearranging keeps it following; adding or removing cards yourself stops it.
 - What a query shows (SQL, result or both) is chosen per view.
 - A section still holds the cards that lie inside it on the canvas, so reordering can't move a card into another section.
 

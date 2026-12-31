@@ -123,7 +123,8 @@ Make a view from cards. A view with the same name on the canvas is replaced, so 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `name` | string | ✓ | View name |
-| `rows` | string[][] | ✓ | Rows of card IDs, top to bottom; up to 4 cards in a row sit side by side |
+| `rows` | string[][] | | Rows of card IDs, top to bottom; up to 4 cards in a row sit side by side. Needed unless `follows_section` is given |
+| `follows_section` | string | | A section's ID: the view shows what's in it, including cards added later |
 | `kind` | string | | `document` (default) or `dashboard` |
 | `canvas_id` | string | | Canvas the view belongs to (default: the one holding the cards) |
 

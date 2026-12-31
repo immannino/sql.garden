@@ -61,6 +61,8 @@ type View struct {
 	ID    string   `json:"id" yaml:"id"`
 	Name  string   `json:"name" yaml:"name"`
 	Cards []string `json:"cards" yaml:"cards"`
+	// Follows is a section whose cards are the view's, as they come and go.
+	Follows string `json:"follows,omitempty" yaml:"follows,omitempty"`
 	// Show is "result" or "sql" for a query card that shows only that part.
 	Show map[string]string `json:"show,omitempty" yaml:"show,omitempty"`
 	// Kind is "dashboard", or empty for a document.
