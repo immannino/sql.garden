@@ -600,6 +600,7 @@ const exploreOpen = ref(false)
 const exploring = computed(() => showExplore.value && exploreOpen.value)
 // Practice: the canvas's exercises, one to a page, in place of the canvas.
 const practiceOpen = ref(false)
+const practiceStart = ref<string>()
 const practicing = computed(() => practiceOpen.value && !exploring.value)
 const canvasHidden = computed(() => exploring.value || practicing.value)
 const inDocumentView = computed(() => !canvasHidden.value && isDocumentView(schemaStore.activeCanvasId))
@@ -687,7 +688,8 @@ function toggleDocumentView() {
     })
   }
 }
-function openPractice() {
+function openPractice(start?: string) {
+  practiceStart.value = start
   if (!schemaStore.nodes.some((n) => n.kind === 'exercise')) { showAssertions.value = true; return }
   closeContextMenu()
   closePanel()
@@ -861,6 +863,11 @@ async function saveBundle(filename: string, bundle: object) {
 function onExploreRemove(id: string) {
   const closed = explore.closeTab(id)
   if (closed) schemaStore.record({ undo: () => { closed.undo(); exploreOpen.value = true }, redo: closed.redo })
+}
+
+function onExploreLayout(step: { undo: () => void; redo: () => void }) {
+  const inExplore = (run: () => void) => () => { run(); exploreOpen.value = true }
+  schemaStore.record({ undo: inExplore(step.undo), redo: inExplore(step.redo) })
 }
 
 /** Undo or redo, bringing the canvas it changes on screen first. */
@@ -1094,7 +1101,7 @@ function contextMenuSections(): MenuSection[] {
   }
 
   const cards = (selectedIds.value.size > 1 && selectedIds.value.has(id) ? [...selectedIds.value] : [id])
-    .filter((sid) => ['query', 'chart'].includes(schemaStore.nodes.find((n) => n.id === sid)?.kind ?? ''))
+    .filter((sid) => (schemaStore.nodes.find((n) => n.id === sid)?.kind ?? 'section') !== 'section')
   if (showExplore.value && cards.length) {
     items.push({ label: 'Add to Explore tab', action: () => { openExplore(); explore.showCards(cards) } })
     if (cards.length > 1) {
@@ -2597,10 +2604,10 @@ onUnmounted(async () => {
       @export="exportCanvasTab"
     />
 
-    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
+    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @practice="openPractice" @layout-step="onExploreLayout" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
 
     <!-- Main content -->
-    <PracticeView v-if="practicing" @close="practiceOpen = false" />
+    <PracticeView v-if="practicing" :start="practiceStart" @close="practiceOpen = false" />
     <div v-show="!canvasHidden" class="main-area">
       <!-- Left rail: sits below macOS traffic lights, contains Layers toggle -->
       <nav class="left-rail">
@@ -2682,7 +2689,7 @@ onUnmounted(async () => {
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas v-if="!inDocumentView" ref="canvasRef" @delete="deletion.request($event)" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
       <DashboardView v-else-if="activeView?.kind === 'dashboard'" :key="activeView.id" ref="documentViewRef" :view="activeView" :workspace-key="exploreKey" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
-      <DocumentView v-else ref="documentViewRef" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
+      <DocumentView v-else ref="documentViewRef" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" @practice="openPractice" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
 
       <!-- Help button + panel -->

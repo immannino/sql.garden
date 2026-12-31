@@ -142,7 +142,7 @@ func TestExportSanitizesNamesAndStripsSensitiveData(t *testing.T) {
 		ParamCards:  []string{"Revenue"},
 		Explore: []workspace.ExploreLayout{
 			{Name: "Dashboard", Dashboard: true, Rows: [][]string{{"q_1", "c_1", "md_1", "q_other"}, {"ing_1"}}},
-			{Name: "Only Non-Exported", Rows: [][]string{{"md_1", "q_other"}}},
+			{Name: "Only Non-Exported", Rows: [][]string{{"ing_1", "q_other"}}},
 		},
 	}, writeCSV, nil)
 	if err != nil {
@@ -189,8 +189,8 @@ func TestExportSanitizesNamesAndStripsSensitiveData(t *testing.T) {
 		t.Errorf("table[1] = %+v, want data card converted to ordinary table", cf.Tables[1])
 	}
 	if len(cf.Explore) != 1 || cf.Explore[0].Name != "Dashboard" || !cf.Explore[0].Dashboard ||
-		len(cf.Explore[0].Rows) != 1 || len(cf.Explore[0].Rows[0]) != 2 ||
-		cf.Explore[0].Rows[0][0] != "q_1" || cf.Explore[0].Rows[0][1] != "c_1" {
+		len(cf.Explore[0].Rows) != 1 || len(cf.Explore[0].Rows[0]) != 3 ||
+		cf.Explore[0].Rows[0][0] != "q_1" || cf.Explore[0].Rows[0][1] != "c_1" || cf.Explore[0].Rows[0][2] != "md_1" {
 		t.Errorf("explore = %+v", cf.Explore)
 	}
 

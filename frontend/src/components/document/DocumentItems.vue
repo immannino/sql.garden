@@ -9,6 +9,8 @@ import DocumentQueryBlock from './DocumentQueryBlock.vue'
 import DocumentChartBlock from './DocumentChartBlock.vue'
 import DocumentTestBlock from './DocumentTestBlock.vue'
 import DocumentInsert from './DocumentInsert.vue'
+import PracticePage from '../practice/PracticePage.vue'
+import { orderedExercises } from '../../lib/exerciseOrder'
 import { documentContext } from './context'
 import { useSelection } from '../../composables/useSelection'
 import type { OutlineItem } from '../../lib/report'
@@ -128,8 +130,14 @@ function toggleTable(id: string) {
   expandedTables.value = next
 }
 
+/** Its place in the canvas's lesson order, as Practice numbers it. */
+function positionOf(id: string): string {
+  const all = orderedExercises(schemaStore.nodes)
+  return `${all.findIndex((n) => n.id === id) + 1} of ${all.length}`
+}
+
 function isOtherCard(n: CanvasNode): boolean {
-  return n.kind === 'table' || n.kind === 'data' || n.kind === 'ingest' || n.kind === 'exercise'
+  return n.kind === 'table' || n.kind === 'data' || n.kind === 'ingest'
 }
 </script>
 
@@ -208,6 +216,9 @@ function isOtherCard(n: CanvasNode): boolean {
         />
         <DocumentChartBlock v-else-if="node.kind === 'chart'" :node="node" :skipped-write="skippedWriteIds.has(node.id)" />
         <DocumentTestBlock v-else-if="node.kind === 'test'" :node="node" :skipped-write="skippedWriteIds.has(node.id)" />
+        <div v-else-if="node.kind === 'exercise'" class="doc-exercise" :data-doc-node-id="node.id">
+          <PracticePage :node="node" :position="positionOf(node.id)" embedded @expand="ctx.practice(node.id)" />
+        </div>
         <article v-else-if="isOtherCard(node)" class="doc-summary-card" :data-doc-node-id="node.id">
           <div class="doc-summary-head">
             <span class="doc-accent" :style="{ background: node.color }" />
@@ -255,6 +266,7 @@ function isOtherCard(n: CanvasNode): boolean {
 </template>
 
 <style scoped>
+.doc-exercise { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
 .doc-gap { height: 18px; }
 .doc-items { display: flex; flex-direction: column; container-type: inline-size; }
 .doc-row { display: grid; gap: 28px; align-items: start; }

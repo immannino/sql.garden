@@ -189,8 +189,13 @@ function nodeHtml(n: CanvasNode, input: ReportInput): string {
       const cols = n.columns.map((c) => `<code>${escapeHtml(c.name)}</code> <span class="muted">${escapeHtml(c.type)}</span>`).join(', ')
       return `${title}<p class="muted">Table${rows}</p><p>${cols}</p>`
     }
+    case 'exercise':
+      // The question only: the card's SQL may be its answer.
+      return `${title}<div class="note">${renderMarkdown(n.prompt)}</div>`
+    case 'ingest':
+      return `${title}<p class="muted">Import (${escapeHtml(n.mode)})</p>`
     default:
-      return '' // exercises and ingest nodes aren't part of a report
+      return ''
   }
 }
 

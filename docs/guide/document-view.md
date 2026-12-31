@@ -73,6 +73,7 @@ Block buttons appear when you point at a block or move into it with the keyboard
 - **Queries:** Edit SQL inline, set [query variables](/guide/variables), choose a connection (desktop), and press **Run** (**⌘↵** / **Ctrl+Enter**). Results render in the same sortable, filterable, copyable [results table](/guide/nodes#results-table) used on the canvas and in Explore. Click **+ Chart** on a query block to append a chart linked to it.
 - **Charts:** Render from their linked query or inline SQL. Click **Edit chart** to open the properties panel or **Preview** to edit full-screen, and **Run** to refresh their data.
 - **Tests:** Show their pass/fail badge and assertion summary, with collapsible SQL and a **Run** button.
+- **Exercises:** The prompt, an editor and **Run and check**, with the checks and result. **Open full page** shows it in the [Practice view](/guide/educational#practice-view).
 
 ## Nothing runs on open
 

@@ -469,7 +469,7 @@ func buildExportCanvas(state workspace.State, explore []workspace.ExploreLayout,
 	// Clean up cross-node references so linked charts and exercise chains never
 	// point to omitted nodes, and linked charts don't carry stale inline SQL.
 	exportedIDs := map[string]bool{}
-	queryOrChartIDs := map[string]bool{}
+	paneIDs := map[string]bool{}
 	for _, t := range cf.Tables {
 		if t.NodeID != "" {
 			exportedIDs[t.NodeID] = true
@@ -478,8 +478,8 @@ func buildExportCanvas(state workspace.State, explore []workspace.ExploreLayout,
 	for _, a := range cf.Nodes {
 		if a.NodeID != "" {
 			exportedIDs[a.NodeID] = true
-			if a.Type == "query" || a.Type == "chart" {
-				queryOrChartIDs[a.NodeID] = true
+			if explorePaneKinds[a.Type] {
+				paneIDs[a.NodeID] = true
 			}
 		}
 	}
@@ -514,7 +514,7 @@ func buildExportCanvas(state workspace.State, explore []workspace.ExploreLayout,
 	cf.Views = views
 	omitted = append(omitted, viewsOmitted...)
 
-	filteredExplore, exploreOmitted := filterExploreLayouts(explore, queryOrChartIDs)
+	filteredExplore, exploreOmitted := filterExploreLayouts(explore, paneIDs)
 	if len(filteredExplore) > 0 {
 		cf.Explore = filteredExplore
 	}

@@ -30,6 +30,7 @@ import { useSchemaStore, type CanvasView } from '../../stores/schema'
 const emit = defineEmits<{
   'switch-canvas': []
   duplicate: [id: string]
+  practice: [id: string]
 }>()
 
 const schemaStore = useSchemaStore()
@@ -276,6 +277,7 @@ function onDragEnd() {
 const editing = useViewEditing(() => view.value?.id ?? `doc:${schemaStore.activeCanvasId}`, true)
 
 provide(documentContext, {
+  practice: (id) => emit('practice', id),
   editing,
   highlightedId,
   skippedWriteIds,

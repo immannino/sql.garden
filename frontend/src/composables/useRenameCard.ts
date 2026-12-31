@@ -18,14 +18,29 @@ export function useRenameCard() {
   const { exec } = useDuckDB()
   const { renameTable } = useTableOps()
 
-  /** Returns why it couldn't, or '' once renamed (or left as it was). */
-  async function renameCard(node: CanvasNode, newName: string): Promise<string> {
+  /** Renaming in a database isn't a change to cards, so it is its own undo step. */
+  function recordRename(node: CanvasNode, oldName: string, newName: string) {
+    const canvasId = schemaStore.activeCanvasId
+    const to = (from: string, name: string) => () => {
+      const found = schemaStore.nodes.find((n) => n.name === from && n.kind === node.kind)
+      if (found) void renameCard(found, name, false).then((failed) => { if (failed) console.warn(`Couldn't rename ${from}: ${failed}`) })
+    }
+    schemaStore.record({ canvasId, undo: to(newName, oldName), redo: to(oldName, newName) })
+  }
+
+  /**
+   * Returns why it couldn't, or '' once renamed (or left as it was).
+   * `record` is off when the rename is itself an undo or redo.
+   */
+  async function renameCard(node: CanvasNode, newName: string, record = true): Promise<string> {
     const name = newName.trim()
     const oldName = node.name
     const oldId = node.id
     if (!name || name === oldName) return ''
     // A card's id becomes its name, so two can't share one.
     if (schemaStore.nodes.some((n) => n.id !== oldId && (n.name === name || n.id === name))) return `There's already a card called ${name}`
+    // The same cards the store's renameNode leaves out of undo, and data cards.
+    const inDatabase = node.kind === 'table' || node.kind === 'data' || (node.kind === 'query' && (!!node.isView || !!node.asTable))
     try {
       if (node.kind === 'table') {
         await renameTable(oldId, oldName, name)
@@ -50,6 +65,7 @@ export function useRenameCard() {
         await nextTick()
         schemaStore.renameNode(oldId, name)
       }
+      if (record && inDatabase) recordRename(node, oldName, name)
       return ''
     } catch (e) {
       return e instanceof Error ? e.message : String(e)

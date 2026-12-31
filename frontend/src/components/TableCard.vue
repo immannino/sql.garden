@@ -5,6 +5,7 @@ import type { TableNode } from '../stores/schema'
 import { useSchemaStore } from '../stores/schema'
 import { useQueryBridge } from '../composables/useQueryBridge'
 import { useTableOps } from '../composables/useTableOps'
+import { useRenameCard } from '../composables/useRenameCard'
 import NodeColorPicker from './NodeColorPicker.vue'
 import { useContextMenu } from '../composables/useContextMenu'
 import { useDataPanel } from '../composables/useDataPanel'
@@ -19,7 +20,8 @@ const emit = defineEmits<{
 }>()
 
 const { sendQuery } = useQueryBridge()
-const { dropTable, renameTable } = useTableOps()
+const { dropTable } = useTableOps()
+const { renameCard } = useRenameCard()
 
 const deleteConfirm = ref(false)
 let deleteTimer: ReturnType<typeof setTimeout> | null = null
@@ -46,11 +48,9 @@ async function commitRename() {
     return
   }
   isRenaming.value = false
-  try {
-    await renameTable(props.table.id, props.table.name, newName)
-  } catch (e) {
-    console.warn('Rename failed:', e)
-  }
+  const node = schemaStore.nodes.find((n) => n.id === props.table.id)
+  const failed = node ? await renameCard(node, newName) : ''
+  if (failed) console.warn('Rename failed:', failed)
 }
 
 function cancelRename() {

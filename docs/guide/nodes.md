@@ -127,9 +127,9 @@ Double-click a node's title or its row in Layers to rename it (also **Rename** i
 
 ## Deleting and undo
 
-Every delete takes two steps. A card's own button turns into **Delete?**; click it again or press **Enter**, or press **Escape** to keep the card. Deleting from the keyboard or a menu asks in a dialog, where **Enter** confirms. Deleting a table also drops its data. Removing a saved connection, or loading a sample over your canvases, asks too, and can't be undone.
+Every delete takes two steps. A card's own button turns into **Delete?**; click it again or press **Enter**, or press **Escape** to keep the card. Deleting from the keyboard or a menu asks in a dialog, where **Enter** confirms. Deleting a table also drops its data; undo brings the data back while sql.garden is open, unless the table is over 100 MB. Removing a saved connection, or loading a sample over your canvases, asks too, and can't be undone.
 
-**⌘Z** / **Ctrl+Z** undoes and **⇧⌘Z** / **Ctrl+Shift+Z** redoes, across the whole app: adding, deleting, moving, resizing, grouping, renaming, recolouring and collapsing cards, and adding, duplicating, renaming and closing canvas tabs, as well as closing Explore tabs. If the change was on another canvas, undo takes you there. While you're typing in an editor, undo applies to the text.
+**⌘Z** / **Ctrl+Z** undoes and **⇧⌘Z** / **Ctrl+Shift+Z** redoes, across the whole app: adding, deleting, moving, resizing, grouping, renaming, recolouring and collapsing cards, and adding, duplicating, renaming and closing canvas tabs, as well as closing Explore tabs and splitting or closing their panes. Renaming a table or view is undone in the database too. If the change was on another canvas, undo takes you there. While you're typing in an editor, undo applies to the text.
 
 Undo doesn't bring back a deleted table's data, or rename a table, view or server table back. History starts fresh when you reopen the app or switch workspaces.
 

@@ -8,8 +8,15 @@ import { useDuckDB } from '../../composables/useDuckDB'
 import { useExerciseRun } from '../../composables/useExerciseRun'
 import { useSchemaCompletions } from '../../composables/useSchemaCompletions'
 
-const props = defineProps<{ node: ExerciseNode; position: string; hasPrevious: boolean; hasNext: boolean }>()
-const emit = defineEmits<{ previous: []; next: [] }>()
+const props = defineProps<{
+  node: ExerciseNode
+  position?: string
+  hasPrevious?: boolean
+  hasNext?: boolean
+  /** A block in a document: no paging and no table samples beside it. */
+  embedded?: boolean
+}>()
+const emit = defineEmits<{ previous: []; next: []; expand: [] }>()
 
 const schemaStore = useSchemaStore()
 const { query } = useDuckDB()
@@ -34,6 +41,7 @@ const tableNames = computed(() => {
 
 const samples = ref<{ name: string; columns: string[]; rows: Record<string, unknown>[] }[]>([])
 watch(() => tableNames.value.join('\n'), async () => {
+  if (props.embedded) return
   samples.value = await Promise.all(tableNames.value.map(async (name) => {
     try {
       const quoted = name.split('.').map((p) => `"${p.replace(/"/g, '""')}"`).join('.')
@@ -47,14 +55,15 @@ watch(() => tableNames.value.join('\n'), async () => {
 </script>
 
 <template>
-  <div class="page">
+  <div class="page" :class="{ embedded }">
     <main class="work">
       <header>
         <div>
           <span class="position">Exercise {{ position }}</span>
           <h2>{{ node.name }}</h2>
         </div>
-        <div class="move">
+        <button v-if="embedded" class="expand" @click="emit('expand')">Open full page</button>
+        <div v-else class="move">
           <button :disabled="!hasPrevious" @click="emit('previous')">← Previous</button>
           <button :disabled="!hasNext" @click="emit('next')">Next →</button>
         </div>
@@ -62,7 +71,7 @@ watch(() => tableNames.value.join('\n'), async () => {
 
       <div class="prompt" v-html="renderMarkdown(node.prompt)" />
 
-      <SqlEditor v-model="sqlDraft" :height="200" :schema="sqlSchema" @run="runAndValidate" />
+      <SqlEditor v-model="sqlDraft" :height="embedded ? 120 : 200" :schema="sqlSchema" @run="runAndValidate" />
       <div class="actions">
         <button class="run" :disabled="isValidating" @click="runAndValidate">{{ isValidating ? 'Running…' : 'Run and check' }}</button>
         <span v-if="attemptCount" class="muted">{{ attemptCount }} attempt{{ attemptCount !== 1 ? 's' : '' }}</span>
@@ -143,4 +152,7 @@ th, td { border: 1px solid var(--border); padding: 3px 8px; text-align: left; wh
 th { background: var(--surface-2); }
 .tables { width: 320px; flex-shrink: 0; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 16px; border-left: 1px solid var(--border); background: var(--surface-1); }
 @media (max-width: 900px) { .tables { display: none; } }
+.embedded .work { overflow: visible; padding: 14px 16px; }
+.embedded .work > * { max-width: none; }
+.embedded h2 { font-size: 16px; }
 </style>

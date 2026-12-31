@@ -29,13 +29,15 @@ const props = defineProps<{ workspaceKey: string }>()
 const emit = defineEmits<{
   'add-query': [sql: string, connection?: Connection, paramsFrom?: string]
   'add-to-log': [sql: string, connection?: Connection, paramsFrom?: string]
+  practice: [id: string]
+  'layout-step': [step: { undo: () => void; redo: () => void }]
   'add-chart': [chart: { sql: string; connection?: Connection; paramsFrom?: string; display: ChartDisplay }]
 }>()
 
 const schemaStore = useSchemaStore()
 const { results: queryResults } = useQueryResults()
 const { chartResults } = useChartResults()
-const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, runs, run, runNodePane, nodeResults, cancel, tabEvery, tick, noteClosed, reopenPane, reset } = useExplore()
+const { activeId, addTab, stepTab, tree, focused, dashboard, runSaved, load, runs, run, runNodePane, nodeResults, cancel, tabEvery, tick, noteClosed, reopenPane, layoutStep, reset } = useExplore()
 watch(() => props.workspaceKey, load, { immediate: true })
 
 const mod = IS_MAC ? '⌘' : 'Ctrl+'
@@ -131,9 +133,14 @@ const paneStyle = (p: { id: string; x: number; y: number; w: number; h: number }
   return { left: pct(p.x), top: pct(p.y), width: pct(p.w), height: pct(p.h) }
 }
 
+function changeLayout(change: () => void) {
+  const step = layoutStep(change)
+  if (step) emit('layout-step', step)
+}
+
 function splitPane(dir: SplitDir, id = current.value.id) {
   const added = pane(newId('query'), 'query')
-  tree.value = split(tree.value, id, dir, added, newId('split'))
+  changeLayout(() => { tree.value = split(tree.value, id, dir, added, newId('split')) })
   focused.value = added.id
   zoomed.value = false
 }
@@ -145,13 +152,14 @@ function closePane(id = current.value.id) {
   cancel(id)
   const spot = spotOf(tree.value, id)
   if (spot) noteClosed(spot)
-  tree.value = close(tree.value, id)
+  changeLayout(() => { tree.value = close(tree.value, id) })
   focused.value = geometry.value.panes[Math.max(0, index - 1)].id
   zoomed.value = false
 }
 
 function reopen() {
-  const id = reopenPane(current.value.id)
+  let id: string | undefined
+  changeLayout(() => { id = reopenPane(current.value.id) })
   if (!id) return
   zoomed.value = false
   focusPane(id)
@@ -354,7 +362,7 @@ function drag(d: Divider, e: PointerEvent) {
         </header>
         <div class="body">
           <QueryPane v-if="p.view === 'query'" :id="p.id" :readonly="dashboard" @create="(sql, connection, from) => emit('add-query', sql, connection, from)" @add-to-log="(sql, connection, from) => emit('add-to-log', sql, connection, from)" />
-          <NodePane v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" :tab-filters="tabFilters" @filter-tab="onFilterTab" />
+          <NodePane @practice="emit('practice', $event)" v-else-if="p.view === 'node'" :id="p.id" :readonly="dashboard" :tab-filters="tabFilters" @filter-tab="onFilterTab" />
           <SchemaPane v-else-if="p.view === 'schema'" :readonly="dashboard" @pick="(table, query) => pick(table, p.id, query)" />
           <FilesPane v-else-if="p.view === 'files'" :readonly="dashboard" @open="(file) => openFile(file, p.id)" />
           <ChartPane v-else :id="p.id" :readonly="dashboard" :sources="queries" :tab-filters="tabFilters" @create="emit('add-chart', $event)" @filter-tab="onFilterTab" />

@@ -7,14 +7,15 @@ import { useSchemaStore } from '../../stores/schema'
 import { useExerciseResults } from '../../composables/useExerciseResults'
 import { orderedExercises } from '../../lib/exerciseOrder'
 
+const props = defineProps<{ start?: string }>()
 const emit = defineEmits<{ close: [] }>()
 const schemaStore = useSchemaStore()
 const { getResult } = useExerciseResults()
 
 const exercises = computed(() => orderedExercises(schemaStore.nodes))
 const passed = computed(() => exercises.value.filter((n) => getResult(n.id).passed).length)
-// Start at the first one not yet solved.
-const currentId = ref((exercises.value.find((n) => !getResult(n.id).passed) ?? exercises.value[0])?.id)
+// Start where asked, else at the first one not yet solved.
+const currentId = ref(props.start ?? (exercises.value.find((n) => !getResult(n.id).passed) ?? exercises.value[0])?.id)
 const index = computed(() => Math.max(0, exercises.value.findIndex((n) => n.id === currentId.value)))
 const current = computed(() => exercises.value[index.value])
 const go = (i: number) => { currentId.value = exercises.value[i]?.id ?? currentId.value }
