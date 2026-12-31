@@ -4,6 +4,8 @@ The desktop app has a chat panel that can answer questions about your data and b
 
 Under each reply, **steps** lists what it did and the SQL it ran, including anything that failed or was refused. A query it ran can be added to the canvas from there.
 
+**Save as log** on a reply keeps the whole answer: a section on the canvas holding your question, each query that ran and the reply, in that order. It reads top to bottom in [Document view](/guide/document-view), and one undo removes it. Images and HTML in the reply are saved as plain text, so the note loads nothing.
+
 ## What it can change
 
 By default the assistant only reads your data and adds things:
