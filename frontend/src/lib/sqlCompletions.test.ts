@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { CompletionContext, type CompletionSource } from '@codemirror/autocomplete'
 import { PostgreSQL } from '@codemirror/lang-sql'
-import { columnSource } from './sqlCompletions'
+import { columnSource, setExtras } from './sqlCompletions'
 
 const users = ['id', 'email']
 const orders = ['user_id', 'total_cents', 'createdAt']
@@ -52,5 +52,29 @@ describe('columnSource', () => {
     expect(await at('SELECT 1 FROM users -- em|')).toEqual([])
     expect(await at('SELECT | FROM users')).toEqual([])
     expect(await at('SELECT | FROM users', true)).toEqual(['id', 'email'])
+  })
+})
+
+describe('what a server knows beyond its names', () => {
+  setExtras(schema, {
+    joins: [{ from: { full: 'public.orders', bare: 'orders' }, columns: ['user_id'], to: { full: 'public.users', bare: 'users' }, references: ['id'] }],
+    enums: [{ table: { full: 'public.orders', bare: 'orders' }, column: 'status', values: ['paid', "won't ship"] }],
+    functions: ['net_total', 'billing.tax'],
+  })
+
+  it('offers the join a foreign key gives, by the aliases in use', async () => {
+    expect(await at('SELECT * FROM orders o JOIN users u ON |', true)).toContain('o.user_id = u.id')
+    expect(await at('SELECT * FROM public.users JOIN public.orders ON |', true)).toContain('public.orders.user_id = public.users.id')
+  })
+
+  it("offers an enum's values inside its quotes", async () => {
+    expect(await at("SELECT * FROM orders WHERE status = '|")).toEqual(['paid', "won''t ship"])
+    expect(await at("SELECT * FROM orders o WHERE o.status IN ('paid', '|")).toEqual(['paid', "won''t ship"])
+    expect(await at("SELECT * FROM users WHERE email = '|")).toEqual([])
+  })
+
+  it("offers the server's functions, and reads FROM ONLY", async () => {
+    expect(await at('SELECT net| FROM users')).toEqual(['net_total'])
+    expect(await at('SELECT * FROM ONLY orders WHERE us|')).toEqual(['user_id'])
   })
 })

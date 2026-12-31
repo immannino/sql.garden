@@ -103,7 +103,7 @@ Once a database is connected, query nodes, test nodes, charts with inline SQL, a
 Postgres connections also include a server-level target, such as **prod (Postgres)**. Selecting it sends your SQL directly to PostgreSQL rather than going through DuckDB:
 
 - Use native Postgres SQL, including system views like `pg_stat_activity` that DuckDB doesn't support. Table names resolve just like in `psql`.
-- The editor completes the server's tables, views and columns, and Postgres functions. Once a statement names a table, its columns are suggested with or without a prefix. Tables outside your `search_path` complete as `schema.table`.
+- The editor completes the server's tables, views and columns, Postgres functions and the server's own. After `ON` it offers the joins your foreign keys give, and inside quotes an enum column's values. Once a statement names a table, its columns are suggested with or without a prefix. Tables outside your `search_path` complete as `schema.table`.
 - Filtering, joins, and sorting happen on the server, which is much faster for large tables.
 - Local canvas tables aren't accessible in this mode. To join Postgres data with local tables, select a schema instead.
 - Only one statement runs at a time.
