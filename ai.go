@@ -179,6 +179,7 @@ type CanvasAction struct {
 	// Explore tab fields: rows of card ids, side by side within a row.
 	Rows      [][]string `json:"rows,omitempty"`
 	Dashboard bool       `json:"dashboard,omitempty"`
+	IsView    bool       `json:"isView,omitempty"`  // query: published as a view
 	Follows   string     `json:"follows,omitempty"` // add_view: a section the view follows
 }
 
@@ -668,6 +669,9 @@ func (a *App) toolImportFile(ctx context.Context, input map[string]any, actions 
 	if path == "" || tableName == "" {
 		return "error: path and table_name are required"
 	}
+	if inPlace, _ := input["in_place"].(bool); inPlace {
+		return a.toolViewFolder(ctx, path, tableName, canvasID, actions)
+	}
 	load := a.ImportFromPath
 	if info, err := os.Stat(path); err == nil && info.IsDir() {
 		load = a.ImportFolder
@@ -678,6 +682,21 @@ func (a *App) toolImportFile(ctx context.Context, input map[string]any, actions 
 		return "error importing file: " + err.Error()
 	}
 	return a.toolFinishImport(ctx, tableName, "import_file", canvasID, actions)
+}
+
+// toolViewFolder adds a query card that is a view over a folder's files.
+func (a *App) toolViewFolder(ctx context.Context, dir, name, canvasID string, actions *[]CanvasAction) string {
+	sql, err := a.FolderViewSQL(ctx, dir)
+	if err != nil {
+		return "error: " + err.Error()
+	}
+	// Not OR REPLACE: a name that is taken stays as it is.
+	if _, err := a.sess(ctx).duck.ExecContext(a.ctx, fmt.Sprintf(`CREATE VIEW "%s" AS %s`, escapeDoubleQuote(name), sql)); err != nil {
+		return "error creating view: " + err.Error()
+	}
+	id := "mcp_view_" + randID()
+	*actions = append(*actions, CanvasAction{Type: "query", NodeID: id, Name: name, SQL: sql, IsView: true, CanvasID: canvasID})
+	return fmt.Sprintf("Added view %q over the folder, id=%q — nothing was copied; query it by name", name, id)
 }
 
 // validateCSVColumns checks that every data row has the same number of fields
@@ -1235,6 +1254,7 @@ var anthropicTools = []map[string]any{
 			"properties": map[string]any{
 				"path":       map[string]any{"type": "string", "description": "Absolute path to the file or folder (CSV, TSV, Parquet, JSON, JSONL)"},
 				"table_name": map[string]any{"type": "string", "description": "Name to register the table as in DuckDB"},
+				"in_place":   map[string]any{"type": "boolean", "description": "For a folder: make a view over its files instead of copying them into a table (desktop)"},
 				"canvas_id":  map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"path", "table_name"},

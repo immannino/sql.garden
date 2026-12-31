@@ -498,6 +498,7 @@ var mcpToolDefs = []map[string]any{
 			"properties": map[string]any{
 				"path":       map[string]any{"type": "string", "description": "Absolute path to the file or folder (CSV, TSV, Parquet, JSON, JSONL)"},
 				"table_name": map[string]any{"type": "string", "description": "Name to register the table as in DuckDB"},
+				"in_place":   map[string]any{"type": "boolean", "description": "For a folder: make a view over its files instead of copying them into a table (desktop)"},
 				"canvas_id":  map[string]any{"type": "string", "description": "Canvas tab to add the node to; default is the active canvas"},
 			},
 			"required": []string{"path", "table_name"},

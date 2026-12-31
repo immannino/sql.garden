@@ -196,6 +196,11 @@ export interface CanvasAction {
     "dashboard"?: boolean;
 
     /**
+     * query: published as a view
+     */
+    "isView"?: boolean;
+
+    /**
      * add_view: a section the view follows
      */
     "follows"?: string;

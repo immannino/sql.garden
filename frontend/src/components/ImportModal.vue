@@ -7,7 +7,7 @@ import { useSchemaStore } from '../stores/schema'
 import { usePersistence } from '../composables/usePersistence'
 import { useImportHistory } from '../composables/useImportHistory'
 import { IS_DESKTOP } from '../lib/env'
-import { OpenMultipleFilesDialog, OpenDataFolderDialog, InspectPaths, ImportFolder } from '../../bindings/sql.garden/app'
+import { OpenMultipleFilesDialog, OpenDataFolderDialog, InspectPaths, ImportFolder, CreateView, FolderViewSQL } from '../../bindings/sql.garden/app'
 import { dataFormat, folderReadFn, fromDirectoryInput, virtualName, type DataFormat, type PickedFolder } from '../lib/dataFolder'
 import { NARROW } from '../lib/narrow'
 
@@ -226,6 +226,22 @@ function combineFolder(item: FolderImportItem) {
   item.tableName = uniqueName(sanitize(item.tableName.replace(/\./g, '_')))
   item.ready = true
   runQueue()
+}
+
+/** Leaves the files where they are: a query card published as a view over them. */
+async function viewFolder(item: FolderImportItem) {
+  item.tableName = uniqueName(sanitize(item.tableName.replace(/\./g, '_')))
+  item.ready = true
+  item.status = 'processing'
+  try {
+    const sql = await FolderViewSQL(item.dirPath!)
+    await CreateView(item.tableName, sql)
+    const { x, y } = nextPosition()
+    schemaStore.addQueryNode({ id: item.tableName, name: item.tableName, x, y, sql, isView: true })
+    item.rowCount = Number((await query(`SELECT COUNT(*) AS n FROM "${item.tableName.replace(/"/g, '""')}"`)).rows[0]?.n ?? 0)
+    item.status = 'done'
+    emit('created', item.tableName)
+  } catch (e) { item.status = 'error'; item.error = e instanceof Error ? e.message : String(e) }
 }
 
 function separateFolder(item: FolderImportItem) {
@@ -665,6 +681,7 @@ function reImport(entry: (typeof historyEntries.value)[number]) {
                 <template v-if="item.format">
                   <input v-model="item.tableName" type="text" class="prefix-input" aria-label="Table name" @keydown.enter.prevent="combineFolder(item)"/>
                   <button class="prefix-start-btn" :disabled="!item.tableName.trim()" @click="combineFolder(item)">One table</button>
+                  <button v-if="item.dirPath" class="folder-alt-btn" title="Query the files where they are, without copying them" :disabled="!item.tableName.trim()" @click="viewFolder(item)">Leave in place</button>
                 </template>
                 <button v-if="item.count <= MAX_SEPARATE" class="folder-alt-btn" @click="separateFolder(item)">{{ item.count }} tables</button>
                 <span v-else-if="!item.format" class="file-error-inline">Too many files of different types</span>

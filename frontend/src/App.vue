@@ -1646,7 +1646,7 @@ function handleCanvasAction(action: main.CanvasAction) {
   }
 
   if (action.type === 'query') {
-    withTarget(() => schemaStore.addQueryNode({ id, name: action.name, sql: action.sql ?? '', connection: action.connection ?? undefined, asTable: action.asTable || undefined, ...pos }))
+    withTarget(() => schemaStore.addQueryNode({ id, name: action.name, sql: action.sql ?? '', connection: action.connection ?? undefined, asTable: action.asTable || undefined, isView: action.isView || undefined, ...pos }))
   } else if (action.type === 'chart') {
     withTarget(() => schemaStore.addChartNode({
       id, name: action.name, ...pos,

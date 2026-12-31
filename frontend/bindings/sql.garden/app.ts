@@ -250,6 +250,14 @@ export function FetchPackJSON(packURL: string): $CancellablePromise<string> {
     return $Call.ByID(1757276240, packURL);
 }
 
+/**
+ * FolderViewSQL is the query that reads a folder where it is, for a view. It
+ * names patterns, not files, so files added later are read too.
+ */
+export function FolderViewSQL(dir: string): $CancellablePromise<string> {
+    return $Call.ByID(354729540, dir);
+}
+
 export function GetAISettings(): $CancellablePromise<$models.AISettings> {
     return $Call.ByID(84577668);
 }
