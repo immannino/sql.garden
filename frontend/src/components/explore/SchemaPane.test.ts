@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createPinia, setActivePinia } from 'pinia'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { ref } from 'vue'
 
@@ -10,6 +10,8 @@ vi.mock('../../composables/useTables', () => ({ isLocal: () => true, sqlName: (t
 const { default: SchemaPane } = await import('./SchemaPane.vue')
 
 const item = (label: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((b) => b.textContent === label)!
+
+beforeEach(() => setActivePinia(createPinia()))
 
 describe('SchemaPane row menu', () => {
   it('counts rows and copies names', async () => {

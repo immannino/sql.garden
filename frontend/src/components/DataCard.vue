@@ -219,7 +219,7 @@ onUnmounted(() => {
       <span v-if="isStale" class="stale-badge" title="Source query has changed — click Refresh to update">stale</span>
 
 
-      <button class="columns-btn" title="Edit columns" @mousedown.stop @click.stop="openPanel(node.id)">Columns</button>
+      <button class="columns-btn" title="Edit name, columns and types" @mousedown.stop @click.stop="openPanel(node.id)">Edit</button>
 
       <NodeColorPicker :color="node.color" @pick="schemaStore.setNodeColor(node.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">

@@ -50,6 +50,7 @@ import { chartPatch } from './lib/chartPatch'
 import ChartPreviewModal from './components/ChartPreviewModal.vue'
 import ImportReviewModal from './components/ImportReviewModal.vue'
 import { useColumnOps } from './composables/useColumnOps'
+import { useDataPanel } from './composables/useDataPanel'
 import DataPropertiesPanel from './components/DataPropertiesPanel.vue'
 import HelpPanel from './components/HelpPanel.vue'
 import SearchPalette from './components/SearchPalette.vue'
@@ -1069,6 +1070,12 @@ function contextMenuSections(): MenuSection[] {
 
   if (multiNonSection) {
     items.push({ label: 'Arrange as Mosaic', shortcut: accelLabel('CmdOrCtrl+Shift+M'), action: autoMosaic })
+    items.push({ divider: true })
+  }
+
+  if (node.kind === 'table' || node.kind === 'data') {
+    items.push({ label: 'Edit Table…', action: () => useDataPanel().openPanel(id) })
+    items.push({ label: 'Query First 100 Rows', action: () => useQueryBridge().sendQuery(`SELECT * FROM "${node.name.replace(/"/g, '""')}" LIMIT 100;`) })
     items.push({ divider: true })
   }
 

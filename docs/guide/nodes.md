@@ -32,7 +32,7 @@ Switching [environments](/guide/connections#environments) triggers **Run All** a
 
 ## Table node
 
-Created when you import a file, URL, S3 object, or pasted data. Displays the table's schema (column names and types) and row count, with a **Query** button to open a query against it. A column's **⋯** button (or a right-click) opens **Profile** (rows, nulls, distinct count, min/max, mean for numbers, top 10 values, and a histogram for numbers and dates), changes its type, or deletes it, and **Columns** in the header opens all of them. Double-click a column's name to rename it; if cards' SQL uses the old name, they're listed before you confirm, and their SQL isn't changed. Tables opened from the **Connections** sidebar open as query nodes instead.
+Created when you import a file, URL, S3 object, or pasted data. Displays the table's schema (column names and types) and row count, with a **Query** button to open a query against it. A column's **⋯** button (or a right-click) opens **Profile** (rows, nulls, distinct count, min/max, mean for numbers, top 10 values, and a histogram for numbers and dates), changes its type, or deletes it, and **Edit** in the header (or **Edit Table…** on a right-click) opens the table's name, columns and types in one panel. A new type applies as is; open **Transform with SQL** when values need cleaning first. Right-click also has **Query First 100 Rows**. Double-click a column's name to rename it; if cards' SQL uses the old name, they're listed before you confirm, and their SQL isn't changed. Tables opened from the **Connections** sidebar open as query nodes instead.
 
 ## Data node
 

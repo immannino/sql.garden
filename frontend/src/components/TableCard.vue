@@ -160,7 +160,7 @@ function typeColor(type: string) {
       <span class="card-count">{{ table.columns.length }}</span>
 
 
-      <button class="columns-btn" title="Edit columns" @mousedown.stop @click.stop="openPanel(table.id)">Columns</button>
+      <button class="columns-btn" title="Edit name, columns and types" @mousedown.stop @click.stop="openPanel(table.id)">Edit</button>
 
       <NodeColorPicker :color="table.color" @pick="schemaStore.setNodeColor(table.id, $event)" />
       <button class="collapse-btn" :title="isCollapsed ? 'Expand' : 'Collapse'" @mousedown.stop @click.stop="toggleCollapsed">
