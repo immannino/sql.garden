@@ -32,6 +32,8 @@ export interface DocumentContext {
   removeFromView: (id: string) => void
   insert: (kind: InsertKind, target: OutlineTarget) => void
   addChart: (sourceId: string) => void
+  /** Opens the Practice view at one exercise. */
+  practice: (id: string) => void
 }
 
 export const documentContext: InjectionKey<DocumentContext> = Symbol('document')

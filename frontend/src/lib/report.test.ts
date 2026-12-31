@@ -116,3 +116,12 @@ describe('buildMarkdown', () => {
     expect(md).toContain('```sql\nSELECT 2\n```')
   })
 })
+
+describe('cards only worked in the app', () => {
+  it('puts an exercise’s question in the report, never its SQL', () => {
+    const node = { id: 'e', name: 'Lesson 1', kind: 'exercise', x: 0, y: 0, prompt: 'Count the **rows**', sql: 'SELECT secret_answer', checks: [] } as unknown as CanvasNode
+    const html = buildReport({ title: 't', nodes: [node], results: {}, charts: {}, generatedAt: new Date(0) })
+    expect(html).toContain('<strong>rows</strong>')
+    expect(html).not.toContain('secret_answer')
+  })
+})

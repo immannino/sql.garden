@@ -44,6 +44,8 @@ You can attach multiple checks to a node. All of them must pass to complete the 
 
 It works on the same exercise nodes, so SQL you write here is in the node too. Exercises linked with **Next lesson** appear in that order, others from top to bottom.
 
+In a [document view](/guide/document-view), an exercise can be worked where it sits: write SQL and **Run and check**, or **Open full page** to go to it in the Practice view. An exported report includes the question, not the SQL.
+
 ## Chaining exercises
 
 Link exercises into a sequence using **Next lesson**. Once a student passes an exercise, a **Next →** button appears in the footer and scrolls the canvas to the next node.

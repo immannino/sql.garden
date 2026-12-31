@@ -599,6 +599,7 @@ const exploreOpen = ref(false)
 const exploring = computed(() => showExplore.value && exploreOpen.value)
 // Practice: the canvas's exercises, one to a page, in place of the canvas.
 const practiceOpen = ref(false)
+const practiceStart = ref<string>()
 const practicing = computed(() => practiceOpen.value && !exploring.value)
 const canvasHidden = computed(() => exploring.value || practicing.value)
 const inDocumentView = computed(() => !canvasHidden.value && isDocumentView(schemaStore.activeCanvasId))
@@ -686,7 +687,8 @@ function toggleDocumentView() {
     })
   }
 }
-function openPractice() {
+function openPractice(start?: string) {
+  practiceStart.value = start
   if (!schemaStore.nodes.some((n) => n.kind === 'exercise')) { showAssertions.value = true; return }
   closeContextMenu()
   closePanel()
@@ -2593,7 +2595,7 @@ onUnmounted(async () => {
     <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
 
     <!-- Main content -->
-    <PracticeView v-if="practicing" @close="practiceOpen = false" />
+    <PracticeView v-if="practicing" :start="practiceStart" @close="practiceOpen = false" />
     <div v-show="!canvasHidden" class="main-area">
       <!-- Left rail: sits below macOS traffic lights, contains Layers toggle -->
       <nav class="left-rail">
@@ -2675,7 +2677,7 @@ onUnmounted(async () => {
       <TestsPanel v-if="showTests" @focus-node="onFocusNode" />
       <Canvas v-if="!inDocumentView" ref="canvasRef" @delete="deletion.request($event)" @mosaic-contents="mosaicSectionContents" @fit-contents="fitSectionContents" />
       <DashboardView v-else-if="activeView?.kind === 'dashboard'" :key="activeView.id" ref="documentViewRef" :view="activeView" :workspace-key="exploreKey" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
-      <DocumentView v-else ref="documentViewRef" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" />
+      <DocumentView v-else ref="documentViewRef" @duplicate="duplicateView" @switch-canvas="setActiveCanvasView('canvas')" @practice="openPractice" />
       <QueryPanel v-if="showQuery" ref="queryPanelRef" @close="showQuery = false" @create="onPanelCreate" />
 
       <!-- Help button + panel -->
