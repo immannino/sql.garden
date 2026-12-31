@@ -64,3 +64,35 @@ func TestFolderImport(t *testing.T) {
 		t.Fatalf("mixed folder has format %q", format)
 	}
 }
+
+func TestFolderViewSQLReadsFilesAddedLater(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "events [2026]")
+	write := func(name, body string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.csv", "n\n1\n")
+	a := newTestApp(t)
+	query, err := a.FolderViewSQL(context.Background(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("duckdb", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE VIEW v AS " + query); err != nil {
+		t.Fatal(err, query)
+	}
+	write("year=2026/b.csv", "n\n2\n")
+	var total int
+	if err := db.QueryRow("SELECT sum(n) FROM v").Scan(&total); err != nil || total != 3 {
+		t.Fatalf("total %d, err %v (%s)", total, err, query)
+	}
+}

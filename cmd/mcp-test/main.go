@@ -907,6 +907,13 @@ func (r *runner) runAll() {
 		if act := findAction(actions, "table"); act == nil || act.RowCount != 3 {
 			return fmt.Errorf("want 3 rows, got %+v", act)
 		}
+		_, actions, err = r.call("import_file", map[string]any{"path": dir, "table_name": "mcp_test_folder_view", "in_place": true})
+		if err != nil {
+			return err
+		}
+		if act := findAction(actions, "query"); act == nil || !strings.Contains(act.SQL, "read_csv_auto") {
+			return fmt.Errorf("want a view card over the folder, got %+v", act)
+		}
 		if err := write("c.json", "[{\"id\": 4}]"); err != nil {
 			return err
 		}

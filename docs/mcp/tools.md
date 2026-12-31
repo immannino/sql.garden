@@ -458,6 +458,7 @@ Import a local file, or a folder of files, into DuckDB and add a table node to t
 | `path` | string | ✓ | Absolute path to a CSV, TSV, Parquet, JSON or JSONL file, or to a folder of them |
 | `table_name` | string | ✓ | Target DuckDB table name |
 | `canvas_id` | string | | Target canvas tab (default: active canvas) |
+| `in_place` | boolean | | For a folder: add a query card that is a view over its files, copying nothing (desktop) |
 
 A folder becomes [one table](/guide/import#folders): its files must be of one type, columns are matched by name, and `key=value` subfolders become columns. To load them as separate tables, call `import_file` once per file.
 

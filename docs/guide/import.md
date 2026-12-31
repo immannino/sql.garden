@@ -11,11 +11,12 @@ Drop any supported file directly onto the canvas. sql.garden detects the format 
 Drop a folder of data files onto the canvas, or click **Import → Choose a folder…**, to query across them without writing `ATTACH` or `read_parquet` yourself. Pick how to load it:
 
 - **One table:** every file is read into a single table, under the name you give it. Columns are matched by name, so a column that only some files have is empty for the others. `key=value` subfolders, such as `year=2025/`, become columns. The files must all be the same type.
+- **Leave in place** (desktop): nothing is copied. You get a query card published as a [view](/guide/nodes) over the folder, so later changes to the files show up, files added later are read, and the data doesn't have to fit in memory. The card's SQL holds the folder's path on this computer.
 - **A table per file:** each file becomes its own table, named after the file, ready to join. Offered for up to 50 files.
 
 Subfolders are included. Hidden files and files starting with `_` (such as `_SUCCESS`) are skipped.
 
-The data is copied into DuckDB, as with a single file: later changes to the folder aren't picked up, and the data has to fit in memory. Choosing a folder isn't offered on small screens.
+Except with **Leave in place**, the data is copied into DuckDB, as with a single file: later changes to the folder aren't picked up, and the data has to fit in memory. Choosing a folder isn't offered on small screens.
 
 ## Find public datasets
 

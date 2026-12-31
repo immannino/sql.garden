@@ -194,6 +194,11 @@ export interface CanvasAction {
      */
     "rows"?: (string[] | null)[] | null;
     "dashboard"?: boolean;
+
+    /**
+     * query: published as a view
+     */
+    "isView"?: boolean;
 }
 
 /**
