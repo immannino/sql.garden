@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import AppSelect from './AppSelect.vue'
+import { loggedQueries, saveLog } from '../lib/aiLog'
 import { ref, computed, watch, nextTick, onMounted } from 'vue'
 import { useAiStore, ANTHROPIC_MODELS, OPENAI_MODELS } from '../stores/ai'
 import { AISystemPrompt } from '../lib/aiPrompt'
@@ -55,6 +56,15 @@ watch(() => store.settings.provider, (p) => {
 function addQuery(sql: string) {
   const id = `ai_query_${Date.now()}`
   emit('canvasAction', { type: 'query', nodeId: id, name: id, sql } as main.CanvasAction)
+}
+
+/** Replies already saved, so a second press doesn't add them again. */
+const logged = ref(new Set<unknown>())
+function logReply(i: number) {
+  const msg = store.messages[i]
+  const question = store.messages.slice(0, i).reverse().find((m) => m.role === 'user')?.content ?? 'Question'
+  saveLog(question, msg.content, msg.steps ?? [])
+  logged.value.add(msg)
 }
 
 async function send() {
@@ -236,6 +246,14 @@ onMounted(scrollToBottom)
           >
             <div v-if="msg.error" class="msg-error">{{ msg.error }}</div>
             <div v-else-if="msg.content" class="msg-content">{{ msg.content }}</div>
+
+            <button
+              v-if="msg.role === 'assistant' && loggedQueries(msg.steps ?? []).length"
+              class="action-add-btn log-btn"
+              title="Put the question, the queries it ran and this answer in a section on the canvas"
+              :disabled="logged.has(msg)"
+              @click="logReply(i)"
+            >{{ logged.has(msg) ? 'Saved to canvas' : 'Save as log' }}</button>
 
             <!-- What it did -->
             <details v-if="msg.steps?.length" class="steps" open>
@@ -543,6 +561,7 @@ onMounted(scrollToBottom)
 .ai-send:disabled { opacity: 0.35; cursor: default; }
 
 .steps { display: flex; flex-direction: column; gap: 4px; }
+.log-btn { align-self: flex-start; }
 .steps summary { font-size: 10.5px; color: var(--text-muted); cursor: pointer; }
 .ai-allow {
   display: flex; align-items: center; gap: 4px;
