@@ -291,6 +291,28 @@ function noteClosed(spot: Spot) {
   (closed[activeId.value] ??= []).push(spot)
 }
 
+/**
+ * Splits and closes made by `change`, as something that can be undone. What the
+ * panes held is kept either way, but nothing runs again.
+ */
+function layoutStep(change: () => void): { undo: () => void; redo: () => void } | undefined {
+  const id = activeId.value
+  const before = tree.value
+  change()
+  const after = tree.value
+  if (after === before) return
+  const show = (next: typeof before) => () => {
+    const tab = tabs.value.find((t) => t.id === id)
+    if (!tab) return
+    activeId.value = id
+    tree.value = next
+    // A pane that's back isn't there to be reopened.
+    const shown = new Set(paneIds(next))
+    closed[id] = (closed[id] ?? []).filter((spot) => !shown.has(spot.pane.id))
+  }
+  return { undo: show(before), redo: show(after) }
+}
+
 /** Puts the tab's last closed pane back, beside `beside` if its place is gone. */
 function reopenPane(beside: string): string | undefined {
   const spot = closed[activeId.value]?.pop()
@@ -637,5 +659,5 @@ export function paneState(id: string): PaneState {
 }
 
 export function useExplore() {
-  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, offer, showCards, addCardTab, snapshot, restoreTabs, takeAdopted, savedTab, duplicateTab, importTabs }
+  return { tabs, activeId, addTab, closeTab, renameTab, selectTab, stepTab, tree, results, nodeResults, focused, dashboard, runSaved, load, runs, run, runNodePane, tabOf, cancel, reset, every, tabEvery, tick, noteClosed, reopenPane, layoutStep, offer, showCards, addCardTab, snapshot, restoreTabs, takeAdopted, savedTab, duplicateTab, importTabs }
 }

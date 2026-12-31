@@ -862,6 +862,11 @@ function onExploreRemove(id: string) {
   if (closed) schemaStore.record({ undo: () => { closed.undo(); exploreOpen.value = true }, redo: closed.redo })
 }
 
+function onExploreLayout(step: { undo: () => void; redo: () => void }) {
+  const inExplore = (run: () => void) => () => { run(); exploreOpen.value = true }
+  schemaStore.record({ undo: inExplore(step.undo), redo: inExplore(step.redo) })
+}
+
 /** Undo or redo, bringing the canvas it changes on screen first. */
 function stepHistory(way: 'undo' | 'redo') {
   const canvas = way === 'undo' ? schemaStore.nextUndoCanvas() : schemaStore.nextRedoCanvas()
@@ -2590,7 +2595,7 @@ onUnmounted(async () => {
       @export="exportCanvasTab"
     />
 
-    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
+    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @layout-step="onExploreLayout" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
 
     <!-- Main content -->
     <PracticeView v-if="practicing" @close="practiceOpen = false" />

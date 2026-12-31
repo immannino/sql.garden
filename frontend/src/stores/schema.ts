@@ -459,7 +459,9 @@ export const useSchemaStore = defineStore('schema', () => {
   // ── Undo / Redo ────────────────────────────────────────────────────────────
   // One history for the app. A step is either a canvas's cards as they were, or
   // an action that knows how to reverse itself (closing a tab, say).
-  interface CardsStep { canvasId: string; nodes: string; manualOrder: boolean; views: string; seq: number }
+  /** What has to be done beside putting cards back, such as a table's data. */
+  interface Beside { undo: () => void; redo: () => void }
+  interface CardsStep { canvasId: string; nodes: string; manualOrder: boolean; views: string; seq: number; also?: Beside[] }
   interface ActionStep { canvasId?: string; undo: () => void; redo: () => void }
   type HistoryEntry = CardsStep | ActionStep
   const _undoStack = ref<HistoryEntry[]>([])
@@ -481,6 +483,12 @@ export const useSchemaStore = defineStore('schema', () => {
   /** Makes something that isn't a change to cards one undo step. */
   function record(action: ActionStep) {
     push(action)
+  }
+
+  /** Ties something to the card change just made, to be undone with it. */
+  function alsoUndo(extra: Beside) {
+    const last = _undoStack.value[_undoStack.value.length - 1]
+    if (last && 'nodes' in last) (last.also ??= []).push(extra)
   }
 
   function forgetHistory() {
@@ -579,8 +587,9 @@ export const useSchemaStore = defineStore('schema', () => {
     }
     if (!_canvases.value.some((c) => c.id === entry.canvasId)) return
     _activeId.value = entry.canvasId
-    to.push(current())
+    to.push({ ...current(), also: entry.also })
     restore(entry)
+    for (const extra of entry.also ?? []) extra[run]()
   }
 
   const undo = () => step(_undoStack.value, _redoStack.value, 'undo')
@@ -1181,6 +1190,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, importViews, renameView, removeView, setViewCards, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, alsoUndo, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, importViews, renameView, removeView, setViewCards, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })
