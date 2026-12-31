@@ -1316,7 +1316,7 @@ var anthropicTools = []map[string]any{
 	},
 	{
 		"name":        "add_explore_tab",
-		"description": "Show query and chart cards together in an Explore tab, a tiled dashboard beside the canvases. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced, so call it again to change the layout. Tabs are saved with the canvases (in a workspace folder, as explore/<name>.yml).",
+		"description": "Show cards (queries, charts, notes, tables, tests, exercises and imports; not sections) together in an Explore tab, a tiled dashboard beside the canvases. Create the cards first, on one canvas. A tab with the same name that only shows cards is replaced, so call it again to change the layout. Tabs are saved with the canvases (in a workspace folder, as explore/<name>.yml).",
 		"input_schema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{

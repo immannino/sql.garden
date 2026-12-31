@@ -1089,7 +1089,7 @@ function contextMenuSections(): MenuSection[] {
   }
 
   const cards = (selectedIds.value.size > 1 && selectedIds.value.has(id) ? [...selectedIds.value] : [id])
-    .filter((sid) => ['query', 'chart'].includes(schemaStore.nodes.find((n) => n.id === sid)?.kind ?? ''))
+    .filter((sid) => (schemaStore.nodes.find((n) => n.id === sid)?.kind ?? 'section') !== 'section')
   if (showExplore.value && cards.length) {
     items.push({ label: 'Add to Explore tab', action: () => { openExplore(); explore.showCards(cards) } })
     if (cards.length > 1) {
@@ -2592,7 +2592,7 @@ onUnmounted(async () => {
       @export="exportCanvasTab"
     />
 
-    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
+    <ExploreView v-if="exploring" :workspace-key="exploreKey" @add-query="onExploreQuery" @practice="openPractice" @add-to-log="onExploreAddToLog" @add-chart="onExploreChart" />
 
     <!-- Main content -->
     <PracticeView v-if="practicing" :start="practiceStart" @close="practiceOpen = false" />

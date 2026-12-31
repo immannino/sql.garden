@@ -37,7 +37,7 @@ type State struct {
 }
 
 // ExploreLayout is one Explore tab made of canvas cards: rows of node ids,
-// each a query or chart card.
+// each a card other than a section.
 type ExploreLayout struct {
 	Name      string     `json:"name"`
 	Dashboard bool       `json:"dashboard,omitempty"`
