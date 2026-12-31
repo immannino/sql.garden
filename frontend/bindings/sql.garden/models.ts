@@ -194,6 +194,11 @@ export interface CanvasAction {
      */
     "rows"?: (string[] | null)[] | null;
     "dashboard"?: boolean;
+
+    /**
+     * add_view: a section the view follows
+     */
+    "follows"?: string;
 }
 
 /**

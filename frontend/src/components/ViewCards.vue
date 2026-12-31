@@ -24,6 +24,9 @@ const rows = computed(() => {
     .map((r) => ({ ...r, ids: r.ids.filter((id) => !props.allows || props.allows.has(schemaStore.nodes.find((n) => n.id === id)!.kind)) }))
 })
 
+const followed = computed(() => schemaStore.nodes.find((n) => n.id === props.view.follows))
+const follow = (id: string) => schemaStore.setViewFollows(props.view.id, props.view.follows === id ? undefined : id)
+
 const shown = computed(() => new Set(props.view.cards))
 const count = (ids: string[]) => ids.filter((id) => shown.value.has(id)).length
 
@@ -46,13 +49,14 @@ onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, 
 <template>
   <div ref="root" class="view-cards" @keydown.escape.stop="open = false">
     <button type="button" class="cards-btn" aria-haspopup="true" :aria-expanded="open" @click="open = !open">
-      Cards {{ count(everything()) }}/{{ rows.length }}
+      {{ followed ? `Follows ${followed.name}` : `Cards ${count(everything())}/${rows.length}` }}
     </button>
     <div v-if="open" class="cards-menu" @contextmenu.stop>
       <div class="cards-all">
         <button type="button" @click="set(everything(), true)">All</button>
         <button type="button" @click="set(everything(), false)">None</button>
       </div>
+      <p v-if="followed" class="cards-empty">Showing what’s in “{{ followed.name }}” as it changes. Ticking cards yourself stops that.</p>
       <p v-if="!rows.length" class="cards-empty">This canvas has no cards for this view yet.</p>
       <label v-for="r in rows" :key="r.node.id" :class="{ section: r.node.kind === 'section' }" :style="{ paddingLeft: `${8 + r.depth * 16}px` }">
         <input
@@ -64,6 +68,14 @@ onUnmounted(() => document.removeEventListener('pointerdown', onPressElsewhere, 
         <span class="cards-dot" :style="{ background: r.node.color }" />
         <span class="cards-name">{{ r.node.name }}</span>
         <span class="cards-kind">{{ r.node.kind === 'markdown' ? 'note' : r.node.kind }}</span>
+        <button
+          v-if="r.node.kind === 'section'"
+          type="button"
+          class="cards-follow"
+          :aria-pressed="view.follows === r.node.id"
+          :title="view.follows === r.node.id ? 'Stop following this section' : 'Show this section’s cards, including ones added later'"
+          @click.prevent="follow(r.node.id)"
+        >{{ view.follows === r.node.id ? 'Following' : 'Follow' }}</button>
       </label>
     </div>
   </div>
@@ -81,5 +93,7 @@ label.section { font-weight: 600; }
 .cards-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .cards-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cards-kind { font-size: 10.5px; font-weight: 400; color: var(--text-muted); }
+.cards-follow { flex-shrink: 0; padding: 0 8px; font-size: 11px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.cards-follow[aria-pressed='true'] { border-color: var(--accent); color: var(--accent); }
 .cards-empty { margin: 0; padding: 10px; font-size: 12px; color: var(--text-muted); }
 </style>

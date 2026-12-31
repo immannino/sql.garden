@@ -1,5 +1,5 @@
 import { moveParamValues } from '../composables/useParams'
-import { cleanViews } from '../lib/views'
+import { cleanViews, followedCards, setCards } from '../lib/views'
 import type { Connection } from '../lib/connection'
 import { getNodeCanvasBounds } from '../lib/canvasGeometry'
 import { appendPosition } from '../lib/documentOrder'
@@ -9,7 +9,7 @@ import { boundsOf, fits, padded } from '../lib/groupBox'
 import { hideKey, presentation, type DocDisplay, type ViewName, type Presentation } from '../lib/presentation'
 import { descendants, growSections, sectionMembership, SECTION_HEADER, SECTION_PAD } from '../lib/sectionGrow'
 import { defineStore } from 'pinia'
-import { ref, computed, toRaw } from 'vue'
+import { ref, computed, toRaw, watch } from 'vue'
 
 export interface Column {
   name: string
@@ -287,6 +287,8 @@ export interface CanvasView {
   id: string
   name: string
   cards: string[]
+  /** A section whose cards are the view's, as they come and go. */
+  follows?: string
   show?: Record<string, DocDisplay>
   /** Unset is a document. */
   kind?: 'dashboard'
@@ -391,6 +393,7 @@ export const useSchemaStore = defineStore('schema', () => {
     const copiedViews = (JSON.parse(JSON.stringify(toRaw(source.views ?? []))) as CanvasView[]).map((v) => ({
       ...v,
       cards: v.cards.map(of),
+      ...(v.follows ? { follows: of(v.follows) } : {}),
       ...(v.show ? { show: Object.fromEntries(Object.entries(v.show).map(([c, d]) => [of(c), d])) } : {}),
       ...(v.widths ? { widths: Object.fromEntries(Object.entries(v.widths).map(([c, w]) => [of(c), w])) } : {}),
       ...(v.beside ? { beside: v.beside.map(of) } : {}),
@@ -647,6 +650,7 @@ export const useSchemaStore = defineStore('schema', () => {
         id: `view_${Date.now()}_imp_${i}`,
         name,
         cards,
+        follows: view.follows && has(view.follows) ? ids[view.follows] : undefined,
         ...(view.show ? { show: remap(view.show) } : {}),
         ...(view.widths ? { widths: remap(view.widths) } : {}),
         ...(view.beside ? { beside: view.beside.filter(has).map((c) => ids[c]) } : {}),
@@ -672,20 +676,35 @@ export const useSchemaStore = defineStore('schema', () => {
     const view = findView(id)
     if (!view || cards.join('\n') === view.cards.join('\n')) return
     snapshot()
-    // Taking the first card out of a row leaves the next one to start it.
-    if (view.beside) {
-      const kept = new Set(cards)
-      const beside = new Set(view.beside)
-      let headless = false
-      for (const card of view.cards) {
-        if (!beside.has(card)) headless = !kept.has(card)
-        else if (!kept.has(card)) beside.delete(card)
-        else if (headless) { beside.delete(card); headless = false }
-      }
-      view.beside = [...beside]
-    }
-    view.cards = [...cards]
+    // Choosing cards by hand stops following; arranging the same ones doesn't.
+    const same = cards.length === view.cards.length && cards.every((c) => view.cards.includes(c))
+    if (!same) delete view.follows
+    setCards(view, cards)
   }
+
+  /** Makes a view show a section's cards from now on, or stop doing so. */
+  function setViewFollows(id: string, section: string | undefined) {
+    const view = findView(id)
+    if (!view || view.follows === section) return
+    snapshot()
+    if (!section) { delete view.follows; return }
+    view.follows = section
+    setCards(view, followedCards(nodes.value, view, manualOrder.value) ?? view.cards)
+  }
+
+  // Keeps following views up to date. Not an edit of its own, so no undo step.
+  watch(
+    () => (_activeCanvas.value.views ?? []).flatMap((v) => (v.follows ? [[v.id, followedCards(nodes.value, v, manualOrder.value), v.cards]] : [])).map((x) => JSON.stringify(x)).join(),
+    () => {
+      for (const view of _activeCanvas.value.views ?? []) {
+        if (!view.follows) continue
+        const cards = followedCards(nodes.value, view, manualOrder.value)
+        // A deleted section leaves the view as it was.
+        if (!cards) delete view.follows
+        else if (cards.join('\n') !== view.cards.join('\n')) setCards(view, cards)
+      }
+    },
+  )
 
   function setViewDisplay(id: string, card: string, display: DocDisplay | undefined) {
     const view = findView(id)
@@ -1181,6 +1200,6 @@ export const useSchemaStore = defineStore('schema', () => {
     moveNodeToIndex, arrange, group, ungroup, asOneStep, setHidden, setDocDisplay, restorePresentation, manualOrder, bringToFront, sendToBack,
     setRowCount, updateQuerySql, pushQueryHistory, setQueryIsView, setRefreshInterval, setConnection, setAsTable, updateChartConfig, updateMarkdownContent,
     setNodeColor, duplicateNode, copyNodesToCanvas, setColorCursor, clear,
-    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, importViews, renameView, removeView, setViewCards, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
+    snapshot, record, undo, redo, nextUndoCanvas, nextRedoCanvas, duplicateCanvas, views, createView, importViews, renameView, removeView, setViewCards, setViewFollows, setViewDisplay, setViewLayout, setViewEvery, canUndo, canRedo, resetHistory, pushUndoState, serializeNodes, reloadGeneration, markReloaded,
   }
 })

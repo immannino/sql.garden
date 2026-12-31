@@ -584,12 +584,13 @@ var mcpToolDefs = []map[string]any{
 		"inputSchema": map[string]any{
 			"type": "object",
 			"properties": map[string]any{
-				"name":      map[string]any{"type": "string", "description": "View name"},
-				"kind":      map[string]any{"type": "string", "enum": []string{"document", "dashboard"}, "description": "Default document"},
-				"rows":      map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; up to 4 cards in a row sit side by side", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
-				"canvas_id": map[string]any{"type": "string", "description": "Canvas the view belongs to; default is the one holding the cards"},
+				"name":            map[string]any{"type": "string", "description": "View name"},
+				"kind":            map[string]any{"type": "string", "enum": []string{"document", "dashboard"}, "description": "Default document"},
+				"rows":            map[string]any{"type": "array", "description": "Rows of card ids, top to bottom; up to 4 cards in a row sit side by side. Needed unless follows_section is given", "items": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}},
+				"follows_section": map[string]any{"type": "string", "description": "ID of a section: the view shows what is in it, including cards added later, instead of rows"},
+				"canvas_id":       map[string]any{"type": "string", "description": "Canvas the view belongs to; default is the one holding the cards"},
 			},
-			"required": []string{"name", "rows"},
+			"required": []string{"name"},
 		},
 	},
 	{
